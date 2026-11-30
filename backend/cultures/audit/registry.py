@@ -168,6 +168,11 @@ REGULATORY_LIST_LOADED = register(
 LAB_AUTHORISATION_ADDED = register(
     EventType("lab_authorisation_added", "{actor} recorded permit {permit_reference}")
 )
+# #170: the agents a permit covers and the quantity of each, recorded with the permit or once
+# after it for a permit recorded before #170.
+LAB_AUTHORISATION_AGENTS_RECORDED = register(
+    EventType("lab_authorisation_agents_recorded", "{actor} recorded the agents of a permit")
+)
 LAB_AUTHORISATION_ENDED = register(
     EventType("lab_authorisation_ended", "{actor} ended a permit", reason_required=True)
 )
@@ -767,6 +772,19 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "ended_on",
             "end_reason",
             "destruction_method",
+        ),
+    ),
+    "biosafety_permitagent": RowAudit(
+        label="biosafety.permitagent",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "authorisation_id",
+            "list_entry_id",
+            "quantity",
+            "unit",
         ),
     ),
     # Deposits (#10, #12). The depositor holds ids and its institution, an organisation; the

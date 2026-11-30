@@ -1,7 +1,8 @@
 """What seed_dev makes of biosafety, through the services: the permits a lab holds.
 
 A permit is found again by its lab, kind and reference, so a second run adds none twice. One the
-data ends is ended once, by the run that finds it still open.
+data ends is ended once, by the run that finds it still open. Its agents (#170) are recorded once,
+by the run that finds a permit in force without them.
 """
 
 from dataclasses import dataclass
@@ -10,7 +11,10 @@ from datetime import date
 from cultures.labs.models import Lab
 
 from . import services
-from .models import AuthorisationKind, DestructionMethod, LabAuthorisation
+from .models import AuthorisationKind, DestructionMethod, LabAuthorisation, PermitAgent
+from .services import NewAgent
+
+__all__ = ["NewAgent", "SeedAuthorisation", "authorisation"]
 
 
 @dataclass(frozen=True)
@@ -22,6 +26,7 @@ class SeedAuthorisation:
     ended_on: date | None = None  # the first invalid day
     end_reason: str = ""
     destruction_method: DestructionMethod | None = None  # a quarantine pest's permit (#160)
+    agents: tuple[NewAgent, ...] = ()  # what it covers (#170)
 
 
 def authorisation(lab: Lab, data: SeedAuthorisation) -> LabAuthorisation:
@@ -37,6 +42,12 @@ def authorisation(lab: Lab, data: SeedAuthorisation) -> LabAuthorisation:
             expires_on=data.expires_on,
             destruction_method=data.destruction_method,
         )
+    if (
+        data.agents
+        and found.ended_on is None
+        and not PermitAgent.objects.filter(authorisation=found).exists()
+    ):
+        services.authorisation_agents_record(authorisation=found, agents=data.agents)
     if data.ended_on is not None and found.ended_on is None:
         services.authorisation_end(
             authorisation=found, ended_on=data.ended_on, reason=data.end_reason

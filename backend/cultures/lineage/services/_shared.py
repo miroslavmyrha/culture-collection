@@ -12,15 +12,18 @@ from cultures.audit.events import Change, record_event
 from cultures.audit.registry import (
     VIAL_STATUS_CHANGED,
 )
+from cultures.biosafety.models import RegulatoryListEntry
+from cultures.biosafety.policy import NEEDS_PERMIT, Within, require_agents, require_within
 from cultures.core.constraints import arbitrated
 from cultures.core.exceptions import DomainError, NotFound, RuleViolation
 from cultures.labs.access import Access
 from cultures.storage.models import StorageUnit
 from cultures.storage.policy import may_store
-from cultures.strains.models import Strain, StrainStatus
+from cultures.strains.models import Strain, StrainRestriction, StrainStatus
 
 from ..models import (
     EDGES,
+    HELD,
     NOT_IN_A_BOX,
     RemovalReason,
     Vial,
@@ -189,4 +192,59 @@ def _transition(locked: Vial, status: VialStatus, reason: str, access: Access) -
             strain_id=locked.batch.strain.public_id,
         ),
         reason=reason,
+    )
+
+
+# The vials a lab holds of an agent, against the quantity of its permit (#170): in a box, out
+# of one, reserved, quarantined, or marked to destroy and not destroyed yet.
+HELD_FOR_PERMIT: frozenset[VialStatus] = HELD | {VialStatus.TO_DESTROY}
+
+
+def permit_entries(strain: Strain) -> list[tuple[str, RegulatoryListEntry | None]]:
+    """The strain's active restrictions of a kind a permit covers, each with its list entry.
+    Caller holds the strain."""
+    return [
+        (r.kind, r.list_entry)
+        for r in StrainRestriction.objects.filter(
+            strain=strain, ended_at__isnull=True, kind__in=sorted(NEEDS_PERMIT)
+        )
+        .select_related("list_entry__list")
+        .order_by("pk")
+    ]
+
+
+def held_of_agent(lab_id: int, entry: RegulatoryListEntry) -> int:
+    """How many vials of the agent the lab holds: of strains with an active restriction naming an
+    entry with the same list and code."""
+    return (
+        Vial.objects.filter(
+            lab_id=lab_id,
+            status__in=sorted(HELD_FOR_PERMIT),
+            batch__strain__restrictions__ended_at__isnull=True,
+            batch__strain__restrictions__list_entry__list__code=entry.list.code,
+            batch__strain__restrictions__list_entry__code=entry.code,
+        )
+        .distinct()
+        .count()
+    )
+
+
+def require_permit_scope(
+    strain: Strain, *, adding: int = 0, confirmed: bool = False
+) -> list[Within]:
+    """A new use of a strain's material stays within the lab's permits (#170): each agent covered
+    by a permit valid today, and a batch of `adding` vials within each agent's quantity. After
+    the permit ends nothing new is grown or preserved: the vials are handed over or destroyed
+    (act 281/2002 Sb., § 13 k)). Returns what a person confirmed, for the event. Caller holds
+    the lab lock."""
+    entries = permit_entries(strain)
+    require_agents(lab_id=strain.lab_id, agents=[(kind, entry, None) for kind, entry in entries])
+    if adding == 0:
+        return []
+    return require_within(
+        lab_id=strain.lab_id,
+        entries=[entry for _, entry in entries if entry is not None],
+        held=lambda entry: held_of_agent(strain.lab_id, entry),
+        adding=adding,
+        confirmed=confirmed,
     )

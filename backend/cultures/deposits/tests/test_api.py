@@ -303,7 +303,7 @@ def test_with_the_permit_a_vrat_strain_is_accepted(
     response = post(
         curator,
         f"{DEPOSITS_URL}{deposit.public_id}/accept/",
-        facts_body(exempli, restrictions=[{"kind": "cz_vrat", "reference": "Příloha 1, bod 2"}]),
+        facts_body(exempli, restrictions=[{"kind": "cz_vrat", "reference": "annex-1 I.II 2"}]),
     )
     assert response.status_code == 200, response.content
 

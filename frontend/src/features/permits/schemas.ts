@@ -1,6 +1,7 @@
 import type { components } from '@/api/schema'
 
 export type Permit = components['schemas']['LabPermitOutput']
+export type PermitAgent = Permit['agents'][number]
 export type Standing = components['schemas']['StandingEnum']
 
 /** Where a permit stands today, in words (biosafety.selectors.Standing on the server). */
@@ -29,3 +30,13 @@ const DETAILS: Partial<Record<Standing, (p: Permit) => string>> = {
 
 /** The line under the status: when it stops, or stopped, being valid. Dates are Czech days. */
 export const standingDetail = (p: Permit): string => (DETAILS[p.standing] ?? inForceDetail)(p)
+
+/** What an agent of a permit allows, as the permit states it: "at most 40 ampule held at one time". */
+export const agentLimit = (a: PermitAgent): string => `at most ${a.quantity} ${a.unit_label} held at one time`
+
+/** How the app holds an agent to its quantity (#170): it counts vials against pieces, a person confirms the rest. */
+export const agentCheck = (a: PermitAgent): string =>
+  a.counted ? 'counted against the vials the lab holds' : 'not measured here: confirmed at each preservation'
+
+/** A permit with no agent covers none until staff record them (#170). */
+export const NO_AGENTS = 'No agent recorded: it covers none until staff record the agents and quantities it covers.'

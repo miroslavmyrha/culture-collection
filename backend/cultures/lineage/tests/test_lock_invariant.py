@@ -164,6 +164,9 @@ EXEMPT: dict[str, str] = {
     "not_passed": "a rule on rows already read, no query",
     "location_of": "a read the reveal calls after its commit, and the masked lists never",
     "normalised": "text normalisation, no query",
+    "permit_entries": "a read the growing and preserving services call under their lock (#170)",
+    "held_of_agent": "a count the growing and preserving services call under their lock (#170)",
+    "require_permit_scope": "the permit check those services call under their lock, no write",
     "position_label": "a label from two numbers, no query",
     "vial_reserve_locked": (
         "distribution's step, called under its lab and vial locks"

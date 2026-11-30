@@ -6,7 +6,7 @@ import { isApiError } from '@/lib/api'
 import { applyServerErrors } from '@/lib/forms'
 import type { components } from '@/api/schema'
 import { type CountryCode, type StrainFactsForm as Values, type StrainFactsValues, strainFactsSchema, restrictionBody } from '../schemas'
-import { PERMIT_REFUSED_BY_KIND, problemField, RISK_GROUP_4_REFUSED, strainError } from '../strainErrors'
+import { permitRefusalText, problemField, RISK_GROUP_4_REFUSED, strainError } from '../strainErrors'
 import { BiosafetyFields, IdentityFields, OriginFields, RestrictionFields } from './StrainFactsFields'
 import { today } from '@/lib/dates'
 
@@ -77,9 +77,11 @@ function permitRefusal(
   setError: UseFormSetError<Values>,
 ): boolean {
   const field = nested.find((name) => name === problemField(error))
-  if (!field || !isApiError(error, 422) || error.code !== 'lab_authorisation_required') return false
+  if (!field || !isApiError(error, 422)) return false
   const kind = restrictions[Number(field.split('.')[1])]?.kind ?? ''
-  const message = PERMIT_REFUSED_BY_KIND[kind] ?? strainError(error)
+  // The kind's permit, or the permit's agents (#170) on the entry field.
+  const message = permitRefusalText(error.code, kind)
+  if (message === undefined) return false
   setError(field, { type: 'server', message }, { shouldFocus: true })
   return true
 }

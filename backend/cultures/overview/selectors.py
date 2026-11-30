@@ -25,8 +25,10 @@ from django.db.models import (
     Case,
     CharField,
     Count,
+    DateField,
     Exists,
     F,
+    Max,
     Min,
     Model,
     OuterRef,
@@ -39,8 +41,13 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce, RowNumber
 
-from cultures.biosafety.models import LabAuthorisation
-from cultures.biosafety.policy import EXPIRES_SOON_DAYS, PERMIT_TIME_ZONE, permit_today
+from cultures.biosafety.models import LabAuthorisation, PermitAgent
+from cultures.biosafety.policy import (
+    EXPIRES_SOON_DAYS,
+    NEEDS_PERMIT,
+    PERMIT_TIME_ZONE,
+    permit_today,
+)
 from cultures.deposits.models import Condition, Deposit, DepositStatus
 from cultures.distribution.models import (
     DistributionRequest,
@@ -53,6 +60,7 @@ from cultures.labs.access import Access
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm, Role
 from cultures.lineage.models import (
+    HELD,
     PASSING,
     Batch,
     BatchStatus,
@@ -65,7 +73,7 @@ from cultures.lineage.models import (
 )
 from cultures.lineage.selectors import latest_result, loss_reports_of_this_loss, reportable_loss
 from cultures.storage.selectors import free_positions
-from cultures.strains.models import Strain
+from cultures.strains.models import Strain, StrainRestriction
 
 WAITING_LIMIT = 20  # rows per kind; the group's total says how many wait
 # A permit that ends within this many days waits for a manager: the window of the permits screen.
@@ -94,6 +102,8 @@ class Kind(StrEnum):
     REQUEST_TO_SHIP = "request_to_ship"
     RECIPIENT_PERMIT_EXPIRING = "recipient_permit_expiring"
     LAB_PERMIT_EXPIRING = "lab_permit_expiring"
+    LAB_PERMIT_AGENTS_MISSING = "lab_permit_agents_missing"
+    VIALS_UNDER_ENDED_PERMIT = "vials_under_ended_permit"
     VIALS_TO_DESTROY = "vials_to_destroy"
     DESTRUCTION_TO_CONFIRM = "destruction_to_confirm"
 
@@ -114,6 +124,10 @@ KIND_PERM: dict[Kind, Perm] = {
     # Renewing a permit is the managers' business: they answer to the authority.
     Kind.RECIPIENT_PERMIT_EXPIRING: Perm.APPROVE_REGULATED,
     Kind.LAB_PERMIT_EXPIRING: Perm.APPROVE_REGULATED,
+    # #170: a permit with no agents covers none, and material held after its permit ended is
+    # handed over or destroyed (act 281/2002 Sb., § 13 k)): the managers answer for both.
+    Kind.LAB_PERMIT_AGENTS_MISSING: Perm.APPROVE_REGULATED,
+    Kind.VIALS_UNDER_ENDED_PERMIT: Perm.APPROVE_REGULATED,
     Kind.VIALS_TO_DESTROY: Perm.MANAGE_STRAINS,
     # #160, ADR 0009: a manager other than the recorder confirms a regulated strain's record.
     Kind.DESTRUCTION_TO_CONFIRM: Perm.CONFIRM_DESTRUCTION,
@@ -392,20 +406,151 @@ def _expiring(access: Access, today: date) -> list[tuple[Item, int]]:
     own = (
         []
         if lab_permits is None
-        else _capped(lab_permits.filter(window), partition=[], order=order)
+        else _capped(
+            lab_permits.filter(window).annotate(held=_vials_covered()),
+            partition=[],
+            order=order,
+        )
     )
     for a in own:
+        held = vars(a)["held"] or 0
+        material = (
+            f"; it covers {held} vial{'s' if held != 1 else ''} the lab holds" if held else ""
+        )
         item = Item(
             Kind.LAB_PERMIT_EXPIRING,
             a.lab_id,
             f"{a.get_issuer_display()} {a.permit_reference}",
-            f"{a.get_kind_display()}: staff record the renewal",
+            f"{a.get_kind_display()}: staff record the renewal{material}",
             a.created_at,
             Target.PERMITS,
             None,
             due=a.expires_on,
         )
         items.append((item, vars(a)["total"]))
+    return items
+
+
+def _same_agent(restriction: Any, *, lab: Any) -> Q:
+    """A permit agent of the lab that names the restriction's entry: the same list and code."""
+    return Q(
+        authorisation__lab_id=lab,
+        authorisation__kind=OuterRef(f"{restriction}kind"),
+        list_entry__list__code=OuterRef(f"{restriction}list_entry__list__code"),
+        list_entry__code=OuterRef(f"{restriction}list_entry__code"),
+    )
+
+
+def _vials_covered() -> Subquery:
+    """How many vials the lab holds of the agents a permit (the outer row) covers (#170)."""
+    agent = PermitAgent.objects.filter(
+        authorisation=OuterRef(OuterRef(OuterRef("pk"))),
+        list_entry__list__code=OuterRef("list_entry__list__code"),
+        list_entry__code=OuterRef("list_entry__code"),
+    )
+    named = StrainRestriction.objects.filter(
+        strain=OuterRef("batch__strain"), ended_at__isnull=True
+    ).filter(Exists(agent))
+    vials = (
+        Vial.objects.filter(lab=OuterRef("lab"), status__in=sorted(HELD))
+        .filter(Exists(named))
+        .values("lab")
+        .annotate(n=Count("pk"))
+        .values("n")[:1]
+    )
+    return Subquery(vials)
+
+
+def _permits_without_agents(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Permits in force or still to come with no agent recorded (#170): they cover none, so
+    staff record what each covers from the paper permit. The oldest record first."""
+    scoped = _scoped(LabAuthorisation, access, [Kind.LAB_PERMIT_AGENTS_MISSING])
+    if scoped is None:
+        return []
+    rows = _capped(
+        scoped.filter(
+            Q(ended_on__isnull=True) | Q(ended_on__gt=today),
+            Q(expires_on__isnull=True) | Q(expires_on__gte=today),
+        ).exclude(Exists(PermitAgent.objects.filter(authorisation=OuterRef("pk")))),
+        partition=[],
+        order=[F("created_at").asc(), F("pk").asc()],
+    )
+    items = []
+    for a in rows:
+        item = Item(
+            Kind.LAB_PERMIT_AGENTS_MISSING,
+            a.lab_id,
+            f"{a.get_issuer_display()} {a.permit_reference}",
+            f"{a.get_kind_display()}: staff record the agents and quantities it covers;"
+            " until then it covers none",
+            a.created_at,
+            Target.PERMITS,
+            None,
+        )
+        items.append((item, vars(a)["total"]))
+    return items
+
+
+def _vials_under_ended_permits(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Vials the lab still holds of an agent a permit of the lab covered until it ended, and no
+    permit valid today covers (#170): hand them over to another holder or destroy them, without
+    undue delay (act 281/2002 Sb., § 13 k)). One item per strain, the earliest end first; the
+    label, never the place. Since: the Czech day the last such permit stopped being valid."""
+    scoped = _scoped(Vial, access, [Kind.VIALS_UNDER_ENDED_PERMIT])
+    if scoped is None:
+        return []
+    lab = OuterRef(OuterRef("lab_id"))
+    ended = (Q(authorisation__ended_on__lte=today) | Q(authorisation__expires_on__lt=today)) & Q(
+        authorisation__valid_from__lte=today
+    )
+    valid = (
+        Q(authorisation__valid_from__lte=today)
+        & (Q(authorisation__expires_on__isnull=True) | Q(authorisation__expires_on__gte=today))
+        & (Q(authorisation__ended_on__isnull=True) | Q(authorisation__ended_on__gt=today))
+    )
+    covered_until = PermitAgent.objects.filter(_same_agent("", lab=lab), ended)
+    covered_now = PermitAgent.objects.filter(_same_agent("", lab=lab), valid)
+    uncovered = StrainRestriction.objects.filter(
+        strain=OuterRef("batch__strain"),
+        ended_at__isnull=True,
+        kind__in=sorted(NEEDS_PERMIT),
+        list_entry__isnull=False,
+    ).filter(Exists(covered_until), ~Exists(covered_now))
+    ended_day = (
+        PermitAgent.objects.filter(_same_agent("", lab=lab), ended)
+        .annotate(
+            day=Coalesce(
+                "authorisation__ended_on",
+                F("authorisation__expires_on") + timedelta(days=1),
+                output_field=DateField(),
+            )
+        )
+        .order_by("-day")
+        .values("day")[:1]
+    )
+    last_end = uncovered.annotate(day=Subquery(ended_day)).order_by("-day").values("day")[:1]
+    rows = list(
+        scoped.filter(status__in=sorted(HELD))
+        .filter(Exists(uncovered))
+        .annotate(ended_day=Subquery(last_end))
+        .values("lab_id", "batch__strain__public_id", "batch__strain__accession_number")
+        .annotate(vials=Count("pk"), since=Max("ended_day"))
+        .order_by("since", "batch__strain__accession_number")
+    )
+    items = []
+    for row in rows[:WAITING_LIMIT]:
+        vials = row["vials"]
+        item = Item(
+            Kind.VIALS_UNDER_ENDED_PERMIT,
+            row["lab_id"],
+            row["batch__strain__accession_number"] or "A strain without a number",
+            f"{vials} vial{'s' if vials != 1 else ''} held after the permit ended: hand them over"
+            " to another holder or destroy them without undue delay (act 281/2002 Sb., § 13 k))",
+            row["since"] or today,
+            Target.STRAIN,
+            row["batch__strain__public_id"],
+        )
+        items.append((item, len(rows)))
     return items
 
 
@@ -524,6 +669,8 @@ def waiting(*, access: Access) -> list[Group]:
             *_batches(access),
             *_requests(access),
             *_expiring(access, today),
+            *_permits_without_agents(access, today),
+            *_vials_under_ended_permits(access, today),
             *_vials_to_destroy(access),
             *_destructions_to_confirm(access),
             *_losses_to_report(access),

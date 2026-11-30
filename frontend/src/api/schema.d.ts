@@ -3488,6 +3488,7 @@ export interface components {
              *     permit in force that states one.
              */
             readonly days_left: number | null;
+            readonly agents: components["schemas"]["PermitAgentOutput"][];
         };
         /**
          * @description * `cz_vrat` - Permit to handle highly risky agents (VRAT)
@@ -4139,6 +4140,36 @@ export interface components {
          * @enum {string}
          */
         Pathogenicity: "unknown" | "none_known" | "pathogenic";
+        /**
+         * @description An agent a permit covers (#170): its list entry and the most the lab may hold at one
+         *     time, as the permit states it.
+         */
+        PermitAgentOutput: {
+            readonly entry_code: string;
+            readonly entry_name: string;
+            readonly quantity: string;
+            readonly unit: components["schemas"]["PermitAgentOutputUnitEnum"];
+            readonly unit_label: string;
+            readonly counted: boolean;
+        };
+        /**
+         * @description * `ng` - ng
+         *     * `ug` - μg
+         *     * `mg` - mg
+         *     * `g` - g
+         *     * `ml` - ml
+         *     * `l` - l
+         *     * `ampoule` - ampule
+         *     * `cfu` - CFU
+         *     * `diagnostic_kit` - diagnostická sada
+         *     * `inoculation_loop` - inokulační klička
+         *     * `isolate` - izolát ze záchytu
+         *     * `petri_dish` - Petriho miska
+         *     * `straw` - slámka
+         *     * `gelatin_disc` - želatinový disk
+         * @enum {string}
+         */
+        PermitAgentOutputUnitEnum: "ng" | "ug" | "mg" | "g" | "ml" | "l" | "ampoule" | "cfu" | "diagnostic_kit" | "inoculation_loop" | "isolate" | "petri_dish" | "straw" | "gelatin_disc";
         PermitEndInputRequest: {
             /** Format: date */
             ended_on: string;
@@ -4294,6 +4325,8 @@ export interface components {
             vial_count: number;
             /** Format: uuid */
             box?: string | null;
+            /** @default false */
+            within_permit: boolean;
         };
         /** @description The error body of every API response with status 400 and above. */
         Problem: {
@@ -5260,11 +5293,13 @@ export interface components {
          *     * `request_to_ship` - request_to_ship
          *     * `recipient_permit_expiring` - recipient_permit_expiring
          *     * `lab_permit_expiring` - lab_permit_expiring
+         *     * `lab_permit_agents_missing` - lab_permit_agents_missing
+         *     * `vials_under_ended_permit` - vials_under_ended_permit
          *     * `vials_to_destroy` - vials_to_destroy
          *     * `destruction_to_confirm` - destruction_to_confirm
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "vials_to_destroy" | "destruction_to_confirm";
+        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "vials_to_destroy" | "destruction_to_confirm";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;

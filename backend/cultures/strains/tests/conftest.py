@@ -8,9 +8,10 @@
   organism gets a legal status it does not have.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -29,6 +30,9 @@ from cultures.biosafety.models import (
     AuthorisationKind,
     DestructionMethod,
     LabAuthorisation,
+    PermitAgent,
+    QuantityUnit,
+    RegulatoryListEntry,
     RestrictionKind,
 )
 from cultures.labs.access import Access, access_for
@@ -141,8 +145,9 @@ def new_strain(taxon: Taxon, **changes: Any) -> NewStrain:
     return NewStrain(**values)
 
 
-VRAT = RestrictionInput(RestrictionKind.CZ_VRAT, "Příloha 1, bod 2")
-QUARANTINE = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "Annex II, Part B")
+# #170: a permit covers agents by their entry of the list, so these name entries the lists hold.
+VRAT = RestrictionInput(RestrictionKind.CZ_VRAT, "annex-1 I.II 2")
+QUARANTINE = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
 DUAL_USE = RestrictionInput(RestrictionKind.DUAL_USE, "1C351.c", act="(EU) 2025/2003")
 GMO = RestrictionInput(RestrictionKind.GMO, "MŽP notification 2026/12", gmo_category=1)
 
@@ -174,7 +179,12 @@ def make_strain(lab: Lab, curator: User, exempli: Taxon) -> MakeStrain:
     return make
 
 
-def make_permit(lab: Lab, kind: AuthorisationKind, **fields: Any) -> LabAuthorisation:
+def make_permit(
+    lab: Lab, kind: AuthorisationKind, *, covers: Iterable[str] | None = None, **fields: Any
+) -> LabAuthorisation:
+    """A permit of the lab, valid from 2020. It covers (#170) the entries `covers` names, or by
+    default every entry of the list of its kind, each up to a thousand ampoules: a test that is
+    not about the agents or the quantity needs only a permit that holds."""
     values: dict[str, Any] = {
         "issuer": ISSUER_OF[kind],
         "permit_reference": f"{kind}-permit",
@@ -186,7 +196,30 @@ def make_permit(lab: Lab, kind: AuthorisationKind, **fields: Any) -> LabAuthoris
         ),
         **fields,
     }
-    return LabAuthorisation.objects.create(lab=lab, kind=kind, **values)
+    permit = LabAuthorisation.objects.create(lab=lab, kind=kind, **values)
+    cover(permit, covers)
+    return permit
+
+
+def cover(
+    permit: LabAuthorisation,
+    codes: Iterable[str] | None = None,
+    quantity: Decimal = Decimal(1000),
+    unit: QuantityUnit = QuantityUnit.AMPOULE,
+) -> list[PermitAgent]:
+    """The permit's agents: the entries of the current list of its kind with these codes, or
+    all of them."""
+    entries = RegulatoryListEntry.objects.filter(
+        list__is_current=True, restriction_kind=permit.kind
+    )
+    if codes is not None:
+        entries = entries.filter(code__in=list(codes))
+    return [
+        PermitAgent.objects.create(
+            authorisation=permit, list_entry=entry, quantity=quantity, unit=unit
+        )
+        for entry in entries.order_by("pk")
+    ]
 
 
 def end_restriction(

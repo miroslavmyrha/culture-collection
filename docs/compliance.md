@@ -211,9 +211,10 @@ and the rules and duties it decides are changed in the same commit.
 - Kind: own control
 - Source: ADR 0009, amendment 2026-11-08 (#169). The Annex I entry codes of Regulation (EU)
   2021/821 are the annex's own, so a dual-use reference is checked against the list the app
-  holds (R-LIST-01) and is nothing else. A VRAT, a RAT and a quarantine pest are referred to by
-  the words of their annex, which this app does not own, so an entry is attached where the
-  reference is an entry code of the list and not demanded where it is not. A GMO is on no list.
+  holds (R-LIST-01) and is nothing else. A RAT is referred to by the words of its annex, which
+  this app does not own, so an entry is attached where the reference is an entry code of the
+  list and not demanded where it is not. A VRAT and a quarantine pest need their entry since
+  #170, where a permit must cover them (R-PERMIT-08). A GMO is on no list.
 - Code: `backend/cultures/biosafety/selectors.py::list_entry`, `backend/cultures/biosafety/selectors.py::ENTRY_REQUIRED`, `backend/cultures/strains/services/_shared.py::_entry_of`, `backend/cultures/strains/services/_shared.py::DualUseEntryUnknown`, `backend/cultures/strains/migrations/0016_restriction_list_entry_guards.py::"a dual-use restriction names an entry Annex I of Regulation (EU) 2021/821 holds"`, `backend/cultures/strains/migrations/0016_restriction_list_entry_guards.py::"a restriction points at an entry of the current reading of its own list"`
 - Tests: `backend/cultures/strains/tests/test_list_entries.py::test_a_dual_use_restriction_points_at_the_annex_entry_it_names`, `backend/cultures/strains/tests/test_list_entries.py::test_a_dual_use_reference_annex_i_does_not_hold_is_refused`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_a_dual_use_row_with_no_entry`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_that_is_not_the_reference`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_of_another_list`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_on_a_gmo`, `backend/cultures/strains/tests/test_list_entries.py::test_a_gmo_and_a_restriction_of_words_the_list_does_not_hold_keep_no_entry`, `backend/cultures/strains/tests/test_list_entries.py::test_a_vrat_reference_that_is_an_entry_code_of_the_decree_gets_its_entry`
 - Limits: the rule binds every restriction written from now on. A restriction recorded before
@@ -501,8 +502,8 @@ and the rules and duties it decides are changed in the same commit.
   under a permit issued by the Office.
 - Code: `backend/cultures/biosafety/policy.py::require_authorisation`, `backend/cultures/strains/services/accession.py::strain_create`, `backend/cultures/strains/services/restrictions.py::strain_restriction_add`
 - Tests: `backend/cultures/biosafety/tests/test_policy.py::test_no_permit_refuses_with_the_field_and_the_kind`, `backend/cultures/biosafety/tests/test_policy.py::test_a_permit_of_another_kind_does_not_count`, `backend/cultures/biosafety/tests/test_policy.py::test_a_permit_of_another_lab_does_not_count`, `backend/cultures/strains/tests/test_services.py::test_a_vrat_or_quarantine_strain_enters_with_a_valid_permit`, `backend/cultures/strains/tests/test_services.py::test_an_added_vrat_restriction_needs_the_permit_too`
-- Limits: any valid VRAT permit of the lab counts. The permit fixes the kinds and quantities of
-  agents (§ 11(3) d)), and the app does not hold them. See D-01 (#170).
+- Limits: the kind alone. Which agents and how much of each the permit covers is R-PERMIT-08
+  and R-PERMIT-09 (#170).
 
 #### R-PERMIT-02 A quarantine pest strain enters a lab only while the lab holds a valid ÚKZÚZ authorisation
 
@@ -512,9 +513,7 @@ and the rules and duties it decides are changed in the same commit.
 - Quote: "A Union quarantine pest shall not be introduced into, moved within, or held, multiplied or released in, the Union territory." and "By way of derogation from Article 5(1), Member States may, on application, temporarily authorise the introduction into, the movement within, and the holding and multiplication in, their territory of Union quarantine pests … for official testing, scientific or educational purposes, trials, varietal selections, or breeding."
 - Code: `backend/cultures/biosafety/policy.py::require_authorisation`, `backend/cultures/strains/services/accession.py::strain_create`, `backend/cultures/strains/services/restrictions.py::strain_restriction_add`
 - Tests: `backend/cultures/strains/tests/test_services.py::test_without_a_valid_permit_of_its_kind_in_its_lab_the_strain_is_refused`, `backend/cultures/strains/tests/test_services.py::test_a_vrat_or_quarantine_strain_enters_with_a_valid_permit`
-- Limits: any valid ÚKZÚZ authorisation of the lab counts. The authorisation names the pest
-  (2019/829 Annex II: "including scientific name of the specified pest concerned"), and the app
-  does not match it. See D-01.
+- Limits: the kind alone. The pest the authorisation names is R-PERMIT-08 (#170).
 
 #### R-PERMIT-03 The lab permit gate reads only the two kinds a permit is recorded for
 
@@ -559,8 +558,74 @@ and the rules and duties it decides are changed in the same commit.
 - Kind: own control
 - Source: a planning choice. The code cites act 500/2004 Sb., § 71(3) (30 days for a decision of
   an authority): not verified, the text is not among the sources read.
-- Code: `backend/cultures/biosafety/policy.py::EXPIRES_SOON_DAYS`, `backend/cultures/biosafety/selectors.py::permit_list`, `backend/cultures/overview/selectors.py::_expiring`
-- Tests: `backend/cultures/overview/tests/test_waiting.py::test_a_lab_permit_waits_for_managers_within_thirty_days_of_its_expiry`, `backend/cultures/biosafety/tests/test_api.py::test_what_expires_soon_comes_first_and_the_history_last`
+- Code: `backend/cultures/biosafety/policy.py::EXPIRES_SOON_DAYS`, `backend/cultures/biosafety/selectors.py::permit_list`, `backend/cultures/overview/selectors.py::_expiring`, `backend/cultures/overview/selectors.py::_vials_covered`
+- Tests: `backend/cultures/overview/tests/test_waiting.py::test_a_lab_permit_waits_for_managers_within_thirty_days_of_its_expiry`, `backend/cultures/biosafety/tests/test_api.py::test_what_expires_soon_comes_first_and_the_history_last`, `backend/cultures/overview/tests/test_waiting.py::test_an_expiring_permit_says_how_many_vials_of_its_agents_the_lab_holds`
+- Since #170 the item says how many vials of the permit's agents the lab holds, so the manager
+  sees what § 13 k) will ask of them when it ends (R-PERMIT-10).
+
+#### R-PERMIT-08 A lab permit covers the agents recorded with it, and no other
+
+- Kind: law
+- Source: act 281/2002 Sb., § 11(3) d) and § 13 a) for a VRAT; Implementing Regulation (EU)
+  2019/829, Annex I (b) for a quarantine pest.
+- Quote: „druh a množství vysoce rizikových biologických agens nebo toxinů, se kterými lze nakládat,“ and „nakládat s vysoce rizikovými biologickými agens a toxiny jen v rozsahu stanoveném v povolení,“ and "the type of the specified material, the scientific name or the name of the specified material"
+- English: the permit states the kind and quantity of the agents that may be handled, and the
+  holder handles them only within the scope of the permit.
+- Code: `backend/cultures/biosafety/models.py::PermitAgent`, `backend/cultures/biosafety/services.py::authorisation_create`, `backend/cultures/biosafety/services.py::authorisation_agents_record`, `backend/cultures/biosafety/policy.py::require_agents`, `backend/cultures/biosafety/policy.py::covering`, `backend/cultures/biosafety/migrations/0008_permit_agent_audit_and_guard.py::"biosafety_permitagent_guard"`, `backend/cultures/strains/services/accession.py::strain_create`, `backend/cultures/strains/services/restrictions.py::strain_restriction_add`, `backend/cultures/overview/selectors.py::_permits_without_agents`
+- Tests: `backend/cultures/biosafety/tests/test_policy.py::test_a_valid_permit_covers_the_agents_it_names_and_no_other`, `backend/cultures/biosafety/tests/test_policy.py::test_a_permit_without_agents_covers_none`, `backend/cultures/biosafety/tests/test_policy.py::test_an_agent_of_a_quarantine_permit_names_its_pest`, `backend/cultures/biosafety/tests/test_policy.py::test_the_agent_of_an_ended_expired_future_or_other_labs_permit_does_not_count`, `backend/cultures/biosafety/tests/test_policy.py::test_a_restriction_without_its_entry_is_asked_for_it`, `backend/cultures/biosafety/tests/test_policy.py::test_kinds_without_a_permit_need_no_agent`, `backend/cultures/biosafety/tests/test_policy.py::test_without_any_valid_permit_the_kind_is_refused_first`, `backend/cultures/biosafety/tests/test_models.py::test_a_permit_covers_only_entries_of_the_list_of_its_kind_in_the_database`, `backend/cultures/biosafety/tests/test_models.py::test_an_agent_never_changes_and_is_never_deleted`, `backend/cultures/biosafety/tests/test_services.py::test_a_permit_records_its_agents_and_their_quantities_with_one_event`, `backend/cultures/biosafety/tests/test_services.py::test_the_agents_of_a_permit_recorded_before_them_are_recorded_once`, `backend/cultures/biosafety/tests/test_services.py::test_a_permit_covers_only_entries_of_the_list_of_its_kind`, `backend/cultures/biosafety/tests/test_admin.py::test_staff_record_a_permit_with_its_agents`, `backend/cultures/biosafety/tests/test_admin.py::test_staff_record_the_agents_of_an_older_permit_once`, `backend/cultures/overview/tests/test_waiting.py::test_a_permit_without_its_agents_waits_for_managers_until_they_are_recorded`, `backend/cultures/strains/tests/test_services.py::test_an_accession_is_refused_for_an_agent_its_lab_permit_does_not_cover`, `backend/cultures/strains/tests/test_services.py::test_an_added_restriction_is_refused_for_an_agent_the_permit_does_not_cover`
+- How: an agent is an entry of the list of the permit's kind (annex 1 of decree 474/2002 Sb. for
+  a VRAT permit, Annex II of Regulation (EU) 2019/2072 for a quarantine pest), matched with a
+  strain's restriction by list and code. Accession, an added restriction, a passage, a revival
+  and a preservation ask it. A permit recorded before #170 covers none until staff record its
+  agents once (decision of 2026-11-30); Home lists such a permit for the managers. A permit's
+  agents never change: another scope is a new permit.
+- Limits: a VRAT or quarantine restriction must name its entry of the list; one recorded by the
+  words of its annex before #170 stops new work until a curator records it again with its
+  entry. The material at receipt is not checked: a deposit holds no restriction until its
+  acceptance, which is checked.
+
+#### R-PERMIT-09 A batch keeps the lab within the quantity of each agent its permit allows
+
+- Kind: law in part
+- Source: act 281/2002 Sb., § 11(3) d) and § 13 a) (law); SÚJB's application form for a VRAT
+  permit (BATOX), which asks for each agent the maximum quantity held at one time in a unit of
+  its list (the units of `QuantityUnit`); counting one vial as one piece, and adding up the
+  quantities of several valid permits, are Mirek's decisions of 2026-11-30 (Q-SUJB-7).
+- Quote: „druh a množství vysoce rizikových biologických agens nebo toxinů, se kterými lze nakládat,“ and „*Požadované maximální okamžité držené množství agens/toxinu“
+- English: the permit states the kind and quantity of the agents that may be handled; the form
+  asks the requested maximum quantity of the agent or toxin held at one time.
+- Code: `backend/cultures/biosafety/models.py::QuantityUnit`, `backend/cultures/biosafety/models.py::COUNTED_UNITS`, `backend/cultures/biosafety/policy.py::require_within`, `backend/cultures/lineage/services/_shared.py::require_permit_scope`, `backend/cultures/lineage/services/_shared.py::held_of_agent`, `backend/cultures/lineage/services/passages.py::batch_preserve`
+- Tests: `backend/cultures/biosafety/tests/test_policy.py::test_vials_count_against_a_quantity_of_pieces`, `backend/cultures/biosafety/tests/test_policy.py::test_two_valid_permits_of_one_agent_add_up_in_the_same_unit`, `backend/cultures/biosafety/tests/test_policy.py::test_quantities_the_app_does_not_measure_add_up_in_their_unit_for_the_confirmation`, `backend/cultures/biosafety/tests/test_policy.py::test_pieces_of_different_units_do_not_add_up_and_the_largest_sum_applies`, `backend/cultures/biosafety/tests/test_policy.py::test_a_quantity_the_app_does_not_measure_is_confirmed_and_returned`, `backend/cultures/biosafety/tests/test_policy.py::test_a_quantity_reads_only_valid_permits_of_the_lab`, `backend/cultures/lineage/tests/test_permit_scope.py::test_the_vials_held_of_an_agent_stay_within_its_quantity_of_pieces`, `backend/cultures/lineage/tests/test_permit_scope.py::test_a_quantity_the_app_does_not_measure_is_confirmed_in_the_batch_event`
+- How: a quantity in a unit that counts pieces (ampule, slámka, Petriho miska and the others of
+  `COUNTED_UNITS`) is compared with the vials of the agent the lab holds (available, reserved,
+  quarantined or marked to destroy) plus the new batch. One the app does not measure (a mass, a
+  volume, CFU) is shown to the person, who confirms the lab stays within it; the confirmation
+  goes into the batch's event. Several valid permits naming one agent add up, unit by unit:
+  Mirek decided on 2026-11-30 that each permit sets the quantity the lab may hold under it, so
+  two permits of 5 and 3 ampule allow 8. Different units never add up (ampule and slámka, or
+  mg and ml, stay apart); a vial is one piece of any unit that counts pieces, so the largest of
+  those sums applies, and each unit the app does not measure is confirmed with its own sum.
+- Limits: the app counts vials, not what is in them (Q-SUJB-7). A quarantine pest's permit
+  states "the quantity of the specified material" (2019/829, Annex I (c)) with no unit and not
+  as held at one time; the same units and reading are used (Q-UKZUZ-5). Material other than
+  vials (a plate, a culture in growth) is not counted.
+
+#### R-PERMIT-10 After a permit ends, its agents are only handed over or destroyed
+
+- Kind: law
+- Source: act 281/2002 Sb., § 13 k)
+- Quote: „při zániku a zrušení povolení bez zbytečného odkladu zajistit předání vysoce rizikového biologického agens nebo toxinu jinému držiteli povolení nebo jeho zničení“
+- English: when the permit ends or is revoked, the holder hands the agent over to another holder
+  of a permit or destroys it, without undue delay.
+- Code: `backend/cultures/lineage/services/_shared.py::require_permit_scope`, `backend/cultures/lineage/services/passages.py::passage_subculture`, `backend/cultures/lineage/services/passages.py::vial_revive`, `backend/cultures/overview/selectors.py::_vials_under_ended_permits`
+- Tests: `backend/cultures/biosafety/tests/test_policy.py::test_the_agent_of_an_ended_expired_future_or_other_labs_permit_does_not_count`, `backend/cultures/lineage/tests/test_permit_scope.py::test_after_its_permit_ends_nothing_new_is_grown_or_preserved_of_an_agent`, `backend/cultures/lineage/tests/test_permit_scope.py::test_a_permit_that_ends_tomorrow_still_covers_today`, `backend/cultures/overview/tests/test_waiting.py::test_an_expiring_permit_says_how_many_vials_of_its_agents_the_lab_holds`, `backend/cultures/overview/tests/test_waiting.py::test_vials_held_after_their_permit_ended_wait_for_managers_until_they_are_gone`
+- How: once no valid permit covers an agent, nothing new is grown, revived or preserved of it;
+  shipment to another holder and destruction stay open. Home shows the managers each strain
+  whose vials the lab still holds after the last permit that covered it ended, until they are
+  gone or a new permit covers them, and 30 days before the end how many vials a permit covers.
+- Limits: "without undue delay" has no number of days; the app shows the vials and does not
+  date a deadline. The same holds for a quarantine pest's permit by our reading (2019/829,
+  Annex I (h) and (i): the final use and the method of destruction on completion).
 
 ### Where regulated material is stored
 
@@ -1251,25 +1316,6 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 Each duty is the law's. Until its issue is built it is the lab's to keep outside the app.
 
-### D-01 VRAT handled only within the kinds and quantities of the permit
-
-- Source: act 281/2002 Sb., § 11(3) d) and § 13 a)
-- Quote: „druh a množství vysoce rizikových biologických agens nebo toxinů, se kterými lze nakládat,“ and „nakládat s vysoce rizikovými biologickými agens a toxiny jen v rozsahu stanoveném v povolení,“
-- English: the permit states the kind and quantity of agents that may be handled, and the holder
-  handles them only within the scope of the permit.
-- Today: a lab permit has no agents and no quantity (R-PERMIT-01). The ÚKZÚZ authorisation names
-  its pest, also not held (R-PERMIT-02).
-- Issue: #170
-
-### D-02 At the end of a VRAT permit the agents are handed over or destroyed
-
-- Source: act 281/2002 Sb., § 13 k)
-- Quote: „při zániku a zrušení povolení bez zbytečného odkladu zajistit předání vysoce rizikového biologického agens nebo toxinu jinému držiteli povolení nebo jeho zničení“
-- English: when the permit ends or is revoked, the holder hands the agent over to another holder
-  of a permit or destroys it, without undue delay.
-- Today: nothing reads the lab's permit after accession.
-- Issue: #170
-
 ### D-03 The lab notifies SÚJB 14 days before it first handles a RAT
 
 - Source: act 281/2002 Sb., § 17a(1), (3) a)
@@ -1441,12 +1487,20 @@ reference, and change what it decides.
   bound book is the legal register (R-SHIP-07).
 - Q-SUJB-5 Does SÚJB expect the register to check, at each receipt and handling, that the agent
   and its quantity are within the permit (§ 11(3) d)), or is that the lab's to watch? Waits:
-  D-01 (#170).
+  nothing in the app since #170: the app checks both (R-PERMIT-08, R-PERMIT-09); the answer
+  decides whether that is enough.
+- Q-SUJB-7 Is the quantity of a permit stated in ampule or another piece compared with the
+  vials the lab holds, one vial one piece, and is a quantity in a mass, a volume or CFU the
+  lab's to keep within? Waits: nothing in the app; it counts vials against pieces and asks a
+  person to confirm the rest (R-PERMIT-09, decision of 2026-11-30).
 - Q-SUJB-6 Does the notice of § 14(5) and § 17b(1) reach a RAT sent to another member state of
   the EU, as for a VRAT? Waits: D-07 (#172).
 
 ### ÚKZÚZ
 
+- Q-UKZUZ-5 Is the quantity an authorisation states (Regulation (EU) 2019/829, Annex I (c)) the
+  most held at one time or the whole of the activity, and in which unit? Waits: nothing in the
+  app; it reads it as the most held at one time in the units of SÚJB's form (R-PERMIT-09).
 - Q-UKZUZ-1 Is each destruction of quarantine material notified, or are the register book entry
   and the notice of the end of the activity a month before enough? Waits: part 2 of #160, #162.
 - Q-UKZUZ-2 What does the register book entry of a destruction hold (day, quantity, method, who,

@@ -27,7 +27,9 @@ Brings the database to this state, whatever it was before:
   security key in security-key.spec.ts, with a fresh enrolment code E2E_ENROLMENT_CODE (a fixed
   test value by default) from e2e-other-manager each run;
 - the lab "E2E solo lab" (code E2S) with the e2e user as its one member, reset to that each
-  run: labs.spec.ts checks there that the last manager stays (#267);
+  run: labs.spec.ts checks there that the last manager stays (#267). It holds an invented SÚJB
+  permit for VRAT, valid, that covers one agent (#170), and the depositor below:
+  permit-scope.spec.ts reads the permit and has a VRAT strain outside it refused;
 - the lab "E2E other lab" (code E2O), with e2e-outsider as its viewer (the same password) and
   e2e-other-manager as its manager (no usable password): the search test (#76) shows that a
   viewer finds nothing of a lab they are not in;
@@ -78,6 +80,7 @@ system).
 
 from dataclasses import replace
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from django.conf import settings
@@ -88,7 +91,7 @@ from cultures.audit.context import audit_context
 from cultures.audit.models import ActorKind, Channel
 from cultures.biosafety import entry_seed
 from cultures.biosafety import seeding as seed_biosafety
-from cultures.biosafety.models import AuthorisationKind
+from cultures.biosafety.models import AuthorisationKind, QuantityUnit
 from cultures.deposits import seeding as seed_deposits
 from cultures.deposits import services as deposits
 from cultures.deposits.models import (
@@ -166,6 +169,17 @@ ENDED_PERMIT = seed_biosafety.SeedAuthorisation(
     expires_on=date(2025, 12, 31),
     ended_on=date(2025, 6, 30),
     end_reason="Surrendered (invented example).",
+)
+
+# #170: E2E solo lab holds a valid VRAT permit that covers one agent, Vibrio cholerae (annex-1 I.II
+# 20 of decree 474/2002 Sb.), ten ampoules at one time, and the lab holds none of it.
+# permit-scope.spec.ts reads it on the permits screen and has a Brucella abortus strain (annex-1
+# I.II 2) refused there for want of cover. No expiry: Home lists nothing for it.
+SOLO_PERMIT = seed_biosafety.SeedAuthorisation(
+    AuthorisationKind.CZ_VRAT,
+    "SÚJB/DEV/E2E/2 (invented example)",
+    valid_from=date(2026, 1, 1),
+    agents=(seed_biosafety.NewAgent("annex-1 I.II 20", Decimal("10"), QuantityUnit.AMPOULE),),
 )
 
 # Created when missing; one found (in any case) keeps what staff gave it and only gains a
@@ -287,6 +301,8 @@ class Command(BaseCommand):
             seed_labs.only_member(solo, user)
             self._second_factors(username, password)
             seed_biosafety.authorisation(lab, ENDED_PERMIT)
+            seed_biosafety.authorisation(solo, SOLO_PERMIT)
+            seed_deposits.depositor(access_for(user), solo, DEPOSITOR, "Example University")
             for row in TAXA:
                 seed_taxa.taxon(row)
             self._deposit(lab, curator=User.objects.get(username=CURATOR), manager=user)
@@ -317,7 +333,7 @@ class Command(BaseCommand):
             f" requesters and five requests, two approved, one of them regulated and approved"
             f" by {APPROVER}, who is in no lab; {OUTSIDER} views {OTHER_LAB_NAME}, which"
             f" {OTHER_MANAGER} and {OTHER_DEPUTY} manage; {username} is the one member of"
-            f" {SOLO_LAB_NAME}"
+            f" {SOLO_LAB_NAME}, which holds a VRAT permit for one agent and a depositor"
         )
 
     def _second_factors(self, username: str, password: str) -> None:

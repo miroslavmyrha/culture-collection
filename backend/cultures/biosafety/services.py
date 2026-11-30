@@ -4,13 +4,24 @@ Both take the lab lock first (labs.locks), the same lock the strain accession
 holds while it checks the permits (policy.require_authorisation). Rows are
 never deleted and never edited: a wrong row is ended with its reason and a
 new one recorded.
+
+A permit covers the agents recorded with it, each with the most of it the lab may hold at one
+time (#170). A permit recorded before #170 covers none until staff record its agents, once
+(authorisation_agents_record).
 """
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 
 from cultures.audit.context import audited_atomic
 from cultures.audit.events import Change, record_event
-from cultures.audit.registry import LAB_AUTHORISATION_ADDED, LAB_AUTHORISATION_ENDED
+from cultures.audit.registry import (
+    LAB_AUTHORISATION_ADDED,
+    LAB_AUTHORISATION_AGENTS_RECORDED,
+    LAB_AUTHORISATION_ENDED,
+)
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, DomainError, NotFound
 from cultures.labs.locks import lock_lab
@@ -18,13 +29,32 @@ from cultures.labs.models import Lab
 
 from .models import (
     AUTHORISATION_UNIQUE,
+    COUNTED_UNITS,
     ISSUER_OF,
     AuthorisationKind,
     DestructionMethod,
     LabAuthorisation,
+    PermitAgent,
+    QuantityUnit,
+    RegulatoryListEntry,
 )
+from .policy import written
+from .selectors import list_entry
 
 AUTHORISATION = "lab_authorisation"
+# The most a quantity may be, and its decimals: the column (models.PermitAgent.quantity).
+MAX_QUANTITY = Decimal("999999999.999")
+QUANTITY_PLACES = 3
+
+
+@dataclass(frozen=True)
+class NewAgent:
+    """One agent of a permit as the permit states it: the entry code of the list of the permit's
+    kind ("annex-1 I.II 2", "B.2.2"), the most the lab may hold at one time, and its unit."""
+
+    entry_code: str
+    quantity: Decimal
+    unit: QuantityUnit
 
 
 class InvalidAuthorisation(DomainError):
@@ -44,12 +74,15 @@ def authorisation_create(
     valid_from: date,
     expires_on: date | None,
     destruction_method: DestructionMethod | None = None,
+    agents: Sequence[NewAgent] = (),
 ) -> LabAuthorisation:
     """A quarantine pest's permit states the destruction method its application declared
     (Regulation (EU) 2019/829, Annex I (i)): destruction records of the lab's quarantine pests
-    must use it (#160). A VRAT permit states none."""
+    must use it (#160). A VRAT permit states none. The agents it covers come with it (#170), or
+    later through authorisation_agents_record; without them it covers none."""
     reference = " ".join(permit_reference.split())
     _check_authorisation(kind, reference, valid_from, expires_on, destruction_method)
+    resolved = _agents(kind, agents)
     with audited_atomic():
         lock_lab(lab.pk)
         authorisation = LabAuthorisation(
@@ -78,7 +111,112 @@ def authorisation_create(
                 lab_id=lab.pk,
             ),
         )
+        if resolved:
+            _write_agents(authorisation, resolved)
     return authorisation
+
+
+def authorisation_agents_record(
+    *, authorisation: LabAuthorisation, agents: Sequence[NewAgent]
+) -> list[PermitAgent]:
+    """The agents of a permit recorded before #170, once: until then it covers none. A permit
+    whose agents are recorded takes no more, and an ended one none at all: a permit with another
+    scope is a new permit (ADR 0009, Lab authorisation)."""
+    if not agents:
+        raise InvalidAuthorisation("Enter the agents the permit covers.", attr="agents")
+    with audited_atomic():
+        lock_lab(authorisation.lab_id)
+        locked = LabAuthorisation.objects.select_for_update().filter(pk=authorisation.pk).first()
+        if locked is None:
+            raise NotFound
+        if locked.ended_on is not None:
+            raise AlreadyEnded
+        if PermitAgent.objects.filter(authorisation=locked).exists():
+            raise AgentsRecorded
+        return _write_agents(locked, _agents(AuthorisationKind(locked.kind), agents))
+
+
+def agents_check(kind: AuthorisationKind, agents: Sequence[NewAgent]) -> None:
+    """The agents as authorisation_create and authorisation_agents_record take them, checked
+    without a write: the admin form asks it to show the error on its field."""
+    _agents(kind, agents)
+
+
+class AgentsRecorded(Conflict):
+    default_code = "agents_recorded"
+    default_detail = "The agents of this permit are recorded already: a new scope is a new permit."
+
+
+def _agents(
+    kind: AuthorisationKind, agents: Sequence[NewAgent]
+) -> list[tuple[RegulatoryListEntry, Decimal, QuantityUnit]]:
+    """Each agent's entry resolved in the current reading of the list of the permit's kind, its
+    quantity checked against its unit. One entry once."""
+    resolved: list[tuple[RegulatoryListEntry, Decimal, QuantityUnit]] = []
+    for index, agent in enumerate(agents):
+        attr = f"agents.{index}"
+        code = " ".join(agent.entry_code.split())
+        entry = list_entry(kind, code) if code else None
+        if entry is None or entry.restriction_kind != kind:
+            raise InvalidAuthorisation(
+                f"{code or 'An empty code'} is no entry of the list this permit is of.",
+                attr=f"{attr}.entry_code",
+            )
+        if any(seen.pk == entry.pk for seen, _, _ in resolved):
+            raise InvalidAuthorisation(
+                "This entry is listed twice.", code="unique", attr=f"{attr}.entry_code"
+            )
+        resolved.append((entry, _quantity(agent, attr), QuantityUnit(agent.unit)))
+    return resolved
+
+
+def _quantity(agent: NewAgent, attr: str) -> Decimal:
+    quantity = agent.quantity
+    if not quantity.is_finite() or quantity <= 0 or quantity > MAX_QUANTITY:
+        raise InvalidAuthorisation(
+            "Enter a quantity above 0 and below a billion.", attr=f"{attr}.quantity"
+        )
+    exponent = quantity.normalize().as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -QUANTITY_PLACES:
+        raise InvalidAuthorisation(
+            "Enter the quantity with at most three decimals.", attr=f"{attr}.quantity"
+        )
+    if agent.unit in COUNTED_UNITS and quantity != quantity.to_integral_value():
+        raise InvalidAuthorisation(
+            "This unit counts pieces: enter a whole number.", attr=f"{attr}.quantity"
+        )
+    return quantity
+
+
+def _write_agents(
+    authorisation: LabAuthorisation,
+    agents: list[tuple[RegulatoryListEntry, Decimal, QuantityUnit]],
+) -> list[PermitAgent]:
+    """The agents written and their one event. Caller holds the lab lock and the permit."""
+    rows = [
+        PermitAgent.objects.create(
+            authorisation=authorisation, list_entry=entry, quantity=quantity, unit=unit
+        )
+        for entry, quantity, unit in agents
+    ]
+    record_event(
+        LAB_AUTHORISATION_AGENTS_RECORDED,
+        Change(
+            AUTHORISATION,
+            authorisation.public_id,
+            {
+                "agents": [
+                    None,
+                    [
+                        {"entry": entry.code, "quantity": written(quantity), "unit": unit.value}
+                        for entry, quantity, unit in agents
+                    ],
+                ]
+            },
+            lab_id=authorisation.lab_id,
+        ),
+    )
+    return rows
 
 
 def _check_authorisation(

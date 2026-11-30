@@ -23,6 +23,8 @@ export const KIND_TITLES: Record<Kind, string> = {
   request_to_ship: 'Requests to ship',
   recipient_permit_expiring: 'Recipient permits expiring',
   lab_permit_expiring: 'Lab permits expiring',
+  lab_permit_agents_missing: 'Lab permits without their agents',
+  vials_under_ended_permit: 'Vials held after their permit ended',
   vials_to_destroy: 'Vials to destroy',
   destruction_to_confirm: 'Destructions to confirm',
 }

@@ -1,15 +1,23 @@
 """The database refuses a permit row that cannot be true, also when the services are skipped."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, InternalError, connection, transaction
 
-from cultures.biosafety.models import AuthorisationKind, Issuer, LabAuthorisation
+from cultures.biosafety.models import (
+    COUNTED_UNITS,
+    AuthorisationKind,
+    Issuer,
+    LabAuthorisation,
+    PermitAgent,
+    QuantityUnit,
+)
 from cultures.labs.models import Lab
 
-from .support import make_permit
+from .support import entry, make_permit
 
 pytestmark = pytest.mark.django_db
 
@@ -94,3 +102,95 @@ def test_only_a_quarantine_permit_declares_a_destruction_method(
         return
     with refused("biosafety_labauthorisation_destruction_method_of_kind"), transaction.atomic():
         make_permit(lab, kind, destruction_method=method)
+
+
+# #170: a permit's agents.
+
+
+def agent_row(permit: LabAuthorisation, code: str, quantity: str, unit: str) -> PermitAgent:
+    return PermitAgent.objects.create(
+        authorisation=permit, list_entry=entry(code), quantity=Decimal(quantity), unit=unit
+    )
+
+
+@pytest.mark.rule("R-PERMIT-08")
+def test_a_permit_covers_only_entries_of_the_list_of_its_kind_in_the_database(lab: Lab) -> None:
+    """The trigger of biosafety 0008 asks what the service asks, against every writer."""
+    vrat = make_permit(lab)
+    quarantine = make_permit(lab, AuthorisationKind.QUARANTINE_PEST, permit_reference="Q")
+    for permit, code in ((vrat, "B.2.2"), (vrat, "annex-2 I.II 3"), (quarantine, "annex-1 I.II 2")):
+        with pytest.raises(IntegrityError, match="a permit covers entries"), transaction.atomic():
+            agent_row(permit, code, "1", "ampoule")
+    assert agent_row(vrat, "annex-1 I.II 2", "1", "ampoule").pk
+    assert agent_row(quarantine, "B.2.2", "1", "ampoule").pk
+
+
+@pytest.mark.rule("R-PERMIT-08")
+def test_an_agent_never_changes_and_is_never_deleted(lab: Lab) -> None:
+    agent = agent_row(make_permit(lab), "annex-1 I.II 2", "10", "ampoule")
+    for statement in (
+        "UPDATE biosafety_permitagent SET quantity = 20 WHERE id = %s",
+        "DELETE FROM biosafety_permitagent WHERE id = %s",
+    ):
+        with (
+            pytest.raises((IntegrityError, InternalError), match="never changes"),
+            transaction.atomic(),
+            connection.cursor() as cursor,
+        ):
+            cursor.execute(statement, [agent.pk])
+    agent.refresh_from_db()
+    assert agent.quantity == Decimal(10)
+
+
+@pytest.mark.parametrize(
+    ("quantity", "unit", "constraint"),
+    [
+        ("0", "mg", "biosafety_permitagent_quantity_positive"),
+        ("-1", "mg", "biosafety_permitagent_quantity_positive"),
+        ("1", "kg", "biosafety_permitagent_unit_valid"),
+        ("1.5", "ampoule", "biosafety_permitagent_counted_whole"),
+        ("1.5", "petri_dish", "biosafety_permitagent_counted_whole"),
+    ],
+)
+def test_the_database_refuses_a_quantity_that_cannot_be(
+    lab: Lab, quantity: str, unit: str, constraint: str
+) -> None:
+    with refused(constraint), transaction.atomic():
+        agent_row(make_permit(lab), "annex-1 I.II 2", quantity, unit)
+
+
+def test_an_entry_is_covered_once_by_one_permit(lab: Lab) -> None:
+    permit = make_permit(lab)
+    agent_row(permit, "annex-1 I.II 2", "1", "mg")
+    with refused("biosafety_permitagent_authorisation_entry_uniq"), transaction.atomic():
+        agent_row(permit, "annex-1 I.II 2", "2", "ml")
+    assert agent_row(permit, "annex-1 I.II 20", "1.5", "ml").pk
+
+
+def test_every_unit_of_the_sujb_form_and_which_count_pieces() -> None:
+    """SÚJB's application for a VRAT permit (BATOX, "Měrná jednotka"), in its order and words."""
+    assert [label for _, label in QuantityUnit.choices] == [
+        "ng",
+        "μg",
+        "mg",
+        "g",
+        "ml",
+        "l",
+        "ampule",
+        "CFU",
+        "diagnostická sada",
+        "inokulační klička",
+        "izolát ze záchytu",
+        "Petriho miska",
+        "slámka",
+        "želatinový disk",
+    ]
+    assert sorted(COUNTED_UNITS) == [
+        "ampoule",
+        "diagnostic_kit",
+        "gelatin_disc",
+        "inoculation_loop",
+        "isolate",
+        "petri_dish",
+        "straw",
+    ]

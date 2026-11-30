@@ -16,7 +16,7 @@ from cultures.audit.registry import (
 )
 from cultures.biosafety import selectors as biosafety_lists
 from cultures.biosafety.models import RestrictionKind
-from cultures.biosafety.policy import require_authorisation
+from cultures.biosafety.policy import require_agents, require_authorisation
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, Forbidden, NotFound
 from cultures.labs.access import Access
@@ -87,6 +87,8 @@ def strain_restriction_add(
         locked = _locked_strain(strain)
         entry = _entry_of(restriction)
         _require_cz_agent([entry], _active_kinds(locked) | {restriction.kind})
+        # #170: the lab's permit covers the agent (act 281/2002 Sb., § 13 a)).
+        require_agents(lab_id=strain.lab_id, agents=[(restriction.kind, entry, "reference")])
         added = StrainRestriction(
             lab_id=locked.lab_id,
             strain=locked,

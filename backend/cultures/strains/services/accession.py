@@ -17,7 +17,7 @@ from cultures.audit.registry import (
     STRAIN_RECLASSIFIED,
 )
 from cultures.biosafety.models import RegulatoryListEntry
-from cultures.biosafety.policy import require_authorisation
+from cultures.biosafety.policy import require_agents, require_authorisation
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict
 from cultures.growth.services import Growth, growth_fields, growth_of, growth_values, locked_growth
@@ -211,6 +211,14 @@ def strain_create(*, access: Access, lab: Lab, data: NewStrain) -> Strain:
         )
         entries = [_entry_of(r, f"restrictions.{i}.") for i, r in enumerate(data.restrictions)]
         _require_cz_agent(entries, {r.kind for r in data.restrictions}, prefix="restrictions.")
+        # #170: the lab's permit covers each agent (act 281/2002 Sb., § 13 a)).
+        require_agents(
+            lab_id=locked_lab.pk,
+            agents=[
+                (r.kind, entry, f"restrictions.{i}.reference")
+                for i, (r, entry) in enumerate(zip(data.restrictions, entries, strict=True))
+            ],
+        )
         for r, entry in zip(data.restrictions, entries, strict=True):
             StrainRestriction.objects.create(
                 lab=locked_lab, strain=strain, list_entry=entry, **_restriction_values(r)

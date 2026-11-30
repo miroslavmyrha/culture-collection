@@ -455,6 +455,32 @@ describe('StrainShell with the Overview tab', () => {
     expect(kind).toHaveFocus()
   })
 
+  it('puts an agent the lab permit does not cover on the list entry (#170)', async () => {
+    mockApi('get', DETAIL, strain)
+    terms()
+    mockApiError('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/', 422, {
+      ...problem(422, { code: 'agent_not_covered', detail: 'server words' }),
+      errors: [{ attr: 'reference', code: 'agent_not_covered', detail: 'server words' }],
+    })
+    await render()
+    const user = userEvent.setup()
+    await action(user, 'Add a restriction')
+    const dialog = await screen.findByRole('dialog', { name: 'Add a restriction to MYC 42' })
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), 'cz_vrat')
+    await user.type(within(dialog).getByRole('textbox', { name: 'List entry' }), 'annex-1 I.II 20')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'listed')
+    await user.click(within(dialog).getByRole('button', { name: 'Add restriction' }))
+    const entry = within(dialog).getByRole('textbox', { name: 'List entry' })
+    await waitFor(() =>
+      expect(entry).toHaveAccessibleDescription(
+        /No valid SÚJB permit of this lab covers this agent\. A permit covers the agents staff recorded with it; until one covers this entry, the strain cannot be added with it\.$/,
+      ),
+    )
+    expect(entry).toHaveFocus()
+    expect(within(dialog).getByRole('combobox', { name: 'Kind' })).toHaveAttribute('aria-invalid', 'false')
+    expect(dialog).not.toHaveTextContent('server words')
+  })
+
   it('maps a field error of an added restriction to its field', async () => {
     mockApi('get', DETAIL, strain)
     terms()

@@ -312,6 +312,10 @@ class PreserveInputSerializer(serializers.Serializer[None]):
     box = ScopedRelatedField(
         model=StorageUnit, scope=boxes_to_fill, required=False, allow_null=True, default=None
     )
+    # #170: the lab stays within a quantity of its permit the app does not measure (a mass, a
+    # volume, CFU). Asked only when such a permit covers the strain's agent: the answer
+    # within_permit_unconfirmed says the quantity.
+    within_permit = serializers.BooleanField(required=False, default=False)
 
 
 class LocationSerializer(serializers.Serializer[Location]):

@@ -93,7 +93,12 @@ from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.audit.registry import LAB_CREATED
 from cultures.biosafety import entry_seed
 from cultures.biosafety import seeding as seed_biosafety
-from cultures.biosafety.models import AuthorisationKind, DestructionMethod, RestrictionKind
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    DestructionMethod,
+    QuantityUnit,
+    RestrictionKind,
+)
 from cultures.deposits import seeding as seed_deposits
 from cultures.deposits import services as deposits
 from cultures.deposits.models import (
@@ -596,6 +601,10 @@ def authorisation(row: dict[str, Any]) -> seed_biosafety.SeedAuthorisation:
         end_reason=row["end_reason"] if ended_on is not None else "",
         destruction_method=(
             DestructionMethod(row["destruction_method"]) if row.get("destruction_method") else None
+        ),
+        agents=tuple(
+            seed_biosafety.NewAgent(a["entry"], Decimal(a["quantity"]), QuantityUnit(a["unit"]))
+            for a in row.get("agents", [])
         ),
     )
 

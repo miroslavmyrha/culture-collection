@@ -52,7 +52,7 @@ from .support import (
 pytestmark = pytest.mark.django_db
 
 DEAD = Deaccession(DeaccessionCause.CONTAMINATED, "Mixed culture on every plate.")
-QUARANTINE = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "Annex II, Part B")
+QUARANTINE = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
 
 
 def leave(user: User, strain: Strain, data: Deaccession = DEAD) -> Strain:

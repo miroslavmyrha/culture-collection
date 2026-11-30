@@ -14373,7 +14373,13 @@ components:
             Whole days from today to the last valid day (0 on that day itself), only for a
             permit in force that states one.
           readOnly: true
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermitAgentOutput'
+          readOnly: true
       required:
+      - agents
       - days_left
       - destruction_method
       - end_reason
@@ -15736,6 +15742,70 @@ components:
         * `unknown` - Unknown
         * `none_known` - No pathogenicity known
         * `pathogenic` - Pathogenic
+    PermitAgentOutput:
+      type: object
+      description: |-
+        An agent a permit covers (#170): its list entry and the most the lab may hold at one
+        time, as the permit states it.
+      properties:
+        entry_code:
+          type: string
+          readOnly: true
+        entry_name:
+          type: string
+          readOnly: true
+        quantity:
+          type: string
+          readOnly: true
+        unit:
+          allOf:
+          - $ref: '#/components/schemas/PermitAgentOutputUnitEnum'
+          readOnly: true
+        unit_label:
+          type: string
+          readOnly: true
+        counted:
+          type: boolean
+          readOnly: true
+      required:
+      - counted
+      - entry_code
+      - entry_name
+      - quantity
+      - unit
+      - unit_label
+    PermitAgentOutputUnitEnum:
+      enum:
+      - ng
+      - ug
+      - mg
+      - g
+      - ml
+      - l
+      - ampoule
+      - cfu
+      - diagnostic_kit
+      - inoculation_loop
+      - isolate
+      - petri_dish
+      - straw
+      - gelatin_disc
+      type: string
+      description: |-
+        * `ng` - ng
+        * `ug` - μg
+        * `mg` - mg
+        * `g` - g
+        * `ml` - ml
+        * `l` - l
+        * `ampoule` - ampule
+        * `cfu` - CFU
+        * `diagnostic_kit` - diagnostická sada
+        * `inoculation_loop` - inokulační klička
+        * `isolate` - izolát ze záchytu
+        * `petri_dish` - Petriho miska
+        * `straw` - slámka
+        * `gelatin_disc` - želatinový disk
     PermitEndInputRequest:
       type: object
       properties:
@@ -16154,6 +16224,9 @@ components:
           type: string
           format: uuid
           nullable: true
+        within_permit:
+          type: boolean
+          default: false
       required:
       - method
       - passage
@@ -18677,6 +18750,8 @@ components:
       - request_to_ship
       - recipient_permit_expiring
       - lab_permit_expiring
+      - lab_permit_agents_missing
+      - vials_under_ended_permit
       - vials_to_destroy
       - destruction_to_confirm
       type: string
@@ -18692,6 +18767,8 @@ components:
         * `request_to_ship` - request_to_ship
         * `recipient_permit_expiring` - recipient_permit_expiring
         * `lab_permit_expiring` - lab_permit_expiring
+        * `lab_permit_agents_missing` - lab_permit_agents_missing
+        * `vials_under_ended_permit` - vials_under_ended_permit
         * `vials_to_destroy` - vials_to_destroy
         * `destruction_to_confirm` - destruction_to_confirm
     WaitingItem:

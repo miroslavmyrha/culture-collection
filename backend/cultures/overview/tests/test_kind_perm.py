@@ -8,6 +8,7 @@ from datetime import timedelta
 
 import pytest
 
+from cultures.biosafety import services as biosafety
 from cultures.biosafety.models import AuthorisationKind, RestrictionKind
 from cultures.biosafety.policy import permit_today
 from cultures.deposits.tests.support import MakeDeposit
@@ -39,6 +40,7 @@ from .support import waiting
 pytestmark = pytest.mark.django_db
 
 RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1")
+PEST = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
 
 Make = Callable[[], None]
 
@@ -61,6 +63,9 @@ LOWEST: dict[Kind, Role] = {
     Kind.REQUEST_TO_SHIP: Role.CURATOR,
     Kind.RECIPIENT_PERMIT_EXPIRING: Role.MANAGER,
     Kind.LAB_PERMIT_EXPIRING: Role.MANAGER,
+    # #170: the managers answer to the authority for what a permit covers and after its end.
+    Kind.LAB_PERMIT_AGENTS_MISSING: Role.MANAGER,
+    Kind.VIALS_UNDER_ENDED_PERMIT: Role.MANAGER,
     Kind.VIALS_TO_DESTROY: Role.CURATOR,
     Kind.DESTRUCTION_TO_CONFIRM: Role.MANAGER,
 }
@@ -131,6 +136,13 @@ def make_one(
                 reason="Not in its box.",
             )
 
+    def under_ended() -> None:
+        """A quarantine pest's vials, its one permit ended today (#170)."""
+        permit = make_permit(lab, AuthorisationKind.QUARANTINE_PEST, covers=["B.2.2"])
+        supply(mockia, restrictions=[PEST], release=False)
+        with as_actor(curator):
+            biosafety.authorisation_end(authorisation=permit, ended_on=today, reason="Ended.")
+
     soon = today + timedelta(days=5)
     return {
         Kind.LOSS_TO_REPORT: lost,
@@ -155,6 +167,10 @@ def make_one(
         Kind.LAB_PERMIT_EXPIRING: lambda: void(
             make_permit(lab, AuthorisationKind.CZ_VRAT, expires_on=soon)
         ),
+        Kind.LAB_PERMIT_AGENTS_MISSING: lambda: void(
+            make_permit(lab, AuthorisationKind.CZ_VRAT, covers=[])
+        ),
+        Kind.VIALS_UNDER_ENDED_PERMIT: under_ended,
         Kind.VIALS_TO_DESTROY: to_destroy,
         Kind.DESTRUCTION_TO_CONFIRM: to_confirm,
     }

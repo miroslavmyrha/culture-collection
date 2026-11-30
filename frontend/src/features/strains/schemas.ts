@@ -94,10 +94,11 @@ export const RESTRICTION_LABELS: Record<RestrictionKind, string> = {
 export const RESTRICTION_KINDS = ['cz_vrat', 'cz_rat', 'dual_use', 'quarantine_pest', 'gmo'] as const satisfies readonly RestrictionKind[]
 /** Where the list entry of each kind is read (ADR 0009). */
 export const REFERENCE_HINTS: Record<RestrictionKind, string> = {
-  cz_vrat: 'The entry in Annex 1 of decree 474/2002 Sb.',
+  // #170: a lab permit covers agents by their entry, so a VRAT and a quarantine pest name theirs.
+  cz_vrat: 'The entry in Annex 1 of decree 474/2002 Sb., for example annex-1 I.II 2',
   cz_rat: 'The entry in Annex 2 of decree 474/2002 Sb.',
   dual_use: 'The Annex I entry of Regulation (EU) 2021/821, for example 1C351.c',
-  quarantine_pest: 'The entry in Annex II of Implementing Regulation (EU) 2019/2072',
+  quarantine_pest: 'The entry in Annex II of Implementing Regulation (EU) 2019/2072, for example B.2.2',
   gmo: 'The notification or permit reference under act 78/2004 Sb.',
 }
 export type StrainDisagreement = Schemas['ListDisagreementOutput']

@@ -12,7 +12,12 @@ from django.db.models import Model
 from cultures.audit.context import AuditContext, MissingAuditContext
 from cultures.audit.models import AuditEvent, RowChange
 from cultures.biosafety.models import AuthorisationKind, RestrictionKind
-from cultures.biosafety.policy import AuthorisationRequired, permit_today
+from cultures.biosafety.policy import (
+    AgentEntryRequired,
+    AgentNotCovered,
+    AuthorisationRequired,
+    permit_today,
+)
 from cultures.core.exceptions import DomainError, Forbidden, RuleViolation
 from cultures.growth.services import Growth
 from cultures.labs.access import Access, access_for
@@ -916,3 +921,62 @@ def test_the_events_of_a_restriction_hold_it_whole(
     end_restriction(added, proposer=curator, confirmer=manager, reason="no longer listed")
     ended = AuditEvent.objects.get(event_type="strain_restriction_ended")
     assert ended.changes["restriction"] == [values, None]
+
+
+# #170: a permit covers the agents recorded with it.
+
+
+@pytest.mark.parametrize(
+    ("restriction", "kind", "other"),
+    [
+        (VRAT, AuthorisationKind.CZ_VRAT, "annex-1 I.II 20"),
+        (QUARANTINE, AuthorisationKind.QUARANTINE_PEST, "B.2.3"),
+    ],
+)
+@pytest.mark.rule("R-PERMIT-08")
+def test_an_accession_is_refused_for_an_agent_its_lab_permit_does_not_cover(
+    *,
+    as_curator: AuditContext,
+    curator_access: Access,
+    lab: Lab,
+    exempli: Taxon,
+    restriction: RestrictionInput,
+    kind: AuthorisationKind,
+    other: str,
+) -> None:
+    make_permit(lab, kind, covers=[other])
+    error = refused(
+        AgentNotCovered,
+        "agent_not_covered",
+        lambda: create(curator_access, lab, exempli, restrictions=[restriction]),
+        attr="restrictions.0.reference",
+    )
+    assert error.detail.endswith(f"of the lab covers {restriction.reference}.")
+    make_permit(lab, kind, covers=[restriction.reference], permit_reference="the second")
+    strain = create(curator_access, lab, exempli, restrictions=[restriction])
+    assert StrainRestriction.objects.get(strain=strain).list_entry is not None
+
+
+@pytest.mark.rule("R-PERMIT-08")
+def test_an_added_restriction_is_refused_for_an_agent_the_permit_does_not_cover(
+    make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access, lab: Lab
+) -> None:
+    strain = make_strain()
+    make_permit(lab, AuthorisationKind.CZ_VRAT, covers=[])
+    refused(
+        AgentNotCovered,
+        "agent_not_covered",
+        lambda: services.strain_restriction_add(
+            access=curator_access, strain=strain, restriction=VRAT, reason="listed"
+        ),
+        attr="reference",
+    )
+    words = RestrictionInput(RestrictionKind.CZ_VRAT, "Příloha 1, bod 2")
+    refused(
+        AgentEntryRequired,
+        "agent_entry_required",
+        lambda: services.strain_restriction_add(
+            access=curator_access, strain=strain, restriction=words, reason="listed"
+        ),
+        attr="reference",
+    )

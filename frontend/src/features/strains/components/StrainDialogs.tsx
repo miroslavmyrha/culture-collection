@@ -56,7 +56,7 @@ import {
   type RestrictionKind,
   type Strain,
 } from '../schemas'
-import { PERMIT_REFUSED_BY_KIND, RISK_GROUP_4_REFUSED, RISK_GROUP_ABOVE_BOX_CAP, RISK_GROUP_STEP_TOO_BIG, strainError } from '../strainErrors'
+import { permitRefusalText, RISK_GROUP_4_REFUSED, RISK_GROUP_ABOVE_BOX_CAP, RISK_GROUP_STEP_TOO_BIG, strainError } from '../strainErrors'
 import { TaxonField } from './TaxonField'
 import { today } from '@/lib/dates'
 
@@ -300,8 +300,11 @@ export function AddRestrictionDialog({ labId, strain, open, onClose, onExited, s
       {
         onSuccess: onClose,
         onError: (error) => {
-          if (isApiError(error, 422) && error.code === 'lab_authorisation_required') {
-            setError('kind', { type: 'server', message: PERMIT_REFUSED_BY_KIND[values.kind] ?? strainError(error) }, { shouldFocus: true })
+          const permit = isApiError(error, 422) ? permitRefusalText(error.code, values.kind) : undefined
+          if (permit !== undefined) {
+            // The lab's permit refuses the kind; one that holds but does not cover refuses the entry (#170).
+            const field = isApiError(error) && error.code === 'lab_authorisation_required' ? 'kind' : 'reference'
+            setError(field, { type: 'server', message: permit }, { shouldFocus: true })
             return
           }
           setFailure(placeError(error, ['kind', 'reference', 'act', 'gmo_category', 'reason'], setError, strainError, 'reason'))
