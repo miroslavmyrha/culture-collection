@@ -114,6 +114,10 @@ class Perm(StrEnum):
     # #70: importing an existing catalogue, many strains at once with a reason. Managers answer
     # for what enters the collection in bulk; each row still passes the curators' own gates.
     IMPORT_CATALOGUE = "strains.import_catalogue"
+    # #171: reading the lab's VRAT and RAT register, its sheets and lines. Curators and managers
+    # answer for the stock; a register keeper of any role reads it too, to sign (the keeper is
+    # a person, never a role, like the location grant).
+    VIEW_REGISTER = "vials.view_register"
 
 
 # What each role adds to the roles below it.
@@ -139,6 +143,7 @@ GRANTS: dict[Role, frozenset[Perm]] = {
             Perm.VIEW_REQUESTERS,
             Perm.MANAGE_DISTRIBUTION,
             Perm.RELEASE_BATCHES,
+            Perm.VIEW_REGISTER,
         }
     ),
     Role.MANAGER: frozenset(

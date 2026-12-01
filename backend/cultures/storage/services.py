@@ -21,7 +21,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
-from django.db.models import Max, Min, Model
+from django.db.models import Max, Min, Model, Q
 from django.utils import timezone
 
 from cultures.audit.context import audited_atomic
@@ -33,12 +33,13 @@ from cultures.audit.registry import (
     STORAGE_UNIT_CREATED,
     STORAGE_UNIT_MOVED,
     STORAGE_UNIT_STATUS_CHANGED,
+    STORAGE_UNIT_WORKPLACE_SET,
 )
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, DomainError, NotFound, RuleViolation
 from cultures.labs.access import Access
 from cultures.labs.locks import lock_lab, require_committed
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, Workplace
 from cultures.labs.permissions import Perm
 from cultures.lineage.models import VialPlacement
 
@@ -434,6 +435,8 @@ def unit_move(
             _check_cap_holds(held_risk_group(locked), facts["effective_max_risk_group"], "parent")
         old_parent = locked.parent
         old_slot, old_path = locked.slot, _public_path(locked)
+        vials = _held_vials(locked)
+        before = _register().register_workplaces_locked(vials)
         locked.parent, locked.slot = target, slot
         save_arbitrated(locked, _unique_errors(), update_fields=["parent", "slot", "updated_at"])
         locked.refresh_from_db(fields=["path"])
@@ -450,7 +453,29 @@ def unit_move(
                 lab_id=locked.lab_id,
             ),
         )
+        # #171: the vials it holds may now count in another workplace's register.
+        _register().register_transfer_locked(
+            access=access, vials=vials, before=before, attr="parent"
+        )
     return locked
+
+
+def _register() -> Any:
+    """lineage's register (#171): lineage's services build on storage's, so read at call time."""
+    from cultures.lineage.services import register  # noqa: PLC0415 (lineage imports storage)
+
+    return register
+
+
+def _held_vials(unit: StorageUnit) -> list[Any]:
+    """The vials in boxes at or under the unit, with their strains (for the register)."""
+    units = StorageUnit.objects.filter(Q(pk=unit.pk) | Q(path__contains=[unit.pk]))
+    return [
+        placement.vial
+        for placement in VialPlacement.objects.filter(
+            removed_at__isnull=True, box__in=units
+        ).select_related("vial__batch__strain")
+    ]
 
 
 def unit_set_status(
@@ -530,4 +555,34 @@ def box_type_rename(*, box_type: BoxType, name: str) -> BoxType:
             locked, {BOX_TYPE_NAME_UNIQUE: InvalidUnit("This name is taken.", attr="name")}
         )
         record_event(BOX_TYPE_CHANGED, Change(BOX_TYPE, locked.public_id, {"name": [old, name]}))
+    return locked
+
+
+class WorkplaceSet(Conflict):
+    default_code = "workplace_set"
+    default_detail = "This unit's workplace is set already; the register lines name it."
+
+
+def unit_set_workplace(*, access: Access, unit: StorageUnit, workplace: Workplace) -> StorageUnit:
+    """The workplace whose register counts what the unit and the units under it hold (#171).
+    Set once (the unit trigger of storage 0005): the lines already written name it."""
+    with audited_atomic():
+        lock_lab(unit.lab_id)
+        require_committed(access, unit.lab_id, Perm.MANAGE_STORAGE)
+        locked = _locked_unit(unit)
+        if workplace.lab_id != locked.lab_id:
+            raise InvalidUnit("Invalid workplace.", code="does_not_exist", attr="workplace")
+        if locked.workplace_id is not None:
+            raise WorkplaceSet
+        locked.workplace = workplace
+        locked.save(update_fields=["workplace", "updated_at"])
+        record_event(
+            STORAGE_UNIT_WORKPLACE_SET,
+            Change(
+                STORAGE_UNIT,
+                locked.public_id,
+                {"workplace": [None, str(workplace.public_id)]},
+                lab_id=locked.lab_id,
+            ),
+        )
     return locked

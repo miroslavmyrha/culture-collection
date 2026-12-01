@@ -356,6 +356,17 @@ class Command(BaseCommand):
             seed_labs.member(lab, seed_users.user(lab_username(lab.code, role), password), role)
         for permit in row["authorisations"]:
             seed_biosafety.authorisation(lab, authorisation(permit))
+        # #171: the workplaces of the lab's register and the member who keeps it, designated by
+        # the lab's manager.
+        for place in row.get("workplaces", []):
+            seed_labs.workplace(lab, place["name"], place["location"])
+        if "register_keeper" in row:
+            seed_labs.register_keeper(
+                lab,
+                User.objects.get(username=lab_username(lab.code, Role(row["register_keeper"]))),
+                by=User.objects.get(username=lab_username(lab.code, Role.MANAGER)),
+                reason="Keeps the register of the lab (invented example).",
+            )
         return lab
 
     def _second_factors(self, lab_by_code: dict[str, Lab]) -> None:

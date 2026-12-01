@@ -86,6 +86,7 @@ from .errors import (
     VialInDestruction,
     VialNotToDestroy,
 )
+from .register import Movement, register_movement_locked
 
 STRAIN = "strain"
 DETAIL_LENGTH = 200
@@ -453,6 +454,13 @@ def _complete(record: DestructionRecord, vials: Sequence[Vial], access: Access) 
             )
         )
     record_batch(VIAL_STATUS_CHANGED, VIALS_DESTROYED, changes, reason=record.reason)
+    register_movement_locked(
+        access=access,
+        strain=record.strain,
+        vials=vials,
+        received=False,
+        movement=Movement(note="Destroyed", document=f"Destruction record {record.label}"),
+    )
 
 
 def _next_number(lab_id: int, year: int) -> int:

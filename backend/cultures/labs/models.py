@@ -202,3 +202,83 @@ class VratAccess(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.user_id} has VRAT access in {self.lab_id}"
+
+
+WORKPLACE_NAME_UNIQUE = "labs_workplace_lab_name_uniq"
+
+
+class Workplace(PublicModel):
+    """A workplace of a lab where VRAT or RAT are handled, with its name and place as the permit
+    or the notice names them (#171). The register is kept per workplace (act 281/2002 Sb., § 16
+    odst. 2: "Evidence musí být vedena podle pracoviště, kde se evidovaná činnost provádí"), and
+    a vial belongs to the workplace of the storage unit that holds it (storage.StorageUnit
+    .workplace, decision of 2026-11-30). Never changed or deleted (a trigger): a register line
+    names it for ten years after its book closes (decree 474/2002 Sb., § 6a)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    name = models.CharField(max_length=200)
+    # The address and the rooms, as the permit writes them.
+    location = models.CharField(max_length=300)
+
+    objects = LabScopedQuerySet["Workplace"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["lab", "name"], name=WORKPLACE_NAME_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(name__regex=r"^\S(.*\S)?$"), name="labs_workplace_name_trimmed"
+            ),
+            models.CheckConstraint(
+                condition=Q(location__regex=r"\S"), name="labs_workplace_location_given"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+REGISTER_KEEPER_OPEN_UNIQUE = "labs_registerkeeper_one_open"
+
+
+class RegisterKeeper(PublicModel):
+    """A person the lab designated to keep its VRAT and RAT register (#171; decree 474/2002
+    Sb., § 4 odst. 1 and the column "Podpis určené osoby" of the register sheet, Annex 3). Signs
+    the lines the app writes. Designated from created_at until ended_at, with reasons; ended
+    once, never reopened, never deleted (a trigger), like VratAccess."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    designated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.TextField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    end_reason = models.TextField(blank=True)
+
+    objects = LabScopedQuerySet["RegisterKeeper"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["lab", "user"],
+                condition=Q(ended_at__isnull=True),
+                name=REGISTER_KEEPER_OPEN_UNIQUE,
+            ),
+            models.CheckConstraint(
+                condition=Q(reason__regex=r"\S"), name="labs_registerkeeper_reason_given"
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_at__isnull=True, ended_by__isnull=True, end_reason="")
+                | Q(ended_at__isnull=False, end_reason__regex=r"\S"),
+                name="labs_registerkeeper_end_complete",
+            ),
+        ]
+        indexes = [models.Index(fields=["lab", "user"], name="labs_regkeeper_lab_user_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} keeps the register of {self.lab_id}"

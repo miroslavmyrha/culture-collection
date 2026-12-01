@@ -7,7 +7,8 @@ Brings the database to this state, whatever it was before:
   (or E2E_PASSWORD_FILE);
 - e2e-colleague, active, without a usable password and in no lab: the e2e test
   adds it as a member, changes its role and removes it again;
-- the lab "E2E lab" (code E2E) with the e2e user as its manager;
+- the lab "E2E lab" (code E2E) with the e2e user as its manager, its one workplace "E2E
+  workplace" and e2e-curator as its register keeper (#171);
 - e2e-curator, e2e-technician and e2e-viewer, members of the lab in those roles, with the
   same password: the strain tests create strains as the curator and check what a viewer may
   not do, the box grid tests move vials as the technician;
@@ -144,6 +145,10 @@ OTHER_LAB_NAME, OTHER_LAB_CODE = "E2E other lab", "E2O"
 # last manager stays, which a temporary second manager of E2E lab (e2e-manager, e2e-deputy) would
 # otherwise let through.
 SOLO_LAB_NAME, SOLO_LAB_CODE = "E2E solo lab", "E2S"
+# #171: the workplace of E2E lab whose register the specs write, and the reason e2e-curator keeps
+# it.
+E2E_WORKPLACE = "E2E workplace"
+KEEPER_REASON = "Keeps the register of the e2e lab (invented example)."
 # The second factor (#176): the users who sign in with the form get this TOTP secret.
 # A public test value like the e2e password default of frontend/e2e/support.ts: seed_e2e runs
 # with DEBUG only, and CI may pass its own E2E_TOTP_SECRET.
@@ -309,6 +314,11 @@ class Command(BaseCommand):
             for name, rows, cols in BOX_TYPES:
                 seed_storage.box_type(name, rows, cols)
             self._storage(lab, User.objects.get(username=CURATOR))
+            # #171: the lab's one workplace, and e2e-curator keeps its register.
+            seed_labs.workplace(lab, E2E_WORKPLACE, "Example Street 1, room 101 (invented example)")
+            seed_labs.register_keeper(
+                lab, User.objects.get(username=CURATOR), by=user, reason=KEEPER_REASON
+            )
             self._regulated(
                 lab, curator=User.objects.get(username=CURATOR), manager=user, approver=approver
             )

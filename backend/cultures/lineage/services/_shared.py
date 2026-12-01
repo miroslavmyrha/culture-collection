@@ -38,6 +38,7 @@ from .errors import (
     MaterialDestroyed,
     StrainNotActive,
 )
+from .register import Movement, moves_stock, register_movement_locked
 
 PASSAGE = "passage"
 BATCH = "batch"
@@ -153,7 +154,9 @@ def _close(placement: VialPlacement, access: Access, reason: RemovalReason, now:
     placement.save(update_fields=["removed_at", "removed_by", "removal_reason", "updated_at"])
 
 
-def _transition(locked: Vial, status: VialStatus, reason: str, access: Access) -> None:
+def _transition(
+    locked: Vial, status: VialStatus, reason: str, access: Access, *, register: bool = True
+) -> None:
     """Caller holds the lab lock and the vial's row. Checks the edge (the strain's as read with the
     vial, under the lab lock its deaccession takes too), closes the placement of a vial that
     leaves its box, and records one event with both. Never to destroyed: that is the
@@ -193,6 +196,25 @@ def _transition(locked: Vial, status: VialStatus, reason: str, access: Access) -
         ),
         reason=reason,
     )
+    if register:
+        _register_line(access, locked, old, status, reason)
+
+
+def _register_line(
+    access: Access, locked: Vial, old: VialStatus, status: VialStatus, reason: str
+) -> None:
+    """#171: a vial that leaves the lab's stock or comes back writes its register line. A
+    shipment writes one line per request line itself (register=False)."""
+    received = moves_stock(old, status)
+    if received is not None:
+        register_movement_locked(
+            access=access,
+            strain=locked.batch.strain,
+            vials=[locked],
+            received=received,
+            movement=Movement(note=f"{status.label}: {reason}"),
+            attr="status",
+        )
 
 
 # The vials a lab holds of an agent, against the quantity of its permit (#170): in a box, out

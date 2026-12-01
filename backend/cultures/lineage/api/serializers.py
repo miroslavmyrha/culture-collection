@@ -12,6 +12,7 @@ grant too, who reveals it one vial at a time (ADR 0009, amendment of 2026-10-19)
 
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -21,7 +22,12 @@ from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 from rest_framework.request import Request
 
-from cultures.biosafety.models import DestructionMethod
+from cultures.biosafety.models import (
+    COUNTED_UNITS,
+    DestructionMethod,
+    QuantityUnit,
+    RestrictionKind,
+)
 from cultures.core.api import ScopedRelatedField
 from cultures.growth.api.serializers import GrowthInputSerializer, GrowthOutputSerializer
 from cultures.labs.access import access_of
@@ -47,6 +53,9 @@ from cultures.lineage.models import (
     Method,
     Passage,
     Purpose,
+    RegisterLine,
+    RegisterLineKind,
+    RegisterSheet,
     Vial,
     VialPlacement,
     VialStatus,
@@ -797,3 +806,118 @@ class RevealLogEntrySerializer(serializers.Serializer[Any]):
         if number is None or batch is None or seq is None:
             return None
         return f"{number} / {batch} / {seq}"
+
+
+# --- The VRAT and RAT register (#171) ----------------------------------------------------------
+
+
+class RegisterSheetOutputSerializer(serializers.ModelSerializer[RegisterSheet]):
+    """A sheet of the register with its head (decree 474/2002 Sb., Annex 3): workplace, agent and
+    its ordinal, unit; its last number, the stock its last line states (empty while a keeper has
+    not given a measured quantity), and the lines waiting for a signature."""
+
+    book = serializers.ChoiceField(choices=RestrictionKind.choices, read_only=True)
+    unit = serializers.ChoiceField(choices=QuantityUnit.choices, read_only=True)
+    unit_label = serializers.CharField(source="get_unit_display", read_only=True)
+    counted = serializers.SerializerMethodField()
+    workplace = serializers.CharField(source="workplace.name", read_only=True)
+    workplace_location = serializers.CharField(source="workplace.location", read_only=True)
+    unsigned = serializers.IntegerField(read_only=True)
+    last_number = serializers.IntegerField(read_only=True, allow_null=True)
+    stock = serializers.DecimalField(
+        max_digits=14, decimal_places=3, read_only=True, allow_null=True
+    )
+    opening_signed = serializers.BooleanField(read_only=True)
+    # Whether the reader keeps the lab's register: only a keeper signs, corrects and opens.
+    can_sign = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RegisterSheet
+        fields = (
+            "public_id",
+            "book",
+            "agent_key",
+            "agent_name",
+            "ordinal",
+            "unit",
+            "unit_label",
+            "counted",
+            "workplace",
+            "workplace_location",
+            "unsigned",
+            "last_number",
+            "stock",
+            "opening_signed",
+            "can_sign",
+            "closed_at",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_counted(self, sheet: RegisterSheet) -> bool:
+        return sheet.unit in COUNTED_UNITS
+
+    def get_can_sign(self, sheet: RegisterSheet) -> bool:
+        return bool(self.context.get("keeper", False))
+
+
+class RegisterLineOutputSerializer(serializers.ModelSerializer[RegisterLine]):
+    """A line of a sheet, the columns of Annex 3. People are usernames, shown to the people who
+    read the register; the audit trail holds only their ids (ADR 0005)."""
+
+    sheet = serializers.UUIDField(source="sheet.public_id", read_only=True)
+    kind = serializers.ChoiceField(choices=RegisterLineKind.choices, read_only=True)
+    corrects = serializers.IntegerField(
+        source="corrects.number", read_only=True, allow_null=True, default=None
+    )
+    written_by = serializers.CharField(
+        source="written_by.username", read_only=True, allow_null=True, default=None
+    )
+    signed_by = serializers.CharField(
+        source="signed_by.username", read_only=True, allow_null=True, default=None
+    )
+
+    class Meta:
+        model = RegisterLine
+        fields = (
+            "public_id",
+            "sheet",
+            "number",
+            "kind",
+            "entered_on",
+            "received",
+            "issued",
+            "stock",
+            "vials",
+            "counterparty",
+            "document",
+            "note",
+            "corrects",
+            "written_by",
+            "signed_by",
+            "signed_at",
+        )
+        read_only_fields = fields
+
+
+class RegisterSignInputSerializer(serializers.Serializer[dict[str, Any]]):
+    # A measured unit's quantity of the line (its stock for the opening); none in a counted unit.
+    quantity = serializers.DecimalField(
+        max_digits=14, decimal_places=3, min_value=Decimal(0), required=False, allow_null=True
+    )
+
+
+class RegisterCorrectInputSerializer(serializers.Serializer[dict[str, Any]]):
+    received = serializers.DecimalField(
+        max_digits=14, decimal_places=3, min_value=Decimal(0), required=False, allow_null=True
+    )
+    issued = serializers.DecimalField(
+        max_digits=14, decimal_places=3, min_value=Decimal(0), required=False, allow_null=True
+    )
+    # Blank passes here: the service says what is missing ("Say what the correction corrects.").
+    note = serializers.CharField(max_length=500, allow_blank=True)
+
+
+class RegisterOpenOutputSerializer(serializers.Serializer[dict[str, Any]]):
+    # How many sheets the keeper opened; none when every agent held has its sheet.
+    opened = serializers.IntegerField()

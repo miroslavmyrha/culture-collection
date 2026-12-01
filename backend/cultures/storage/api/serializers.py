@@ -6,12 +6,15 @@ public id through ScopedRelatedField: an unknown id, a malformed one and one
 out of scope give the same error.
 """
 
+from typing import Any
+
 from django.db.models import QuerySet
 from rest_framework import serializers
 from rest_framework.request import Request
 
 from cultures.core.api import ScopedRelatedField
 from cultures.labs.access import access_of
+from cultures.labs.models import Workplace
 from cultures.storage import selectors
 from cultures.storage.models import (
     MAX_TEMPERATURE_C,
@@ -64,6 +67,19 @@ class UnitCountsSerializer(serializers.Serializer[selectors.Counts]):
     )
 
 
+class WorkplaceSerializer(serializers.ModelSerializer[Workplace]):
+    """A workplace of the lab, where its register counts (#171)."""
+
+    class Meta:
+        model = Workplace
+        fields = ("public_id", "name", "location")
+        read_only_fields = fields
+
+
+class UnitWorkplaceInputSerializer(serializers.Serializer[dict[str, Any]]):
+    workplace = serializers.UUIDField()
+
+
 class UnitOutputSerializer(serializers.ModelSerializer[StorageUnit]):
     kind = serializers.ChoiceField(choices=UnitKind.choices, read_only=True)
     status = serializers.ChoiceField(choices=UnitStatus.choices, read_only=True)
@@ -78,6 +94,8 @@ class UnitOutputSerializer(serializers.ModelSerializer[StorageUnit]):
     path_active = serializers.BooleanField(read_only=True)
     # Set by the view from selectors.unit_counts, one query for every unit of the answer.
     counts = UnitCountsSerializer(read_only=True)
+    # The workplace the unit names itself (#171); a unit under it inherits it.
+    workplace = WorkplaceSerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = StorageUnit
@@ -97,6 +115,7 @@ class UnitOutputSerializer(serializers.ModelSerializer[StorageUnit]):
             "effective_max_risk_group",
             "path_active",
             "counts",
+            "workplace",
             "created_at",
             "retired_at",
         )

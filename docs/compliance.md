@@ -1024,9 +1024,9 @@ listed here so that the test can tell them from a regulated gate without a rule.
   agents or toxins and show it to the Office on request.
 - Code: `backend/cultures/distribution/documents.py::register_entry`, `backend/cultures/distribution/documents.py::REGISTERED`, `backend/cultures/distribution/migrations/0010_shipment_document_audit_and_guards.py::"distribution_shipment_documented"`
 - Tests: `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_and_handover_protocol_for_a_vrat_line`, `backend/cultures/distribution/tests/test_documents.py::test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none`, `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_without_a_known_seat_says_so_and_never_prints_the_delivery_address`, `backend/cultures/distribution/tests/test_documents.py::test_at_commit_a_shipment_without_its_documents_is_refused`
-- Limits: only a shipment writes an entry (D-05, #171). The stock left is counted per strain,
-  while the register keeps a sheet per agent (C-03, #171). The unit "vials" is not on SÚJB's list
-  of units (Q-SUJB-2).
+- Limits: since #171 the register line of the shipment is the app's own (R-REG-01, its stock per
+  agent); this entry stays the handover protocol both sides sign. The unit "vials" is not on
+  SÚJB's list of units (Q-SUJB-2).
 
 #### R-SHIP-08 A shipment document is rendered once, stored with its SHA-256, and never changed or deleted
 
@@ -1081,6 +1081,96 @@ listed here so that the test can tell them from a regulated gate without a rule.
   culture is an infectious substance in the sense of the transport rules is still the shipper's
   statement wherever the record is silent (WHO 2.1).
 
+### The VRAT and RAT register
+
+#### R-REG-01 Every movement of a VRAT or RAT writes a numbered line on its agent's sheet
+
+- Kind: law
+- Source: act 281/2002 Sb., § 16(1), (2), § 17(4); decree 474/2002 Sb., § 5(2) c), § 5(3) c), Annex 3
+- Quote: „Držitel povolení je povinen průběžně vést evidenci o nakládání s vysoce rizikovými biologickými agens nebo toxiny“ and „Evidence musí být vedena podle pracoviště, kde se evidovaná činnost provádí, podle jednotlivých druhů a množství vysoce rizikových biologických agens nebo toxinů.“ and „jednotlivé záznamy v evidenční knize byly průběžně číslovány“
+- English: the holder keeps a continuous register of the handling, per workplace and per kind and
+  quantity of agent, its records numbered continuously.
+- Code: `backend/cultures/lineage/services/register.py::register_movement_locked`, `backend/cultures/lineage/services/register.py::moves_stock`, `backend/cultures/lineage/services/_shared.py::_transition`, `backend/cultures/lineage/services/passages.py::batch_preserve`, `backend/cultures/lineage/services/destructions.py::_complete`, `backend/cultures/distribution/services/shipment.py::_send`, `backend/cultures/lineage/migrations/0016_register_audit_and_guards.py::"lineage_registerline_guard"`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_a_movement_writes_a_numbered_line_with_its_stock_on_the_agents_sheet`, `backend/cultures/lineage/tests/test_register.py::test_a_sheet_opens_with_the_stock_held_before_the_movement_that_opened_it`, `backend/cultures/lineage/tests/test_register.py::test_a_strain_without_vrat_or_rat_writes_nothing`
+- How: the stock is the vials held of the agent (available, reserved, quarantined, marked to
+  destroy); a movement out of it is an issue (consumed, distributed, lost, destroyed, entered in
+  error) and back into it a receipt (preserved, found again). One line per movement, per agent of
+  the strain and per workplace, with the vials it moved, the Czech day, the note, and for a
+  shipment the recipient's name, seat and IČO and the request. A sheet opens with line 1, the
+  stock held before the movement that opened it. The sheet is the agent's, not the strain's: two
+  strains of one agent share it.
+
+#### R-REG-02 The register is kept per workplace, a vial counted where it is stored
+
+- Kind: law in part
+- Source: act 281/2002 Sb., § 16(2) (quoted in R-REG-01); SÚJB, "Vedení evidence"
+- Quote: „Evidence musí být vedena podle pracoviště, kde se evidovaná činnost provádí“ and „budou na pracovišti vedeny dvě evidenční knihy, jedna pro vysoce riziková agens a druhá pro riziková agens“
+- English: the register is kept per workplace, a book for VRAT and another for RAT on one
+  workplace.
+- Code: `backend/cultures/labs/models.py::Workplace`, `backend/cultures/storage/services.py::unit_set_workplace`, `backend/cultures/storage/migrations/0005_unit_workplace_guard.py::"storage_unit_workplace_guard"`, `backend/cultures/lineage/services/register.py::_workplace_of`, `backend/cultures/lineage/services/register.py::_resolve`, `backend/cultures/lineage/services/register.py::register_transfer_locked`, `backend/cultures/lineage/services/vials.py::vial_place`, `backend/cultures/storage/services.py::unit_move`, `backend/cultures/lineage/models.py::RegisterSheet`, `backend/cultures/lineage/selectors.py::register_sheets`, `backend/cultures/lineage/register_csv.py::register_csv`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_each_workplace_keeps_its_own_sheet`, `backend/cultures/lineage/tests/test_register.py::TestWithoutWorkplace::test_a_lab_without_a_workplace_preserves_no_vrat_or_rat`, `backend/cultures/lineage/tests/test_register.py::test_with_several_workplaces_a_vrat_vial_is_kept_in_a_box_under_one`, `backend/cultures/lineage/tests/test_register.py::test_a_vial_moved_to_another_workplace_leaves_one_sheet_and_enters_the_other`, `backend/cultures/lineage/tests/test_register.py::test_a_unit_moved_under_another_workplace_takes_its_vials_with_transfer_lines`, `backend/cultures/lineage/tests/test_register.py::test_the_register_is_read_by_curators_managers_and_keepers_and_exported_as_csv`, `backend/cultures/labs/tests/test_admin.py::test_staff_record_a_workplace_once`
+- How: a lab records its workplaces (name and place as the permit names them, Django admin); a
+  storage unit names its workplace once, and a vial counts in the workplace of the nearest unit
+  up its tree that names one (decision of 2026-11-30); a found vial counts where it was kept
+  last. Mirek's decision of 2026-12-01: every sheet is of a workplace. In a lab with exactly one
+  workplace a vial outside a box counts there; with several, a VRAT or RAT vial is kept in a box
+  under one of them, and a lab with none records one first: a preservation or a move that would
+  leave the vial in no workplace is refused, with its reason on the field (box, parent,
+  status). A vial or a storage unit moved to a place of another workplace writes an issue on the
+  old workplace's sheet and a receipt on the new one, each naming the other, in the move's
+  transaction.
+
+#### R-REG-03 A register keeper signs every line, with a fresh second factor
+
+- Kind: law
+- Source: decree 474/2002 Sb., § 4(1) and Annex 3, column „Podpis určené osoby"
+- Quote: „Podpis určené osoby“
+- English: each record carries the signature of the person designated to keep the register.
+- Code: `backend/cultures/labs/models.py::RegisterKeeper`, `backend/cultures/labs/services.py::register_keeper_designate`, `backend/cultures/labs/services.py::register_keeper_end`, `backend/cultures/lineage/services/register.py::register_line_sign`, `backend/cultures/lineage/selectors.py::is_keeper`, `backend/cultures/lineage/api/views.py::_fresh_factor`, `backend/cultures/overview/selectors.py::_register_to_sign`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_a_keeper_signs_each_line_once_and_pieces_in_any_order`, `backend/cultures/lineage/tests/test_register.py::test_an_ended_designation_signs_nothing`, `backend/cultures/lineage/tests/test_register.py::test_signing_needs_a_fresh_second_factor`, `backend/cultures/lineage/tests/test_register.py::test_home_shows_a_keeper_each_sheet_with_lines_to_sign`, `backend/cultures/labs/tests/test_admin.py::test_staff_designate_a_register_keeper_and_end_the_designation`
+- How: staff designate keepers per lab (an active member, any role) and end them with a reason.
+  The app writes each line unsigned; a keeper signs each line once, after a second factor
+  within the step-up window (decision of 2026-11-30). Mirek's decision of 2026-12-01: lines in a
+  counted unit are signed in any order; in a measured unit in order, since the quantity given
+  at signing sets the stock. Home shows a keeper each sheet with lines to sign.
+
+#### R-REG-04 In a unit the app does not measure, the keeper gives the quantity when signing
+
+- Kind: own control
+- Source: decisions of 2026-11-30 and Mirek's of 2026-12-01 (#171): the register's unit is the permit's (R-PERMIT-09)
+- Code: `backend/cultures/lineage/services/register.py::_unit_for`, `backend/cultures/lineage/services/register.py::_sheet`, `backend/cultures/lineage/services/register.py::_close`, `backend/cultures/lineage/services/register.py::_measured`, `backend/cultures/lineage/services/register.py::_given`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit`
+- How: a sheet takes the unit of the permit that covers its agent (a counted one first), and for
+  RAT, which no permit covers, ampule counted as vials. In a counted unit the app writes
+  received, issued and stock from the vials; in a mass, a volume or CFU they stay empty until the
+  keeper signs the line and gives its quantity from the paper book, and the stock follows.
+  Mirek's decision of 2026-12-01: when the permit's unit for the agent changes, the next
+  movement closes the agent's sheet (readable, no new line, no correction) and opens a new one
+  in the new unit with its own opening stock for a keeper to confirm.
+
+#### R-REG-05 A line never changes; a mistake is corrected by a new line that names it
+
+- Kind: law
+- Source: decree 474/2002 Sb., § 5(2) a), § 5(4)
+- Quote: „údaje v ní evidované nemohly být odstraněny nebo změněny, s výjimkou oprav podle odstavce 4“ and „Opravy chybných záznamů v evidenční knize se provádějí tak, aby bylo možno zjistit obsah původního záznamu. Opravený záznam se opatří datem a jménem, popřípadě jmény, a příjmením osoby určené k provádění záznamů v evidenční knize, která opravu záznamu provedla.“
+- English: the records are never removed or changed but by a correction that keeps the original
+  readable and carries the date and the name of the designated person who made it.
+- Code: `backend/cultures/lineage/services/register.py::register_line_correct`, `backend/cultures/lineage/migrations/0016_register_audit_and_guards.py::"lineage_registerline_guard"`, `backend/cultures/lineage/migrations/0016_register_audit_and_guards.py::"lineage_registersheet_guard"`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_a_correction_is_a_new_line_that_names_the_one_it_corrects`, `backend/cultures/lineage/tests/test_register.py::test_the_database_keeps_lines_as_written`, `backend/cultures/lineage/tests/test_register.py::test_a_correction_through_the_api_says_what_is_missing_on_its_field`
+- How: the database refuses every change of a line but its one signature, every delete and every
+  insert out of number; a keeper writes a correction as a new line, with what more was received
+  or issued and why, naming the line it corrects, and signs it like any other.
+
+#### R-REG-06 Each sheet starts with an opening stock a keeper compares with the paper book
+
+- Kind: own control
+- Source: decision of 2026-11-30 (#171)
+- Code: `backend/cultures/lineage/services/register.py::_open_sheet`, `backend/cultures/lineage/services/register.py::register_open`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_a_keeper_opens_a_sheet_for_every_agent_held_with_its_stock`, `backend/cultures/lineage/tests/test_register.py::test_a_sheet_opens_with_the_stock_held_before_the_movement_that_opened_it`
+- How: line 1 of a sheet is the opening stock: written by the first movement of the agent, or by
+  a keeper who opens the sheets of every agent the lab holds. The keeper compares it with the
+  paper book and signs it; a difference is a correction line.
+
 ### Deaccession, destruction and loss
 
 #### R-END-01 A regulated strain leaves the collection only by a proposal and a confirmation by another manager
@@ -1124,7 +1214,7 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 - Kind: law in part
 - Source: decree 474/2002 Sb., § 5(4) (a correction keeps the original readable) and § 5(3) c)
-  (a sheet per agent, quoted in D-05); decree 209/2004 Sb., § 8(8) h) (the day and the
+  (a sheet per agent, quoted in R-REG-01); decree 209/2004 Sb., § 8(8) h) (the day and the
   description of a GMO's destruction). That the record is a row per strain and destruction, with
   a method code and a run, is our own choice (ADR 0008, amendment 2026-11-03).
 - Quote: „Opravy chybných záznamů v evidenční knize se provádějí tak, aby bylo možno zjistit obsah původního záznamu.“ and „popis a datum likvidace použitých geneticky modifikovaných organismů , jakož i ověření účinnosti likvidace“
@@ -1133,8 +1223,8 @@ listed here so that the test can tell them from a regulated gate without a rule.
   genetically modified organisms used, as well as the verification of its effect.
 - Code: `backend/cultures/lineage/models.py::DestructionRecord`, `backend/cultures/lineage/models.py::DestructionVial`, `backend/cultures/lineage/services/destructions.py::destruction_enter_in_error`, `backend/cultures/lineage/migrations/0014_destruction_audit_and_guards.py::"lineage_destructionrecord_guard"`, `backend/cultures/lineage/migrations/0014_destruction_audit_and_guards.py::"lineage_destruction_complete"`
 - Tests: `backend/cultures/lineage/tests/test_destructions.py::test_a_strain_without_restrictions_is_destroyed_at_once_and_leaves_its_places`, `backend/cultures/lineage/tests/test_destructions.py::test_input_is_checked_before_anything`, `backend/cultures/lineage/tests/test_destructions.py::test_the_vials_are_of_the_strain_to_destroy_and_in_no_waiting_record`, `backend/cultures/lineage/tests/test_destructions.py::test_a_waiting_record_entered_in_error_frees_its_vials_for_a_new_one`, `backend/cultures/lineage/tests/test_destructions.py::test_a_confirmed_record_is_entered_in_error_by_a_manager_and_its_vials_stay_destroyed`, `backend/cultures/lineage/tests/test_destruction_guards.py::test_a_record_never_changes_but_once_and_is_never_deleted`, `backend/cultures/lineage/tests/test_destruction_guards.py::test_an_entry_in_error_is_once_and_then_nothing_changes`, `backend/cultures/lineage/tests/test_destruction_guards.py::test_a_record_holds_vials_destroyed_with_it`, `backend/cultures/lineage/tests/test_destruction_guards.py::test_a_record_takes_vials_to_destroy_of_its_strain_in_no_other_valid_record`, `backend/cultures/lineage/tests/test_destructions.py::test_the_texts_are_stored_trimmed_and_up_to_their_limit`, `backend/cultures/lineage/tests/test_destructions.py::test_a_confirmation_takes_the_vials_out_of_their_places_by_the_manager`, `backend/cultures/lineage/tests/test_destructions.py::test_entered_in_error_is_an_event_of_the_strain_and_its_lab`
-- Limits: the record writes no register entry of decree 474/2002 Sb. yet (D-05, D-06), and the
-  frozen protocol per VRAT or RAT record waits for part 2 of #160.
+- Limits: its completion writes the issue line of the register (R-REG-01); the yearly
+  declaration (D-06) and the frozen protocol per VRAT or RAT record wait for part 2 of #160.
 
 #### R-END-06 A regulated strain's vials are destroyed only when a manager other than the recorder confirms the record
 
@@ -1334,25 +1424,15 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
 - Today: not recorded and not gated. The GMO restriction's reference is free text.
 - Issue: none
 
-### D-05 A continuous register per workplace and agent, of every handling
-
-- Source: act 281/2002 Sb., § 16(1), (2), § 17(4); decree 474/2002 Sb., § 5(3) c)
-- Quote: „Evidence musí být vedena podle pracoviště, kde se evidovaná činnost provádí, podle jednotlivých druhů a množství vysoce rizikových biologických agens nebo toxinů.“ and „alespoň jeden samostatný evidenční list pro každé jednotlivé biologické agens nebo toxin“
-- English: the register is kept per workplace where the activity takes place, per kind and
-  quantity of agent, with at least one sheet for each agent.
-- Today: only a shipment writes an entry (R-SHIP-07). A destruction is recorded with everything
-  an entry needs (R-END-05) but writes none; accession, passages, consumption and loss record
-  no entry either, and a lab has no workplace.
-- Issue: #171
-
 ### D-06 A yearly declaration to SÚJB by 31 January
 
 - Source: act 281/2002 Sb., § 16(4), (5), § 17(2), (3)
 - Quote: „Držitel povolení je povinen předložit Úřadu deklaraci za uplynulý kalendářní rok nejpozději do 31. ledna následujícího roku.“
 - English: the permit holder submits to the Office a declaration for the past calendar year by
   31 January of the following year (§ 17(2) the same for RAT).
-- Today: no export. The destructions of the year are recorded (R-END-05); the largest quantity
-  held at any moment, which the form asks, is still to be counted.
+- Today: no export. The register's sheets hold every movement and the stock after it (R-REG-01),
+  and export as CSV per sheet and period; the declaration's form itself, with the largest
+  quantity held at any moment, is still to be written.
 - Issue: #160 (part 2, the export), #171
 
 ### D-07 SÚJB is notified when a VRAT or RAT enters or leaves the Czech Republic
@@ -1430,7 +1510,7 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
 - English: a permit holder who runs a workplace under § 5(6) where a highly risky agent or toxin
   is handled makes a list of the people who have access to that workplace.
 - Today: kept by the lab outside the app. The app keeps the list of access to the agent
-  (R-ACCESS-01), and a lab has no workplace (D-05).
+  (R-ACCESS-01); a lab records its workplaces for the register (R-REG-02), not who enters them.
 - Issue: none
 
 ### D-18 Everyone with access to a VRAT is trained every year
@@ -1444,11 +1524,7 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
 
 ## Rules that break a source
 
-### C-03 The stock left on a register entry is counted per strain
-
-- Source: decree 474/2002 Sb., § 5(3) c): a sheet per agent (quoted in D-05).
-- Today: two strains of one agent give a wrong stock (R-SHIP-07).
-- Issue: #171
+None at present.
 
 ## Own controls decided and not built
 
@@ -1489,6 +1565,10 @@ reference, and change what it decides.
   and its quantity are within the permit (§ 11(3) d)), or is that the lab's to watch? Waits:
   nothing in the app since #170: the app checks both (R-PERMIT-08, R-PERMIT-09); the answer
   decides whether that is enough.
+- Q-SUJB-8 Is a register keeper's signature with a second factor in the app the signature
+  „Podpis určené osoby" asks, and may the app's sheets be the register (Q-SUJB-4)? Waits: nothing
+  in the app; it writes and signs the lines (R-REG-03), and the bound book stays the register
+  until SÚJB answers.
 - Q-SUJB-7 Is the quantity of a permit stated in ampule or another piece compared with the
   vials the lab holds, one vial one piece, and is a quantity in a mass, a volume or CFU the
   lab's to keep within? Waits: nothing in the app; it counts vials against pieces and asks a

@@ -4897,6 +4897,513 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/labs/{lab_public_id}/register-lines/:
+    get:
+      operationId: labs_register_lines_list
+      description: |-
+        The lab comes from the URL and is resolved through the caller's labs first: not a
+        member gives 404 for every action, before any role check or input validation.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - in: query
+        name: sheet
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: unsigned
+        schema:
+          type: boolean
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegisterLineOutputList'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/register-lines/{public_id}/:
+    get:
+      operationId: labs_register_lines_retrieve
+      description: |-
+        The lab comes from the URL and is resolved through the caller's labs first: not a
+        member gives 404 for every action, before any role check or input validation.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterLineOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/register-lines/{public_id}/correct/:
+    post:
+      operationId: labs_register_lines_correct_create
+      description: |-
+        The lab comes from the URL and is resolved through the caller's labs first: not a
+        member gives 404 for every action, before any role check or input validation.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCorrectInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterLineOutput'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'not_a_register_keeper: only a keeper of the lab signs, corrects
+            or opens; step_up_required: confirm with your second factor first'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'line_signed; earlier_line_unsigned; invalid on quantity, received,
+            issued or note: a quantity given in a counted unit or missing in a measured
+            one, more than three decimal places, an issue above the stock, a correction
+            without its note'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/register-lines/{public_id}/sign/:
+    post:
+      operationId: labs_register_lines_sign_create
+      description: |-
+        The lab comes from the URL and is resolved through the caller's labs first: not a
+        member gives 404 for every action, before any role check or input validation.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterSignInputRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterLineOutput'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'not_a_register_keeper: only a keeper of the lab signs, corrects
+            or opens; step_up_required: confirm with your second factor first'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'line_signed; earlier_line_unsigned; invalid on quantity, received,
+            issued or note: a quantity given in a counted unit or missing in a measured
+            one, more than three decimal places, an issue above the stock, a correction
+            without its note'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/register-sheets/:
+    get:
+      operationId: labs_register_sheets_list
+      description: |-
+        The lab comes from the URL and is resolved through the caller's labs first: not a
+        member gives 404 for every action, before any role check or input validation.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegisterSheetOutputList'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/register-sheets/{public_id}/:
+    get:
+      operationId: labs_register_sheets_retrieve
+      description: |-
+        The lab comes from the URL and is resolved through the caller's labs first: not a
+        member gives 404 for every action, before any role check or input validation.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterSheetOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/register-sheets/{public_id}/export/:
+    get:
+      operationId: labs_register_sheets_export_retrieve
+      description: |-
+        The sheet's lines as CSV, the columns of Annex 3, for a period (decree 474/2002 Sb.,
+        § 5 odst. 2 d): "přehled skutečného stavu změn evidenční knihy za určité časové
+        období").
+      parameters:
+      - in: query
+        name: from
+        schema:
+          type: string
+          format: date
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: to
+        schema:
+          type: string
+          format: date
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            text/csv:
+              schema:
+                type: string
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/register-sheets/open/:
+    post:
+      operationId: labs_register_sheets_open_create
+      description: A keeper opens a sheet for every agent the lab holds and has none
+        yet.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterOpenOutput'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'not_a_register_keeper: only a keeper of the lab signs, corrects
+            or opens; step_up_required: confirm with your second factor first'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/labs/{lab_public_id}/requesters/:
     get:
       operationId: labs_requesters_list
@@ -6701,6 +7208,128 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: 'reason_required; unit_not_empty: retire what the unit holds
             first'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/storage-units/{public_id}/workplace/:
+    post:
+      operationId: labs_storage_units_workplace_create
+      description: The workplace whose VRAT and RAT register counts this unit (#171),
+        set once.
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnitWorkplaceInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitDetailOutput'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'Invalid input on a field: a parent that may not hold the unit,
+            is inactive or is the unit itself or below it, a name, slot or barcode
+            taken, a box type on a unit that is no box, or a box whose positions are
+            occupied'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: The unit is retired and changes no more
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/storage-units/workplaces/:
+    get:
+      operationId: labs_storage_units_workplaces_list
+      description: The lab's workplaces, to choose a unit's (#171).
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workplace'
+          description: ''
         '401':
           content:
             application/problem+json:
@@ -15510,6 +16139,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PermitOutput'
+    PaginatedRegisterLineOutputList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegisterLineOutput'
+    PaginatedRegisterSheetOutputList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegisterSheetOutput'
     PaginatedRequestListOutputList:
       type: object
       required:
@@ -15759,7 +16434,7 @@ components:
           readOnly: true
         unit:
           allOf:
-          - $ref: '#/components/schemas/PermitAgentOutputUnitEnum'
+          - $ref: '#/components/schemas/QuantityUnit'
           readOnly: true
         unit_label:
           type: string
@@ -15774,38 +16449,6 @@ components:
       - quantity
       - unit
       - unit_label
-    PermitAgentOutputUnitEnum:
-      enum:
-      - ng
-      - ug
-      - mg
-      - g
-      - ml
-      - l
-      - ampoule
-      - cfu
-      - diagnostic_kit
-      - inoculation_loop
-      - isolate
-      - petri_dish
-      - straw
-      - gelatin_disc
-      type: string
-      description: |-
-        * `ng` - ng
-        * `ug` - μg
-        * `mg` - mg
-        * `g` - g
-        * `ml` - ml
-        * `l` - l
-        * `ampoule` - ampule
-        * `cfu` - CFU
-        * `diagnostic_kit` - diagnostická sada
-        * `inoculation_loop` - inokulační klička
-        * `isolate` - izolát ze záchytu
-        * `petri_dish` - Petriho miska
-        * `straw` - slámka
-        * `gelatin_disc` - želatinový disk
     PermitEndInputRequest:
       type: object
       properties:
@@ -16280,6 +16923,38 @@ components:
       description: |-
         * `seed` - Seed stock
         * `distribution` - Distribution stock
+    QuantityUnit:
+      enum:
+      - ng
+      - ug
+      - mg
+      - g
+      - ml
+      - l
+      - ampoule
+      - cfu
+      - diagnostic_kit
+      - inoculation_loop
+      - isolate
+      - petri_dish
+      - straw
+      - gelatin_disc
+      type: string
+      description: |-
+        * `ng` - ng
+        * `ug` - μg
+        * `mg` - mg
+        * `g` - g
+        * `ml` - ml
+        * `l` - l
+        * `ampoule` - ampule
+        * `cfu` - CFU
+        * `diagnostic_kit` - diagnostická sada
+        * `inoculation_loop` - inokulační klička
+        * `isolate` - izolát ze záchytu
+        * `petri_dish` - Petriho miska
+        * `straw` - slámka
+        * `gelatin_disc` - želatinový disk
     RankEnum:
       enum:
       - domain
@@ -16347,6 +17022,226 @@ components:
             type: string
       required:
       - recovery_codes
+    RegisterCorrectInputRequest:
+      type: object
+      properties:
+        received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
+        issued:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
+        note:
+          type: string
+          maxLength: 500
+      required:
+      - note
+    RegisterLineOutput:
+      type: object
+      description: |-
+        A line of a sheet, the columns of Annex 3. People are usernames, shown to the people who
+        read the register; the audit trail holds only their ids (ADR 0005).
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        sheet:
+          type: string
+          format: uuid
+          readOnly: true
+        number:
+          type: integer
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/RegisterLineOutputKindEnum'
+          readOnly: true
+        entered_on:
+          type: string
+          format: date
+          readOnly: true
+        received:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
+        issued:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
+        stock:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
+        vials:
+          type: integer
+          readOnly: true
+        counterparty:
+          type: string
+          readOnly: true
+        document:
+          type: string
+          readOnly: true
+        note:
+          type: string
+          readOnly: true
+        corrects:
+          type: integer
+          readOnly: true
+          nullable: true
+        written_by:
+          type: string
+          readOnly: true
+          nullable: true
+        signed_by:
+          type: string
+          readOnly: true
+          nullable: true
+        signed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - corrects
+      - counterparty
+      - document
+      - entered_on
+      - issued
+      - kind
+      - note
+      - number
+      - public_id
+      - received
+      - sheet
+      - signed_at
+      - signed_by
+      - stock
+      - vials
+      - written_by
+    RegisterLineOutputKindEnum:
+      enum:
+      - opening
+      - receipt
+      - issue
+      - correction
+      type: string
+      description: |-
+        * `opening` - Opening stock
+        * `receipt` - Receipt
+        * `issue` - Issue
+        * `correction` - Correction
+    RegisterOpenOutput:
+      type: object
+      properties:
+        opened:
+          type: integer
+      required:
+      - opened
+    RegisterSheetOutput:
+      type: object
+      description: |-
+        A sheet of the register with its head (decree 474/2002 Sb., Annex 3): workplace, agent and
+        its ordinal, unit; its last number, the stock its last line states (empty while a keeper has
+        not given a measured quantity), and the lines waiting for a signature.
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        book:
+          allOf:
+          - $ref: '#/components/schemas/RestrictionKind'
+          readOnly: true
+        agent_key:
+          type: string
+          readOnly: true
+        agent_name:
+          type: string
+          readOnly: true
+        ordinal:
+          type: integer
+          readOnly: true
+        unit:
+          allOf:
+          - $ref: '#/components/schemas/QuantityUnit'
+          readOnly: true
+        unit_label:
+          type: string
+          readOnly: true
+        counted:
+          type: boolean
+          readOnly: true
+        workplace:
+          type: string
+          readOnly: true
+        workplace_location:
+          type: string
+          readOnly: true
+        unsigned:
+          type: integer
+          readOnly: true
+        last_number:
+          type: integer
+          readOnly: true
+          nullable: true
+        stock:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          readOnly: true
+          nullable: true
+        opening_signed:
+          type: boolean
+          readOnly: true
+        can_sign:
+          type: boolean
+          readOnly: true
+        closed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - agent_key
+      - agent_name
+      - book
+      - can_sign
+      - closed_at
+      - counted
+      - created_at
+      - last_number
+      - opening_signed
+      - ordinal
+      - public_id
+      - stock
+      - unit
+      - unit_label
+      - unsigned
+      - workplace
+      - workplace_location
+    RegisterSignInputRequest:
+      type: object
+      properties:
+        quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
     RejectInputRequest:
       type: object
       properties:
@@ -18271,6 +19166,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/UnitCounts'
           readOnly: true
+        workplace:
+          allOf:
+          - $ref: '#/components/schemas/Workplace'
+          readOnly: true
+          nullable: true
         created_at:
           type: string
           format: date-time
@@ -18310,6 +19210,7 @@ components:
       - slot
       - status
       - temperature_c
+      - workplace
     UnitFieldsInputRequest:
       type: object
       properties:
@@ -18426,6 +19327,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/UnitCounts'
           readOnly: true
+        workplace:
+          allOf:
+          - $ref: '#/components/schemas/Workplace'
+          readOnly: true
+          nullable: true
         created_at:
           type: string
           format: date-time
@@ -18453,6 +19359,7 @@ components:
       - slot
       - status
       - temperature_c
+      - workplace
     UnitStatus:
       enum:
       - active
@@ -18475,6 +19382,14 @@ components:
       required:
       - reason
       - status
+    UnitWorkplaceInputRequest:
+      type: object
+      properties:
+        workplace:
+          type: string
+          format: uuid
+      required:
+      - workplace
     Use:
       enum:
       - research_noncommercial
@@ -18754,6 +19669,7 @@ components:
       - vials_under_ended_permit
       - vials_to_destroy
       - destruction_to_confirm
+      - register_to_sign
       type: string
       description: |-
         * `loss_to_report` - loss_to_report
@@ -18771,6 +19687,7 @@ components:
         * `vials_under_ended_permit` - vials_under_ended_permit
         * `vials_to_destroy` - vials_to_destroy
         * `destruction_to_confirm` - destruction_to_confirm
+        * `register_to_sign` - register_to_sign
     WaitingItem:
       type: object
       properties:
@@ -18818,6 +19735,7 @@ components:
       - request
       - requesters
       - permits
+      - register
       type: string
       description: |-
         * `deposit` - deposit
@@ -18825,6 +19743,25 @@ components:
         * `request` - request
         * `requesters` - requesters
         * `permits` - permits
+        * `register` - register
+    Workplace:
+      type: object
+      description: A workplace of the lab, where its register counts (#171).
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        location:
+          type: string
+          readOnly: true
+      required:
+      - location
+      - name
+      - public_id
   securitySchemes:
     cookieAuth:
       type: apiKey

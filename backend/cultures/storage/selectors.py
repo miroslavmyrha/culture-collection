@@ -20,7 +20,7 @@ def unit_tree(*, access: Access, lab: Lab) -> QuerySet[StorageUnit]:
     return (
         StorageUnit.objects.for_access(access, Perm.VIEW_STORAGE)
         .filter(lab=lab)
-        .select_related("box_type")
+        .select_related("box_type", "workplace")
         .annotate(parent_public_id=F("parent__public_id"))
         .with_path_facts()
         .order_by("path")
@@ -37,7 +37,7 @@ def unit_children(unit: StorageUnit) -> QuerySet[StorageUnit]:
     """What the unit holds, by slot (units without one last), then name."""
     return (
         StorageUnit.objects.filter(parent=unit)
-        .select_related("box_type")
+        .select_related("box_type", "workplace")
         .order_by(F("slot").asc(nulls_last=True), "name", "pk")
     )
 

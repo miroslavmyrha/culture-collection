@@ -1,8 +1,10 @@
 from collections.abc import Sequence
+from datetime import date
 from functools import cached_property
 from typing import Any
 
 from django.db.models import Model, QuerySet
+from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
@@ -25,6 +27,7 @@ from cultures.lineage.filters import (
     BatchFilter,
     DestructionFilter,
     PassageFilter,
+    RegisterLineFilter,
     VialFilter,
 )
 from cultures.lineage.models import (
@@ -39,11 +42,16 @@ from cultures.lineage.models import (
     Method,
     Passage,
     Purpose,
+    RegisterLine,
+    RegisterSheet,
     Vial,
     VialStatus,
 )
+from cultures.lineage.register_csv import register_csv
 from cultures.storage.models import StorageUnit
 from cultures.strains.models import Strain
+from cultures.users import signin
+from cultures.users.api.factor_views import StepUpRequired
 
 from .serializers import (
     BarcodeInputSerializer,
@@ -65,6 +73,11 @@ from .serializers import (
     PlaceInputSerializer,
     PlaceManyInputSerializer,
     PreserveInputSerializer,
+    RegisterCorrectInputSerializer,
+    RegisterLineOutputSerializer,
+    RegisterOpenOutputSerializer,
+    RegisterSheetOutputSerializer,
+    RegisterSignInputSerializer,
     RevealOutputSerializer,
     SubcultureInputSerializer,
     VialOutputSerializer,
@@ -732,3 +745,170 @@ class BoxViewSet(LabNested):
         )
         # The shape of PlacedVialsOutputSerializer.
         return Response({"vials": VialOutputSerializer(rows, many=True, context=context).data})
+
+
+# The VRAT and RAT register (#171): curators and managers read it (vials.view_register), and so
+# do the lab's register keepers, who also sign and correct its lines and open its sheets. The
+# app writes the lines as vials move; nothing here writes a movement.
+REGISTER_REFUSED = OpenApiResponse(
+    ProblemSerializer,
+    "not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required:"
+    " confirm with your second factor first",
+)
+REGISTER_RULE = OpenApiResponse(
+    ProblemSerializer,
+    "line_signed; earlier_line_unsigned; invalid on quantity, received, issued or note: a"
+    " quantity given in a counted unit or missing in a measured one, more than three decimal"
+    " places, an issue above the stock, a correction without its note",
+)
+
+
+class RegisterNested(LabNested, abstract=True):
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        if super().has_perm(perm, obj):
+            return True
+        return perm == Perm.VIEW_REGISTER and selectors.is_keeper(
+            self.lab.pk, access_of(self.request).user.pk
+        )
+
+
+def _fresh_factor(request: Request) -> None:
+    """Signing and correcting the register is a signature: a second factor within the step-up
+    window, like changing one's factors (#176)."""
+    if not signin.fresh(request._request):
+        raise StepUpRequired
+
+
+@extend_schema(parameters=[LAB_PARAMETER])
+class RegisterSheetViewSet(RegisterNested):
+    model = RegisterSheet
+    action_perms = {
+        "list": Perm.VIEW_REGISTER,
+        "retrieve": Perm.VIEW_REGISTER,
+        "export": Perm.VIEW_REGISTER,
+        "open": Perm.VIEW_REGISTER,
+    }
+    serializer_class = RegisterSheetOutputSerializer
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.register_sheets(access=access_of(self.request), lab=self.lab)
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        return {
+            **super().get_serializer_context(),
+            "keeper": selectors.is_keeper(self.lab.pk, access_of(self.request).user.pk),
+        }
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("from", OpenApiTypes.DATE, OpenApiParameter.QUERY),
+            OpenApiParameter("to", OpenApiTypes.DATE, OpenApiParameter.QUERY),
+        ],
+        responses={(200, "text/csv"): OpenApiTypes.STR},
+    )
+    @action(detail=True, methods=["get"], url_path="export")
+    def export(self, request: Request, *args: Any, **kwargs: Any) -> HttpResponse:
+        """The sheet's lines as CSV, the columns of Annex 3, for a period (decree 474/2002 Sb.,
+        § 5 odst. 2 d): "přehled skutečného stavu změn evidenční knihy za určité časové
+        období")."""
+        sheet: RegisterSheet = self.get_object()
+        lines = selectors.register_lines(access=access_of(request), lab=self.lab).filter(
+            sheet=sheet
+        )
+        start, end = _day(request, "from"), _day(request, "to")
+        if start is not None:
+            lines = lines.filter(entered_on__gte=start)
+        if end is not None:
+            lines = lines.filter(entered_on__lte=end)
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="register-{sheet.book}-{sheet.ordinal}.csv"'
+        )
+        response["Cache-Control"] = "no-store"
+        register_csv(response, sheet, lines)
+        return response
+
+    @extend_schema(
+        request=None,
+        responses={200: RegisterOpenOutputSerializer, (403, PROBLEM): REGISTER_REFUSED},
+    )
+    @action(detail=False, methods=["post"], url_path="open")
+    def open(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """A keeper opens a sheet for every agent the lab holds and has none yet."""
+        lab = self.lab
+        _fresh_factor(request)
+        opened = services.register_open(access=access_of(request), lab_id=lab.pk)
+        return Response({"opened": len(opened)})
+
+
+def _day(request: Request, name: str) -> date | None:
+    value = request.query_params.get(name)
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise services.InvalidRegisterLine("Give a date as YYYY-MM-DD.", attr=name) from None
+
+
+@extend_schema(parameters=[LAB_PARAMETER])
+class RegisterLineViewSet(RegisterNested):
+    model = RegisterLine
+    action_perms = {
+        "list": Perm.VIEW_REGISTER,
+        "retrieve": Perm.VIEW_REGISTER,
+        "sign": Perm.VIEW_REGISTER,
+        "correct": Perm.VIEW_REGISTER,
+    }
+    serializer_class = RegisterLineOutputSerializer
+    filterset_class = RegisterLineFilter
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.register_lines(access=access_of(self.request), lab=self.lab)
+
+    def _fresh(self, line: RegisterLine, code: int = status.HTTP_200_OK) -> Response:
+        fresh = self.scoped_queryset().get(pk=line.pk)
+        return Response(RegisterLineOutputSerializer(fresh).data, status=code)
+
+    @extend_schema(
+        request=RegisterSignInputSerializer,
+        responses={
+            200: RegisterLineOutputSerializer,
+            (403, PROBLEM): REGISTER_REFUSED,
+            (422, PROBLEM): REGISTER_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="sign")
+    def sign(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        line: RegisterLine = self.get_object()
+        data = RegisterSignInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        _fresh_factor(request)
+        signed = services.register_line_sign(
+            access=access_of(request), line=line, quantity=data.validated_data.get("quantity")
+        )
+        return self._fresh(signed)
+
+    @extend_schema(
+        request=RegisterCorrectInputSerializer,
+        responses={
+            201: RegisterLineOutputSerializer,
+            (403, PROBLEM): REGISTER_REFUSED,
+            (422, PROBLEM): REGISTER_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="correct")
+    def correct(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        line: RegisterLine = self.get_object()
+        data = RegisterCorrectInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        _fresh_factor(request)
+        values = data.validated_data
+        written = services.register_line_correct(
+            access=access_of(request),
+            line=line,
+            received=values.get("received"),
+            issued=values.get("issued"),
+            note=values["note"],
+        )
+        return self._fresh(written, status.HTTP_201_CREATED)

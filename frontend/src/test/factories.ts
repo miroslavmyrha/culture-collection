@@ -238,6 +238,7 @@ export function makeUnitRow(overrides: Partial<UnitRow> = {}): UnitRow {
     barcode: null,
     status: 'active',
     box_type: null,
+    workplace: null,
     rows: null,
     cols: null,
     temperature_c: null,
@@ -903,6 +904,57 @@ export function makeDestruction(overrides: Partial<Destruction> = {}): Destructi
       { public_id: uuid(n + 4000), label: 'MYC 42 / 1 / 1' },
       { public_id: uuid(n + 4001), label: 'MYC 42 / 1 / 2' },
     ],
+    ...overrides,
+  }
+}
+
+export type RegisterSheetRow = Schemas['RegisterSheetOutput']
+export type RegisterLineRow = Schemas['RegisterLineOutput']
+
+/** A VRAT sheet in ampule with its workplace, every line signed unless `unsigned` says otherwise. */
+export function makeRegisterSheet(overrides: Partial<RegisterSheetRow> = {}): RegisterSheetRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    book: 'cz_vrat',
+    agent_key: 'annex-1:I.II 2',
+    agent_name: 'Fictivibrio exempli (invented)',
+    ordinal: 1,
+    unit: 'ampoule',
+    unit_label: 'ampule',
+    counted: true,
+    workplace: 'BSL-3 suite',
+    workplace_location: 'Example Street 1',
+    unsigned: 0,
+    last_number: 2,
+    stock: '2.000',
+    opening_signed: true,
+    can_sign: false,
+    closed_at: null,
+    created_at: '2026-11-30T09:00:00Z',
+    ...overrides,
+  }
+}
+
+export function makeRegisterLine(overrides: Partial<RegisterLineRow> = {}): RegisterLineRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    sheet: uuid(1),
+    number: 1,
+    kind: 'opening',
+    entered_on: '2026-11-30',
+    received: null,
+    issued: null,
+    stock: '0.000',
+    vials: 0,
+    counterparty: '',
+    document: '',
+    note: 'Opening stock',
+    corrects: null,
+    written_by: 'e2e-technician',
+    signed_by: null,
+    signed_at: null,
     ...overrides,
   }
 }

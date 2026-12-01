@@ -64,6 +64,7 @@ from .errors import (
     VialPlacedMeanwhile,
     VialReserved,
 )
+from .register import register_transfer_locked, register_workplaces_locked
 
 # Vials.
 
@@ -110,6 +111,7 @@ def vial_place(*, access: Access, vial: Vial, box: StorageUnit, row: int, col: i
         if taken.exists():
             raise PositionTaken
         now = timezone.now()
+        before = register_workplaces_locked([locked])
         if current is not None:
             _close(current, access, RemovalReason.MOVED, now)
         placement = VialPlacement(
@@ -134,6 +136,7 @@ def vial_place(*, access: Access, vial: Vial, box: StorageUnit, row: int, col: i
                 strain_id=strain.public_id,
             ),
         )
+        register_transfer_locked(access=access, vials=[locked], before=before, attr="box")
     return locked
 
 
@@ -165,6 +168,7 @@ def vials_place(
         target = _locked_box(box, box.lab_id)
         _check_positions(target, placements, locked)
         now = timezone.now()
+        before = register_workplaces_locked(list(locked.values()))
         rows = [
             VialPlacement(
                 lab_id=target.lab_id,
@@ -193,6 +197,9 @@ def vials_place(
                 )
                 for row in rows
             ],
+        )
+        register_transfer_locked(
+            access=access, vials=list(locked.values()), before=before, attr="box"
         )
     return [locked[item.vial.pk] for item in placements]
 
@@ -327,10 +334,11 @@ def vial_release_locked(*, access: Access, vial: Vial, reason: str) -> None:
 
 
 def vial_ship_locked(*, access: Access, vial: Vial, reason: str) -> None:
-    """The reserved vial leaves with its shipment (#88): distributed, its placement closed."""
+    """The reserved vial leaves with its shipment (#88): distributed, its placement closed. The
+    shipment writes the register line of its request line (#171, register_movement)."""
     if vial.status != VialStatus.RESERVED:
         raise VialNotAvailable("This vial is not reserved.")
-    _transition(vial, VialStatus.DISTRIBUTED, _check_reason(reason), access)
+    _transition(vial, VialStatus.DISTRIBUTED, _check_reason(reason), access, register=False)
 
 
 def strain_vials_leave_locked(

@@ -204,6 +204,11 @@ ENDS_VRAT_ACCESS = {
 # Public services that neither change memberships nor make a user inactive.
 EXEMPT: dict[str, str] = {
     "lab_create": "a new lab has no members yet",
+    "workplace_create": "staff record a workplace (#171): no lab role, and it locks the lab",
+    "register_keeper_designate": (
+        "staff designate a keeper (#171): no lab role; locks the user, then the lab"
+    ),
+    "register_keeper_end": "staff end a designation (#171): no lab role; locks the lab",
     "lab_update": "changes the name and code only (and locks the lab anyway)",
     "labs_left_without_manager": "a read for forms, the services decide under the locks",
     "user_create": "a new user is in no lab",

@@ -90,7 +90,14 @@
       }
      ]
     }
-   ]
+   ],
+   "workplaces": [
+    {
+     "name": "Bacteriology suite",
+     "location": "Example Street 1, rooms 101 to 104 (invented example)"
+    }
+   ],
+   "register_keeper": "curator"
   },
   {
    "code": "MYC",
@@ -231,7 +238,14 @@
       }
      ]
     }
-   ]
+   ],
+   "workplaces": [
+    {
+     "name": "BSL-3 suite",
+     "location": "Example Street 1, room 210 (invented example)"
+    }
+   ],
+   "register_keeper": "curator"
   },
   {
    "code": "ENV",

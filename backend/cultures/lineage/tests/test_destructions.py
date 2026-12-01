@@ -511,6 +511,7 @@ def test_a_manager_other_than_the_recorder_confirms_and_the_vials_go_then(
         "vial_status_changed",
         "vial_status_changed",
         "vials_destroyed",
+        "register_line_written",  # #171: the issue on the agent's sheet
     ]
     assert events[0].changes == {
         "destruction": [None, str(done.public_id)],

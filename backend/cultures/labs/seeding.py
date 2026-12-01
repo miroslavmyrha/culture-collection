@@ -10,7 +10,7 @@ from cultures.users.models import User
 
 from . import services
 from .access import access_for
-from .models import Lab, LocationGrant, Membership
+from .models import Lab, LocationGrant, Membership, RegisterKeeper, Workplace
 from .permissions import Role
 
 
@@ -56,3 +56,15 @@ def location_grant(
         )
     if grant.confirmed_at is None:
         services.location_grant_confirm(access=access_for(confirmed_by), grant=grant, reason=reason)
+
+
+def workplace(lab: Lab, name: str, location: str) -> Workplace:
+    """The lab's workplace of this name (#171), recorded once."""
+    found = Workplace.objects.filter(lab=lab, name=name).first()
+    return found or services.workplace_create(lab=lab, name=name, location=location)
+
+
+def register_keeper(lab: Lab, user: User, *, by: User, reason: str) -> None:
+    """The member keeps the lab's VRAT and RAT register (#171); an open designation is kept."""
+    if not RegisterKeeper.objects.filter(lab=lab, user=user, ended_at__isnull=True).exists():
+        services.register_keeper_designate(lab=lab, user=user, by=by, reason=reason)

@@ -23,7 +23,7 @@ from cultures.audit.models import ActorKind, Channel
 from cultures.audit.tests.conftest import database_roles, runtime_role  # noqa: F401
 from cultures.labs import services
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab, LocationGrant, Membership
+from cultures.labs.models import Lab, LocationGrant, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.users.models import User
 
@@ -35,9 +35,16 @@ MEMBERS_URL = f"{LAB_URL}members/"
 _seq = itertools.count(1)
 
 
-def make_lab(**fields: Any) -> Lab:
+# The one workplace every test lab has (#171): a VRAT or RAT vial counts in a workplace, and in a
+# lab with one a vial outside a box counts there.
+WORKPLACE = "Main workplace"
+
+
+def make_lab(*, workplace: bool = True, **fields: Any) -> Lab:
     n = next(_seq)
     lab: Lab = baker.make(Lab, **{"name": f"Lab {n}", "code": f"L{n:03}", **fields})
+    if workplace:
+        baker.make(Workplace, lab=lab, name=WORKPLACE, location="Test building, room 1")
     return lab
 
 

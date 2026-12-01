@@ -752,6 +752,17 @@ LOSS_REPORT = {"vial_loss_report"}
 # The destruction record (#160) needs vials marked to destroy and, for its confirmation, a second
 # manager: its strain, demotion, event and audit-context cases are in test_destructions.py.
 DESTRUCTION = {"destruction_record", "destruction_confirm", "destruction_enter_in_error"}
+# The register (#171): written by the movements under their locks, signed, corrected and opened
+# by a keeper; its events, refusals and order in test_register.py.
+REGISTER = {
+    "moves_stock",
+    "register_movement_locked",
+    "register_line_sign",
+    "register_line_correct",
+    "register_open",
+    "register_transfer_locked",
+    "register_workplaces_locked",
+}
 # Viewers may reveal (strains.view): the grant decides, tested in test_masking.py.
 VIEWER_MAY = {"vial_reveal_location"}
 
@@ -760,8 +771,15 @@ def test_every_service_has_a_scenario_here() -> None:
     """The check services have theirs in test_checks.py (their setup needs a batch)."""
     found = public_services(services)
     assert {"batch_preserve", "vial_place", "check_record"} <= found  # the walk found them
-    assert found - NOT_A_WRITE - DISTRIBUTION_STEPS - STRAIN_STEPS - LOSS_REPORT - DESTRUCTION == (
-        set(SCENARIOS) | set(CHECK_SCENARIOS)
+    assert (
+        found
+        - NOT_A_WRITE
+        - DISTRIBUTION_STEPS
+        - STRAIN_STEPS
+        - LOSS_REPORT
+        - DESTRUCTION
+        - REGISTER
+        == (set(SCENARIOS) | set(CHECK_SCENARIOS))
     )
     assert not set(SCENARIOS) & set(CHECK_SCENARIOS)
 

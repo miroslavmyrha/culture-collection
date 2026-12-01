@@ -33,6 +33,7 @@ from ..models import (
     Coolant,
     DistributionRequest,
     PackingInstruction,
+    Requester,
     RequestLine,
     RequestStatus,
     ReservationEnd,
@@ -409,6 +410,17 @@ def _send(
             reservation.end_reason = ReservationEnd.SHIPPED
             reservation.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
             lineage.vial_ship_locked(access=access, vial=vial, reason=reason)
+        lineage.register_movement_locked(
+            access=access,
+            strain=line.strain,
+            vials=[vials[r.vial_id] for r in held],
+            received=False,
+            movement=lineage.Movement(
+                note=reason,
+                counterparty=_counterparty(locked.requester),
+                document=f"Delivery note of request {locked.label}",
+            ),
+        )
         record_event(
             REQUEST_LINE_SHIPPED,
             Change(
@@ -425,6 +437,14 @@ def _send(
     locked.status = RequestStatus.SHIPPED
     locked.save(update_fields=["status", "updated_at"])
     return batches
+
+
+def _counterparty(requester: Requester) -> str:
+    """The recipient as the register sheet asks it: name, seat, company number (IČO)."""
+    parts = [requester.institution, requester.seat]
+    if requester.registration_number:
+        parts.append(f"IČO {requester.registration_number}")
+    return ", ".join(p for p in parts if p)
 
 
 def _write_documents(locked: DistributionRequest, shipment: Shipment, today: date) -> None:

@@ -402,6 +402,30 @@ DESTRUCTION_ENTERED_IN_ERROR = register(
 VIALS_DESTROYED = register(
     EventType("vials_destroyed", "{actor} destroyed {count} vials", reason_required=True)
 )
+# #171: the VRAT and RAT register. A workplace, a storage unit's workplace and a register
+# keeper are set in the admin; a movement of vials writes a line on the sheet of its agent and
+# workplace, and a keeper signs it. Line events hold the sheet, number, kind, quantities and
+# vials, never the counterparty (it may name a person).
+WORKPLACE_CREATED = register(EventType("workplace_created", "{actor} recorded a workplace"))
+STORAGE_UNIT_WORKPLACE_SET = register(
+    EventType("storage_unit_workplace_set", "{actor} set the workplace of {subject}")
+)
+REGISTER_KEEPER_DESIGNATED = register(
+    EventType("register_keeper_designated", "{actor} designated {user} to keep the register")
+)
+REGISTER_KEEPER_ENDED = register(
+    EventType("register_keeper_ended", "{actor} ended {user} keeping the register")
+)
+REGISTER_SHEET_OPENED = register(
+    EventType("register_sheet_opened", "{actor} opened a register sheet")
+)
+REGISTER_SHEET_CLOSED = register(
+    EventType("register_sheet_closed", "{actor} closed a register sheet")
+)
+REGISTER_LINE_WRITTEN = register(
+    EventType("register_line_written", "{actor} wrote a register line")
+)
+REGISTER_LINE_SIGNED = register(EventType("register_line_signed", "{actor} signed a register line"))
 # Checks of a batch and its release (#17, ADR 0008, D16). Every event names the strain. A batch
 # moved by a check records its status change with the check's words as the reason.
 BATCH_CHECK_RECORDED = register(
@@ -753,6 +777,7 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "temperature_c",
             "max_risk_group",
             "path",
+            "workplace_id",
         ),
     ),
     "biosafety_labauthorisation": RowAudit(
@@ -1103,6 +1128,73 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
     ),
     # ADR 0009 amendment of 2026-11-03: who is on the VRAT access list. Ids, times and reasons
     # that name nobody; the person is reached only through users_user.
+    # #171. A workplace names a place, never a person; a register keeper is a user id and a
+    # reason that names nobody, like a VRAT access entry.
+    "labs_workplace": RowAudit(
+        label="labs.workplace",
+        audited=("id", "public_id", "created_at", "updated_at", "lab_id", "name", "location"),
+    ),
+    "labs_registerkeeper": RowAudit(
+        label="labs.registerkeeper",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "user_id",
+            "designated_by_id",
+            "reason",
+            "ended_at",
+            "ended_by_id",
+            "end_reason",
+        ),
+    ),
+    # #171. The register: sheets and their lines. The counterparty of a line may be a natural
+    # person who requested material (a requester of legal form "natural person"): personal.
+    "lineage_registersheet": RowAudit(
+        label="lineage.registersheet",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "workplace_id",
+            "book",
+            "list_entry_id",
+            "agent_key",
+            "agent_name",
+            "unit",
+            "ordinal",
+            "closed_at",
+        ),
+    ),
+    "lineage_registerline": RowAudit(
+        label="lineage.registerline",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "sheet_id",
+            "number",
+            "kind",
+            "entered_on",
+            "received",
+            "issued",
+            "stock",
+            "vials",
+            "document",
+            "note",
+            "corrects_id",
+            "written_by_id",
+            "signed_by_id",
+            "signed_at",
+        ),
+        personal=("counterparty",),
+    ),
     "labs_vrataccess": RowAudit(
         label="labs.vrataccess",
         audited=(

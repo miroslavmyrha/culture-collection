@@ -14,6 +14,7 @@ import { labDetailRoute, labListRoute, vratAccessRoute } from '@/routes/labs'
 import { loginRoute } from '@/routes/login'
 import { mediaListRoute } from '@/routes/media'
 import { permitListRoute } from '@/routes/permits'
+import { registerRoute, registerSheetRoute } from '@/routes/register'
 import { revealListRoute } from '@/routes/reveals'
 import { securityRoute } from '@/routes/account'
 import { rootRoute } from '@/routes/root'
@@ -43,6 +44,8 @@ export const routeTree = rootRoute.addChildren([
     requesterListRoute,
     shipmentDocumentRoute,
     permitListRoute,
+    registerRoute,
+    registerSheetRoute,
     mediaListRoute,
     revealListRoute,
     vratAccessRoute,
