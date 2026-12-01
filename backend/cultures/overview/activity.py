@@ -96,6 +96,9 @@ SHOWN: dict[str, Shown] = {
     # Lab permits are recorded by staff; a manager answers for them.
     "lab_authorisation_added": Shown(Perm.APPROVE_REGULATED, "recorded a lab permit", LAB),
     "lab_authorisation_ended": Shown(Perm.APPROVE_REGULATED, "ended a lab permit", LAB),
+    "lab_authorisation_agents_recorded": Shown(
+        Perm.APPROVE_REGULATED, "recorded the agents of a lab permit", LAB
+    ),
     "strain_created": Shown(S, "accessioned {subject}", STRAIN),
     "strain_reclassified": Shown(S, "identified {subject} anew", STRAIN),
     "strain_risk_group_changed": Shown(S, "changed the risk group of {subject}", STRAIN),

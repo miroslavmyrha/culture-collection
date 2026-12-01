@@ -17,6 +17,7 @@ from django.db.models import (
     DateField,
     F,
     IntegerField,
+    Prefetch,
     Q,
     QuerySet,
     Value,
@@ -35,6 +36,7 @@ from .models import (
     LabAuthorisation,
     ListCode,
     MatchScope,
+    PermitAgent,
     RegulatoryListEntry,
     RestrictionKind,
 )
@@ -89,9 +91,11 @@ def permit_list(*, access: Access, lab: Lab, today: date) -> QuerySet[LabAuthori
         output_field=IntegerField(),
     )
     current = Q(rank__lte=1)
+    agents = PermitAgent.objects.select_related("list_entry").order_by("pk")
     return (
         LabAuthorisation.objects.for_access(access, Perm.VIEW_LAB_PERMITS)
         .filter(lab=lab)
+        .prefetch_related(Prefetch("agents", queryset=agents))
         # PostgreSQL's LEAST skips NULLs: either date alone, or NULL when both are.
         .annotate(
             standing=standing,
@@ -118,9 +122,10 @@ LIST_OF_KIND: dict[str, str] = {
     RestrictionKind.QUARANTINE_PEST: ListCode.EU_2019_2072_ANNEX_II,
 }
 # The kinds whose reference must be an entry of the list: the dual-use entry codes are the
-# annex's own ("1C351.c"), so a reference that is not one of them is a mistake. A VRAT, a RAT
-# and a quarantine pest are referred to by the words of their annex, which the app does not
-# own, so an entry is attached when the reference matches one and not demanded.
+# annex's own ("1C351.c"), so a reference that is not one of them is a mistake. A RAT is
+# referred to by the words of its annex, which the app does not own, so an entry is attached
+# when the reference matches one and not demanded. A VRAT and a quarantine pest need theirs
+# where a permit must cover them (#170, policy.require_agents asks it with the lab's permits).
 ENTRY_REQUIRED: frozenset[str] = frozenset({RestrictionKind.DUAL_USE})
 # The Annex I entries of Regulation (EU) 2021/821 that name an organism: 1C351.a (human and
 # zoonotic pathogens), 1C351.c (bacteria), 1C351.e (fungi) and 1C354 (plant pathogens). The

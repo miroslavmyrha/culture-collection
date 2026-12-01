@@ -19,12 +19,14 @@ reason, so "which permit did the lab hold on that day" stays a query.
 
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Floor
 
 from cultures.core.models import PublicModel
 from cultures.labs.models import Lab
 from cultures.labs.querysets import LabScopedQuerySet
 
 AUTHORISATION_UNIQUE = "biosafety_labauthorisation_lab_kind_reference_uniq"
+PERMIT_AGENT_UNIQUE = "biosafety_permitagent_authorisation_entry_uniq"
 LIST_VERSION_UNIQUE = "biosafety_regulatorylist_code_file_sha256_uniq"
 LIST_ONE_CURRENT = "biosafety_regulatorylist_one_current"
 LIST_ENTRY_UNIQUE = "biosafety_regulatorylistentry_list_code_uniq"
@@ -142,6 +144,92 @@ class LabAuthorisation(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.get_issuer_display()} {self.permit_reference}"
+
+
+class QuantityUnit(models.TextChoices):
+    """The units a permit states a quantity in (#170): the list of SÚJB's application for a VRAT
+    permit (form BATOX, "Měrná jednotka" under "*Požadované maximální okamžité držené množství
+    agens/toxinu"), in its order and its words. Implementing Regulation (EU) 2019/829, Annex I
+    (c) asks a quarantine pest's application for "the quantity of the specified material" and
+    names no unit: such a permit uses the same list (open question Q-UKZUZ-5)."""
+
+    NG = "ng", "ng"
+    UG = "ug", "μg"
+    MG = "mg", "mg"
+    G = "g", "g"
+    ML = "ml", "ml"
+    L = "l", "l"
+    AMPOULE = "ampoule", "ampule"
+    CFU = "cfu", "CFU"
+    DIAGNOSTIC_KIT = "diagnostic_kit", "diagnostická sada"
+    INOCULATION_LOOP = "inoculation_loop", "inokulační klička"
+    ISOLATE = "isolate", "izolát ze záchytu"
+    PETRI_DISH = "petri_dish", "Petriho miska"
+    STRAW = "straw", "slámka"
+    GELATIN_DISC = "gelatin_disc", "želatinový disk"
+
+
+# The units that count pieces. The app counts the vials of the agent the lab holds against them,
+# one vial one piece (#170, decision of 2026-11-30; open question Q-SUJB-7). A quantity in such a
+# unit is a whole number. The others (a mass, a volume, CFU) the app does not measure: a person
+# confirms the lab stays within them (policy.require_within).
+COUNTED_UNITS: frozenset[str] = frozenset(
+    {
+        QuantityUnit.AMPOULE,
+        QuantityUnit.DIAGNOSTIC_KIT,
+        QuantityUnit.INOCULATION_LOOP,
+        QuantityUnit.ISOLATE,
+        QuantityUnit.PETRI_DISH,
+        QuantityUnit.STRAW,
+        QuantityUnit.GELATIN_DISC,
+    }
+)
+
+
+class PermitAgent(PublicModel):
+    """One agent a lab permit covers, with the most of it the lab may hold at one time, as the
+    permit states it (#170; act 281/2002 Sb., § 11(3) d); Regulation (EU) 2019/829, Annex I (b),
+    (c)). Written with the permit or once after it, never changed or deleted (migration 0008): a
+    permit with another scope is a new permit. A permit with no agent covers none.
+
+    The agent is an entry of the official list of the permit's kind: decree 474/2002 Sb., annex 1
+    for a VRAT permit, Annex II of Regulation (EU) 2019/2072 for a quarantine pest. A strain is
+    covered when one of its active restrictions names an entry with the same list and code, in
+    whatever reading of the list.
+    """
+
+    # No index of its own: the unique (authorisation, list_entry) below leads with it.
+    authorisation = models.ForeignKey(
+        LabAuthorisation, on_delete=models.PROTECT, related_name="agents", db_index=False
+    )
+    # No index: the reads go from the permit to its agents, and no entry is ever deleted.
+    list_entry = models.ForeignKey(
+        "biosafety.RegulatoryListEntry", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    quantity = models.DecimalField(max_digits=12, decimal_places=3)
+    unit = models.CharField(max_length=20, choices=QuantityUnit.choices)
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["authorisation", "list_entry"], name=PERMIT_AGENT_UNIQUE
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0), name="biosafety_permitagent_quantity_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(unit__in=QuantityUnit.values), name="biosafety_permitagent_unit_valid"
+            ),
+            # A unit that counts pieces takes a whole number.
+            models.CheckConstraint(
+                condition=~Q(unit__in=sorted(COUNTED_UNITS)) | Q(quantity=Floor("quantity")),
+                name="biosafety_permitagent_counted_whole",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.list_entry_id} {self.quantity} {self.unit}"
 
 
 class ListCode(models.TextChoices):

@@ -58,6 +58,7 @@ from ._shared import (
     _transition,
     _where,
     normalised,
+    require_permit_scope,
 )
 from .errors import (
     BatchNumberTaken,
@@ -74,6 +75,8 @@ class NewBatch:
     cryoprotectant: str = ""
     # Place the new vials into this box, in fill order (row by row), or leave them unplaced.
     box: StorageUnit | None = None
+    # #170: the person confirms the lab stays within a permit quantity the app does not measure.
+    within_permit: bool = False
 
 
 # Passages.
@@ -120,6 +123,7 @@ def passage_subculture(*, access: Access, parent: Passage, growth: Growth | None
         if fresh is None:
             raise NotFound
         strain = _living_strain(fresh.strain_id)
+        require_permit_scope(strain)
         return _new_passage(strain, fresh.number + 1, growth, source_passage=fresh)
 
 
@@ -133,6 +137,7 @@ def vial_revive(*, access: Access, vial: Vial, growth: Growth | None = None) -> 
         lock_lab(vial.lab_id)
         require_committed(access, vial.lab_id, Perm.HANDLE_VIALS)
         strain = _living_strain(vial.batch.strain_id)
+        require_permit_scope(strain)
         locked = _locked_vial(vial)
         number = Passage.objects.get(pk=locked.batch.passage_id).number + 1
         _transition(locked, VialStatus.CONSUMED, f"Revived as passage {number}.", access)
@@ -154,6 +159,7 @@ def _check_batch(data: NewBatch) -> NewBatch:
         vial_count=data.vial_count,
         cryoprotectant=normalised(data.cryoprotectant),
         box=data.box,
+        within_permit=data.within_permit,
     )
 
 
@@ -166,6 +172,9 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
         lock_lab(passage.lab_id)
         require_committed(access, passage.lab_id, Perm.HANDLE_VIALS)
         strain = _living_strain(passage.strain_id)
+        confirmed = require_permit_scope(
+            strain, adding=data.vial_count, confirmed=data.within_permit
+        )
         box = None
         if data.box is not None:
             box = _locked_box(data.box, passage.lab_id)
@@ -200,6 +209,8 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
             "purpose": batch.purpose,
             "status": batch.status,
         }
+        if confirmed:
+            values["within_permit"] = [w.as_event() for w in confirmed]
         record_event(
             BATCH_CREATED,
             Change(

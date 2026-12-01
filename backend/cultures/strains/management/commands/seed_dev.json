@@ -110,7 +110,14 @@
      "permit_reference": "ÚKZÚZ/DEV/0002",
      "destruction_method": "autoclave",
      "valid_from": "2024-07-01",
-     "expires_on": null
+     "expires_on": null,
+     "agents": [
+      {
+       "entry": "B.2.2",
+       "quantity": "30",
+       "unit": "ampoule"
+      }
+     ]
     }
    ],
    "storage": [
@@ -179,7 +186,19 @@
      "kind": "cz_vrat",
      "permit_reference": "SÚJB/DEV/0001",
      "valid_from": "2024-01-15",
-     "expires_on": null
+     "expires_on": null,
+     "agents": [
+      {
+       "entry": "annex-1 I.II 2",
+       "quantity": "40",
+       "unit": "ampoule"
+      },
+      {
+       "entry": "annex-1 I.II 20",
+       "quantity": "20",
+       "unit": "ampoule"
+      }
+     ]
     }
    ],
    "storage": [

@@ -21,6 +21,7 @@ from cultures.biosafety.models import (
     RegulatoryListEntry,
     RestrictionKind,
 )
+from cultures.biosafety.policy import AgentEntryRequired
 from cultures.biosafety.selectors import DUAL_USE_ORGANISM, also_a_cz_agent, list_entry
 from cultures.labs.access import Access, access_for
 from cultures.labs.models import Lab
@@ -156,14 +157,22 @@ def test_the_database_refuses_an_entry_on_a_gmo(make_strain: MakeStrain) -> None
 def test_a_gmo_and_a_restriction_of_words_the_list_does_not_hold_keep_no_entry(
     make_strain: MakeStrain, curator_access: Access, as_curator: Any
 ) -> None:
-    """A GMO is on no official list. A VRAT, a RAT and a quarantine pest are referred to by the
-    words of their annex, so an entry is attached where the reference is an entry code of the
-    list and not demanded where it is not."""
+    """A GMO is on no official list. A RAT is referred to by the words of its annex, so an entry
+    is attached where the reference is an entry code of the list and not demanded where it is
+    not. A VRAT and a quarantine pest need theirs since #170: a permit covers agents by their
+    entry (R-PERMIT-08)."""
     strain = make_strain()
     assert add(curator_access, strain, GMO).list_entry_id is None
-    make_permit(strain.lab, AuthorisationKind.CZ_VRAT)
-    typed = RestrictionInput(RestrictionKind.CZ_VRAT, "Annex 1, item 2")
+    typed = RestrictionInput(RestrictionKind.CZ_RAT, "Annex 2, item 3")
     assert add(curator_access, strain, typed).list_entry_id is None
+    make_permit(strain.lab, AuthorisationKind.CZ_VRAT)
+    with pytest.raises(AgentEntryRequired) as refused:
+        add(curator_access, strain, RestrictionInput(RestrictionKind.CZ_VRAT, "Annex 1, item 2"))
+    assert (refused.value.attr, refused.value.detail) == (
+        "reference",
+        "A permit covers agents by their entry of the list: enter the entry, for example"
+        " annex-1 I.II 2.",
+    )
 
 
 @pytest.mark.rule("R-KIND-10")

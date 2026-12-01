@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { GrowthFields } from '@/components/GrowthFields'
-import { ConfirmDialog, SelectField, Stack, TextField } from '@/components/ui'
+import { CheckboxField, ConfirmDialog, SelectField, Stack, TextField, Typography } from '@/components/ui'
+import { isApiError, readProblem } from '@/lib/api'
 import { placeError, REASON_HINT } from '@/lib/forms'
 import { type Growth, type GrowthBody, type GrowthForm, GROWTH_FIELDS, growthBody, growthDefaults, growthSchema, mediaListOptions } from '@/lib/growth'
 import { usePlace, usePreserve, useReportLoss, useRevive, useSetVialStatus, useSubculture } from '../api/mutations'
@@ -50,19 +51,35 @@ const preserveBody = (values: PreserveValues) => ({
   preserved_on: values.preserved_on,
   vial_count: values.vial_count,
   box: values.box || null,
+  within_permit: values.within_permit,
 })
+
+/** What the dialog asks after the server named a permit quantity the app does not measure (#170). */
+export const WITHIN_PERMIT_ASKED = 'Confirm the lab stays within its permit, then preserve again.'
 
 export function PreserveBatchDialog({ labId, strainId, accession, passages, boxes, boxesFailed, open, onClose, onExited }: PreserveProps) {
   const preserve = usePreserve(labId, strainId)
   const formId = useId()
   const [failure, setFailure] = useState<string>()
+  // The permit's quantity in the server's sentence: only the server knows the permits (#170).
+  const [limit, setLimit] = useState<string>()
   const { register, handleSubmit, formState, setError } = useForm<PreserveForm, unknown, PreserveValues>({
     resolver: zodResolver(preserveSchema),
     defaultValues: emptyPreserve(passages.at(-1)?.public_id),
   })
   const onSubmit = handleSubmit((values) => {
     setFailure(undefined)
-    preserve.mutate(preserveBody(values), { onSuccess: onClose, onError: (error) => setFailure(placeError(error, PRESERVE_FIELDS, setError, vialError)) })
+    preserve.mutate(preserveBody(values), {
+      onSuccess: onClose,
+      onError: (error) => {
+        if (isApiError(error, 422) && error.code === 'within_permit_unconfirmed') {
+          setLimit(readProblem(error.body)?.detail)
+          setFailure(WITHIN_PERMIT_ASKED)
+          return
+        }
+        setFailure(placeError(error, PRESERVE_FIELDS, setError, vialError))
+      },
+    })
   })
   return (
     <ConfirmDialog
@@ -78,6 +95,12 @@ export function PreserveBatchDialog({ labId, strainId, accession, passages, boxe
     >
       <Stack component="form" id={formId} onSubmit={onSubmit} noValidate aria-label="New batch" spacing={2} sx={{ mt: 2 }}>
         <PreserveFields register={register} errors={formState.errors} passages={passages} boxes={boxes} boxesFailed={boxesFailed} />
+        {limit !== undefined && (
+          <>
+            <Typography variant="body2">{limit}</Typography>
+            <CheckboxField label="The lab stays within this quantity of its permit" {...register('within_permit')} />
+          </>
+        )}
       </Stack>
     </ConfirmDialog>
   )

@@ -724,7 +724,10 @@ SCENARIOS: dict[str, Callable[[Access, Passage, Vial, Tree], object]] = {
 }
 # Reads and helpers: no lab to lock, nothing written.
 NOT_A_WRITE = {
+    "held_of_agent",
     "is_regulated",
+    "permit_entries",
+    "require_permit_scope",
     "kinds_text",
     "latest_checks",
     "location_of",

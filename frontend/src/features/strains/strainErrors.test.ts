@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, errorMessage } from '@/lib/api'
-import { PERMIT_REFUSED, RISK_GROUP_4_REFUSED, RISK_GROUP_ABOVE_BOX_CAP, RISK_GROUP_STEP_TOO_BIG, STRAIN_ERRORS, strainError } from './strainErrors'
+import {
+  PERMIT_REFUSED,
+  RISK_GROUP_4_REFUSED,
+  RISK_GROUP_ABOVE_BOX_CAP,
+  RISK_GROUP_STEP_TOO_BIG,
+  STRAIN_ERRORS,
+  strainError,
+  AGENT_ENTRY_REQUIRED_BY_KIND,
+  AGENT_NOT_COVERED_BY_KIND,
+  AGENT_REFUSED,
+  PERMIT_REFUSED_BY_KIND,
+  permitRefusalText,
+} from './strainErrors'
 
 /** Every message as it was written before the lookup table, by status ('*' for any) and code. */
 const EXPECTED: [string, string, string][] = [
   ['422', 'lab_authorisation_required', PERMIT_REFUSED],
+  // #170: the permit holds, its agents do not cover the strain's.
+  ['422', 'agent_not_covered', 'No valid permit of this lab covers this agent.'],
+  ['422', 'agent_entry_required', 'A permit covers agents by their entry of the list: enter the entry.'],
   ['*', 'risk_group_4_refused', RISK_GROUP_4_REFUSED],
   ['*', 'risk_group_above_box_cap', RISK_GROUP_ABOVE_BOX_CAP],
   ['409', 'accession_taken', 'Another strain took this number at the same moment. Save again.'],
@@ -65,5 +80,21 @@ describe('strainError', () => {
 
   it('does not read an inherited property as a code', () => {
     expect(strainError(answer(409, 'constructor'))).toBe('Someone else changed it. Reload and try again.')
+  })
+})
+
+describe('permitRefusalText (#170)', () => {
+  it.each([
+    ['lab_authorisation_required', 'cz_vrat', PERMIT_REFUSED_BY_KIND.cz_vrat],
+    ['lab_authorisation_required', 'gmo', PERMIT_REFUSED],
+    ['agent_not_covered', 'cz_vrat', AGENT_NOT_COVERED_BY_KIND.cz_vrat],
+    ['agent_not_covered', 'quarantine_pest', AGENT_NOT_COVERED_BY_KIND.quarantine_pest],
+    ['agent_not_covered', 'gmo', AGENT_REFUSED],
+    ['agent_entry_required', 'quarantine_pest', AGENT_ENTRY_REQUIRED_BY_KIND.quarantine_pest],
+    ['agent_entry_required', 'gmo', AGENT_REFUSED],
+    ['risk_group_4_refused', 'cz_vrat', undefined],
+    [undefined, 'cz_vrat', undefined],
+  ])('answers %s of a %s restriction in the form words', (code, kind, text) => {
+    expect(permitRefusalText(code, kind)).toBe(text)
   })
 })

@@ -211,6 +211,8 @@ export const preserveSchema = z.object({
     .transform(Number)
     .refine((n) => n >= 1 && n <= 200, 'A batch has 1 to 200 vials'),
   box: z.string(),
+  // #170: the lab stays within a quantity of its permit the app does not measure.
+  within_permit: z.boolean(),
 })
 export type PreserveForm = z.input<typeof preserveSchema>
 export type PreserveValues = z.output<typeof preserveSchema>
@@ -222,6 +224,7 @@ export const emptyPreserve = (passage = ''): PreserveForm => ({
   preserved_on: today(),
   vial_count: '',
   box: '',
+  within_permit: false,
 })
 
 const position = (message: string) => z.string().regex(/^\d+$/, message).transform(Number)

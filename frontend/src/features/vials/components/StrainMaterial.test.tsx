@@ -333,10 +333,56 @@ describe('StrainMaterial', () => {
       preserved_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       vial_count: 5,
       box: box.public_id,
+      within_permit: false,
     })
     expect(calls[0]?.headers.get('X-CSRFToken')).toBeTruthy()
     await waitFor(() => expect(reloads.length).toBeGreaterThan(0))
     await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
+  it('asks to confirm a permit quantity the app does not measure, then sends it with the batch (#170)', async () => {
+    mockMaterial()
+    const limit = 'The permit allows at most 0.5 g of B.2.2 held at one time, a quantity the app does not measure. Confirm the lab stays within it.'
+    mockApiError('post', BATCHES, 422, {
+      ...problem(422, { code: 'within_permit_unconfirmed', detail: limit }),
+      errors: [{ attr: 'within_permit', code: 'within_permit_unconfirmed', detail: limit }],
+    })
+    await render()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Preserve a batch' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Preserve a batch of MYC 42' })
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.type(within(dialog).getByRole('textbox', { name: 'Number of vials' }), '2')
+    await user.click(within(dialog).getByRole('button', { name: 'Preserve batch' }))
+    expect(await within(dialog).findByText(limit)).toBeInTheDocument()
+    expect(within(dialog).getByText('Confirm the lab stays within its permit, then preserve again.')).toBeInTheDocument()
+    const calls = mockApi('post', BATCHES, makeBatch({ number: 2 }))
+    await user.click(within(dialog).getByRole('checkbox', { name: 'The lab stays within this quantity of its permit' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Preserve batch' }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(calls[0]?.body).toMatchObject({ vial_count: 2, within_permit: true })
+  })
+
+  it.each([
+    [
+      'agent_not_covered',
+      "No valid permit of the lab covers this strain's agent: nothing new is grown or preserved from it. Its vials are handed over to another holder or destroyed (act 281/2002 Sb., § 13 k)).",
+    ],
+    [
+      'over_permit_quantity',
+      'The lab would hold more vials of this agent than its permit allows at one time. Preserve fewer vials, or hand some over or destroy them first.',
+    ],
+  ])('says in its own words when the lab permit refuses a batch: %s (#170)', async (code, text) => {
+    mockMaterial()
+    mockApiError('post', BATCHES, 422, problem(422, { code, detail: 'server words' }))
+    await render()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Preserve a batch' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Preserve a batch of MYC 42' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Number of vials' }), '2')
+    await user.click(within(dialog).getByRole('button', { name: 'Preserve batch' }))
+    expect(await within(dialog).findByText(text)).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('server words')
   })
 
   it('checks the batch form before sending, and puts a full box on the box field', async () => {

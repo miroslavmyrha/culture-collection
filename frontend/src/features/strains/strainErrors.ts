@@ -9,6 +9,27 @@ export const PERMIT_REFUSED_BY_KIND: Record<string, string> = {
   quarantine_pest:
     'This lab holds no valid ÚKZÚZ permit for quarantine pests. Staff record the permit; until then the strain cannot be added with this restriction.',
 }
+/** #170: a valid permit of the lab holds, but it does not name this agent. */
+export const AGENT_NOT_COVERED_BY_KIND: Record<string, string> = {
+  cz_vrat:
+    'No valid SÚJB permit of this lab covers this agent. A permit covers the agents staff recorded with it; until one covers this entry, the strain cannot be added with it.',
+  quarantine_pest:
+    'No valid ÚKZÚZ permit of this lab covers this pest. A permit covers the pests staff recorded with it; until one covers this entry, the strain cannot be added with it.',
+}
+/** #170: a permit names its agents by their list entry, so the reference must be one. */
+export const AGENT_ENTRY_REQUIRED_BY_KIND: Record<string, string> = {
+  cz_vrat: 'A permit covers agents by their entry of decree 474/2002 Sb.: enter the entry, for example annex-1 I.II 2.',
+  quarantine_pest: 'A permit covers pests by their entry of Annex II of Regulation (EU) 2019/2072: enter the entry, for example B.2.2.',
+}
+export const AGENT_REFUSED = 'No valid permit of this lab covers this agent.'
+
+/** The words for a refusal of the lab's permit, by its code and the restriction's kind; undefined for any other failure. */
+export function permitRefusalText(code: string | undefined, kind: string): string | undefined {
+  if (code === 'lab_authorisation_required') return PERMIT_REFUSED_BY_KIND[kind] ?? PERMIT_REFUSED
+  if (code === 'agent_not_covered') return AGENT_NOT_COVERED_BY_KIND[kind] ?? AGENT_REFUSED
+  if (code === 'agent_entry_required') return AGENT_ENTRY_REQUIRED_BY_KIND[kind] ?? AGENT_REFUSED
+  return undefined
+}
 export const RISK_GROUP_4_REFUSED = 'The collection does not hold risk group 4 agents.'
 /** #174: a raise states the basis of each step, so it goes one group at a time. */
 export const RISK_GROUP_STEP_TOO_BIG = 'A risk group rises one step at a time: raise it by one, with its basis, then again.'
@@ -20,6 +41,8 @@ const PROPOSAL_CHANGED = 'The proposal changed meanwhile. Close this and read it
 /** The message the form owns for a failure, by status and problem code. */
 export const STRAIN_ERRORS: ErrorTable = {
   '422:lab_authorisation_required': PERMIT_REFUSED,
+  '422:agent_not_covered': AGENT_REFUSED,
+  '422:agent_entry_required': 'A permit covers agents by their entry of the list: enter the entry.',
   '*:risk_group_4_refused': RISK_GROUP_4_REFUSED,
   '*:risk_group_above_box_cap': RISK_GROUP_ABOVE_BOX_CAP,
   '409:accession_taken': 'Another strain took this number at the same moment. Save again.',

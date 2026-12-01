@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 
+from cultures.biosafety import services as biosafety
 from cultures.biosafety.models import AuthorisationKind, RestrictionKind
 from cultures.biosafety.policy import permit_today
 from cultures.core.testing import logged_in
@@ -35,7 +36,7 @@ from cultures.lineage.tests.support import destroy, mark_to_destroy, record, via
 from cultures.overview import selectors
 from cultures.strains.models import Strain
 from cultures.strains.services import RestrictionInput
-from cultures.strains.tests.conftest import make_permit
+from cultures.strains.tests.conftest import cover, make_permit
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
@@ -523,3 +524,91 @@ def test_each_kind_keeps_twenty_items_and_says_how_many_wait(
     # Oldest first, then in the order received: the 21st waits on the next page of the list.
     assert group["items"][0]["subject"] == "Testella exempli N00"
     assert group["items"][-1]["subject"] == "Testella exempli N19"
+
+
+# #170: what a lab permit covers, and the material held after it ended.
+
+PEST = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
+
+
+@pytest.mark.rule("R-PERMIT-08")
+def test_a_permit_without_its_agents_waits_for_managers_until_they_are_recorded(
+    lab: Lab, team: dict[Role, User], manager: User
+) -> None:
+    """It covers none: staff record what it covers from the paper permit."""
+    permit = make_permit(lab, AuthorisationKind.CZ_VRAT, covers=[], permit_reference="DEV/VRAT/8")
+    make_permit(
+        lab,
+        AuthorisationKind.CZ_VRAT,
+        covers=[],
+        permit_reference="DEV/VRAT/9",
+        ended_on=permit_today(),
+        end_reason="Revoked.",
+    )
+    for role, user in team.items():
+        expected = ["SÚJB DEV/VRAT/8"] if role == Role.MANAGER else []
+        assert subjects(user, "lab_permit_agents_missing") == expected, role
+    [item] = waiting(manager)["lab_permit_agents_missing"]
+    assert item["reason"] == (
+        "Permit to handle highly risky agents (VRAT): staff record the agents and quantities it"
+        " covers; until then it covers none"
+    )
+    assert (item["target"], item["target_id"]) == ("permits", None)
+    cover(permit, ["annex-1 I.II 2"])
+    assert "lab_permit_agents_missing" not in waiting(manager)
+
+
+@pytest.mark.rule("R-PERMIT-07", "R-PERMIT-10")
+def test_an_expiring_permit_says_how_many_vials_of_its_agents_the_lab_holds(
+    supply: Supply, mockia: Taxon, lab: Lab, manager: User
+) -> None:
+    make_permit(
+        lab,
+        AuthorisationKind.QUARANTINE_PEST,
+        covers=["B.2.2"],
+        expires_on=permit_today() + timedelta(days=5),
+    )
+    supply(mockia, restrictions=[PEST], vials=3, release=False)
+    supply(release=False)  # no restriction: not of the permit's agents
+    [item] = waiting(manager)["lab_permit_expiring"]
+    assert item["reason"] == (
+        "Permit to hold quarantine pests: staff record the renewal; it covers 3 vials the lab holds"
+    )
+
+
+@pytest.mark.rule("R-PERMIT-10")
+def test_vials_held_after_their_permit_ended_wait_for_managers_until_they_are_gone(
+    *, supply: Supply, mockia: Taxon, lab: Lab, team: dict[Role, User], manager: User, curator: User
+) -> None:
+    """Act 281/2002 Sb., § 13 k): handed over to another holder or destroyed without undue
+    delay. A new permit that covers the agent takes them over."""
+    permit = make_permit(lab, AuthorisationKind.QUARANTINE_PEST, covers=["B.2.2"])
+    strain = supply(mockia, restrictions=[PEST], vials=3, release=False)
+    supply(release=False)
+    assert "vials_under_ended_permit" not in waiting(manager)
+    today = permit_today()
+    with as_actor(manager):
+        biosafety.authorisation_end(authorisation=permit, ended_on=today, reason="Surrendered.")
+    for role, user in team.items():
+        expected = [strain.accession_number] if role == Role.MANAGER else []
+        assert subjects(user, "vials_under_ended_permit") == expected, role
+    [item] = waiting(manager)["vials_under_ended_permit"]
+    assert item["reason"] == (
+        "3 vials held after the permit ended: hand them over to another holder or destroy them"
+        " without undue delay (act 281/2002 Sb., § 13 k))"
+    )
+    assert (item["target"], item["target_id"], item["since"]) == (
+        "strain",
+        str(strain.public_id),
+        today.isoformat(),
+    )
+    # Marked to destroy, a vial waits as one to destroy, not as one held.
+    first, *_ = vials_of(batch_of(strain))
+    with as_actor(curator):
+        lineage.vial_transition(
+            access=access_for(curator), vial=first, status=VialStatus.TO_DESTROY, reason="Ended."
+        )
+    [item] = waiting(manager)["vials_under_ended_permit"]
+    assert item["reason"].startswith("2 vials held after the permit ended")
+    make_permit(lab, AuthorisationKind.QUARANTINE_PEST, covers=["B.2.2"], permit_reference="new")
+    assert "vials_under_ended_permit" not in waiting(manager)

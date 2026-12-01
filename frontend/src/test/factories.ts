@@ -805,7 +805,22 @@ export function makeStrainDisagreement(overrides: Partial<StrainDisagreement> = 
 
 export type LabPermit = Schemas['LabPermitOutput']
 
-/** A valid SÚJB permit of the lab with an invented reference, no expiry stated. */
+export type LabPermitAgent = LabPermit['agents'][number]
+
+/** An agent a permit covers (#170): the list entry of Brucella abortus, ten ampoules at one time. */
+export function makePermitAgent(overrides: Partial<LabPermitAgent> = {}): LabPermitAgent {
+  return {
+    entry_code: 'annex-1 I.II 2',
+    entry_name: 'Brucella abortus;',
+    quantity: '10',
+    unit: 'ampoule',
+    unit_label: 'ampule',
+    counted: true,
+    ...overrides,
+  }
+}
+
+/** A valid SÚJB permit of the lab with an invented reference, no expiry stated, covering one agent. */
 export function makeLabPermit(overrides: Partial<LabPermit> = {}): LabPermit {
   const n = next()
   return {
@@ -823,6 +838,7 @@ export function makeLabPermit(overrides: Partial<LabPermit> = {}): LabPermit {
     standing: 'valid',
     last_valid_day: null,
     days_left: null,
+    agents: [makePermitAgent()],
     ...overrides,
   }
 }

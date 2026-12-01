@@ -222,6 +222,32 @@ describe('StrainFactsForm', () => {
   })
 
   it.each([
+    [
+      'agent_not_covered',
+      'quarantine_pest',
+      /No valid ÚKZÚZ permit of this lab covers this pest\. A permit covers the pests staff recorded with it; until one covers this entry, the strain cannot be added with it\.$/,
+    ],
+    ['agent_entry_required', 'cz_vrat', /A permit covers agents by their entry of decree 474\/2002 Sb\.: enter the entry, for example annex-1 I\.II 2\.$/],
+  ] as const)('puts the refusal %s of the permit agents on the entry of its restriction (#170)', async (code, kindValue, text) => {
+    mockApiError('post', PATH, 422, {
+      ...problem(422, { code, detail: 'server words' }),
+      errors: [{ attr: 'restrictions.0.reference', code, detail: 'server words' }],
+    })
+    const { user } = await setup()
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Add a restriction' }))
+    const row = screen.getByRole('group', { name: 'Restriction 1' })
+    await user.selectOptions(within(row).getByRole('combobox', { name: 'Kind' }), kindValue)
+    await user.type(within(row).getByRole('textbox', { name: 'List entry' }), 'entry')
+    await submit(user)
+    const entry = within(row).getByRole('textbox', { name: 'List entry' })
+    await waitFor(() => expect(entry).toHaveAttribute('aria-invalid', 'true'))
+    expect(entry).toHaveAccessibleDescription(text)
+    expect(entry).toHaveFocus()
+    expect(screen.queryByText('server words')).not.toBeInTheDocument()
+  })
+
+  it.each([
     ['identification_method', () => field('Identification method')],
     ['isolation_date', () => field('Isolation date')],
     ['country_of_origin', () => select('Country of origin')],

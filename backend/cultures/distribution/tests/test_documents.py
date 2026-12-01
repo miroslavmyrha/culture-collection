@@ -367,7 +367,7 @@ def test_a_register_entry_and_handover_protocol_for_a_vrat_line(
     entry = docs(request)[1].text.splitlines()
     for expected in (
         "REGISTER ENTRY AND HANDOVER PROTOCOL",
-        "List: Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1, Příloha 1, bod 2",
+        "List: Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1, annex-1 I.II 2",
         documents.REGISTER_NOTE,
         f"Date: {shipment.shipped_at.astimezone(PERMIT_TIME_ZONE).date().isoformat()}",
         f"Agent: Mockia vulgaris (strain {strain.accession_number})",

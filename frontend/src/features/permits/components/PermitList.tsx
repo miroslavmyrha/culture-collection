@@ -3,7 +3,7 @@ import { StaleNotice } from '@/components/StaleNotice'
 import { Box, StatusChip, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@/components/ui'
 import { PERMIT_TONES } from '@/lib/tones'
 import { usePermitList } from '../api/queries'
-import { type Permit, STANDING_LABELS, standingDetail } from '../schemas'
+import { agentCheck, agentLimit, NO_AGENTS, type Permit, STANDING_LABELS, standingDetail } from '../schemas'
 
 /**
  * The lab's permits as staff recorded them, read only. The server sorts them: what expires soon
@@ -49,6 +49,7 @@ export function PermitList({ labId }: { labId: string }) {
               <TableCell>Permit</TableCell>
               <TableCell>Issuer and reference</TableCell>
               <TableCell>Valid from</TableCell>
+              <TableCell>Covers</TableCell>
               <TableCell>Status</TableCell>
             </TableRow>
           </TableHead>
@@ -72,6 +73,9 @@ function PermitRow({ permit: p }: { permit: Permit }) {
         {p.issuer_label} {p.permit_reference}
       </TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>{p.valid_from}</TableCell>
+      <TableCell sx={{ overflowWrap: 'break-word' }}>
+        <PermitAgents permit={p} />
+      </TableCell>
       <TableCell>
         <StatusChip tone={PERMIT_TONES[p.standing]}>{STANDING_LABELS[p.standing]}</StatusChip>
         <Box component="span" sx={{ display: 'block', mt: 0.5, overflowWrap: 'break-word' }}>
@@ -79,5 +83,19 @@ function PermitRow({ permit: p }: { permit: Permit }) {
         </Box>
       </TableCell>
     </TableRow>
+  )
+}
+
+/** The agents the permit covers, each with the most the lab may hold of it (#170). */
+function PermitAgents({ permit: p }: { permit: Permit }) {
+  if (p.agents.length === 0) return <>{NO_AGENTS}</>
+  return (
+    <Box component="ul" aria-label={`Agents of ${p.permit_reference}`} sx={{ m: 0, pl: 2 }}>
+      {p.agents.map((a) => (
+        <li key={a.entry_code}>
+          {a.entry_code} {a.entry_name}: {agentLimit(a)}, {agentCheck(a)}.
+        </li>
+      ))}
+    </Box>
   )
 }

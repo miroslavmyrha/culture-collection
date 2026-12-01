@@ -10,6 +10,7 @@ one side. SQL is text: the thread race in test_concurrency.py proves what Postgr
 
 from collections.abc import Callable
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -18,7 +19,7 @@ from django.test.utils import CaptureQueriesContext
 
 from cultures.audit.context import AuditContext
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import AuthorisationKind
+from cultures.biosafety.models import AuthorisationKind, QuantityUnit
 from cultures.growth.services import Growth
 from cultures.labs.access import Access, access_for
 from cultures.labs.models import Lab
@@ -208,6 +209,14 @@ def authorisation_end(f: Fixtures) -> Callable[[], object]:
     )
 
 
+def authorisation_agents_record(f: Fixtures) -> Callable[[], object]:
+    permit = make_permit(f[0], AuthorisationKind.CZ_VRAT, covers=[])
+    return lambda: biosafety.authorisation_agents_record(
+        authorisation=permit,
+        agents=[biosafety.NewAgent("annex-1 I.II 2", Decimal(5), QuantityUnit.AMPOULE)],
+    )
+
+
 SCENARIOS: dict[str, Scenario] = {
     s.__name__: s
     for s in (
@@ -228,12 +237,14 @@ SCENARIOS: dict[str, Scenario] = {
         strain_deaccession_withdraw,
         authorisation_create,
         authorisation_end,
+        authorisation_agents_record,
     )
 }
 
 EXEMPT: dict[str, str] = {
     "check_partial_date": "a check on the input alone, no query",
     "check_restriction": "a check on the input alone, no query",
+    "agents_check": "reads the current list to check the input, writes nothing (#170)",
     "normalised": "text normalisation, no query",
 }
 

@@ -264,6 +264,7 @@ class BatchViewSet(LabNested):
                 vial_count=values["vial_count"],
                 cryoprotectant=values["cryoprotectant"],
                 box=values["box"],
+                within_permit=values["within_permit"],
             ),
         )
         fresh = self.scoped_queryset().get(pk=batch.pk)

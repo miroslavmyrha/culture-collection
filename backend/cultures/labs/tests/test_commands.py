@@ -68,7 +68,7 @@ def test_it_creates_the_user_the_lab_and_the_manager_membership() -> None:
         " may go out, two requesters and five requests, two approved, one of them regulated and"
         " approved by e2e-manager, who is in no lab; e2e-outsider views E2E other lab, which"
         " e2e-other-manager and e2e-other-deputy manage; e2e-user is the one member of E2E solo"
-        " lab\n"
+        " lab, which holds a VRAT permit for one agent and a depositor\n"
     )
     user = User.objects.get(username="e2e-user")
     lab = Lab.objects.get(code=LAB_CODE)
@@ -242,6 +242,10 @@ def test_its_writes_are_audited_as_the_command() -> None:
         # The lab's one permit, ended (#82)
         "lab_authorisation_added",
         "lab_authorisation_ended",
+        # E2E solo lab's permit with its one agent, and its depositor (#170)
+        "lab_authorisation_added",
+        "lab_authorisation_agents_recorded",
+        "depositor_created",
         *["taxon_created", "taxon_identifier_added"] * 2,
         "taxon_created",
         *["taxon_created", "taxon_identifier_added"] * 2,

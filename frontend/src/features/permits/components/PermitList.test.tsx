@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { allowConsole } from '@/test/console'
-import { makeLabPermit } from '@/test/factories'
+import { makeLabPermit, makePermitAgent } from '@/test/factories'
 import { mockApi, mockApiError } from '@/test/mockApi'
 import { renderWithProviders } from '@/test/render'
 import { PermitList } from './PermitList'
@@ -112,5 +112,29 @@ describe('PermitList', () => {
     mockApi('get', LIST, [soon])
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('table', { name: 'Permits' })).toBeInTheDocument()
+  })
+})
+describe('PermitList agents (#170)', () => {
+  it('lists the agents each permit covers with the most the lab may hold, and says when a permit covers none', async () => {
+    const covering = makeLabPermit({
+      permit_reference: 'DEV/VRAT/6',
+      agents: [
+        makePermitAgent(),
+        makePermitAgent({ entry_code: 'annex-1 I.II 20', entry_name: 'Vibrio cholerae;', quantity: '0.5', unit: 'mg', unit_label: 'mg', counted: false }),
+      ],
+    })
+    const bare = makeLabPermit({ permit_reference: 'DEV/VRAT/7', agents: [] })
+    mockApi('get', LIST, [covering, bare])
+    await renderWithProviders(<PermitList labId={LAB_ID} />)
+    const agents = await screen.findByRole('list', { name: 'Agents of DEV/VRAT/6' })
+    expect(
+      within(agents)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'annex-1 I.II 2 Brucella abortus;: at most 10 ampule held at one time, counted against the vials the lab holds.',
+      'annex-1 I.II 20 Vibrio cholerae;: at most 0.5 mg held at one time, not measured here: confirmed at each preservation.',
+    ])
+    expect(rowOf('DEV/VRAT/7')).toHaveTextContent('No agent recorded: it covers none until staff record the agents and quantities it covers.')
   })
 })

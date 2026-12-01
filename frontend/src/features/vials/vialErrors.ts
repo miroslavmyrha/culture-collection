@@ -31,6 +31,14 @@ export const VIAL_ERRORS: ErrorTable = {
     "This member was not on the lab's VRAT access list on the day of the destruction. A manager keeps that list on the lab page.",
   '422:authorisation_method_missing':
     "The lab's ÚKZÚZ permit has no destruction method recorded here. Ask staff to record the permit again with the method its application declared.",
+  // #170: the lab's permit covers the strain's agent, in the quantity of the batch.
+  '422:lab_authorisation_required': "The lab holds no valid permit for this strain's restriction: nothing new is grown or preserved from it.",
+  '422:agent_not_covered':
+    "No valid permit of the lab covers this strain's agent: nothing new is grown or preserved from it. Its vials are handed over to another holder or destroyed (act 281/2002 Sb., § 13 k)).",
+  '422:agent_entry_required':
+    'A restriction of this strain names no entry of the list, so no permit can cover it. A curator records the restriction again with its entry.',
+  '422:over_permit_quantity':
+    'The lab would hold more vials of this agent than its permit allows at one time. Preserve fewer vials, or hand some over or destroy them first.',
   '403:location_grant_required': "Only people the lab's managers named may see where regulated strains are.",
 }
 
