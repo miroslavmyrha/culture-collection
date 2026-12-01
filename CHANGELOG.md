@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- The e2e run id takes six random bytes: with three, two specs could name their data alike about once in a thousand runs (#322).
 - The nightly mutation run is green again: the full-width digit check renumbered three known survivors of the TOTP step in the baseline (#308).
 - The last four areas of the nightly mutation run are triaged, so no survivor is left untriaged: of 131 survivors in risk groups, restrictions, loss reports and the two-person shipment, 100 are killed and 31 stay with their reasons. New tests check that a raise fits every box holding the strain, the entry a raise and a lowering proposal record, that only the strain's own active dual-use entry of the same agent holds a decree's restriction, the restriction events and the duplicate text, the loss report texts, its Czech day and one report per vial, and that each request awaiting confirmation finds its own preparation, a submitted request has nothing to withdraw, a pathogen is not prepared as exempt and the two-step events stay under the lab (#308).
 - Date fields default to the Czech day and dates show as Czech days, the day the server dates losses, destructions and permits by: a browser in another zone, or a UTC machine after 23:00 in winter, filled a day the server refused (#317).
