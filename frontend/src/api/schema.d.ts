@@ -1198,6 +1198,164 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/register-lines/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_lines_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-lines/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_lines_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-lines/{public_id}/correct/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_register_lines_correct_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-lines/{public_id}/sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_register_lines_sign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_sheets_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_sheets_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/{public_id}/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The sheet's lines as CSV, the columns of Annex 3, for a period (decree 474/2002 Sb.,
+         *     § 5 odst. 2 d): "přehled skutečného stavu změn evidenční knihy za určité časové
+         *     období").
+         */
+        get: operations["labs_register_sheets_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/open/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper opens a sheet for every agent the lab holds and has none yet. */
+        post: operations["labs_register_sheets_open_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/requesters/": {
         parameters: {
             query?: never;
@@ -1550,6 +1708,40 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["labs_storage_units_status_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/storage-units/{public_id}/workplace/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The workplace whose VRAT and RAT register counts this unit (#171), set once. */
+        post: operations["labs_storage_units_workplace_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/storage-units/workplaces/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The lab's workplaces, to choose a unit's (#171). */
+        get: operations["labs_storage_units_workplaces_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4007,6 +4199,36 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["PermitOutput"][];
         };
+        PaginatedRegisterLineOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RegisterLineOutput"][];
+        };
+        PaginatedRegisterSheetOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RegisterSheetOutput"][];
+        };
         PaginatedRequestListOutputList: {
             /** @example 123 */
             count: number;
@@ -4148,28 +4370,10 @@ export interface components {
             readonly entry_code: string;
             readonly entry_name: string;
             readonly quantity: string;
-            readonly unit: components["schemas"]["PermitAgentOutputUnitEnum"];
+            readonly unit: components["schemas"]["QuantityUnit"];
             readonly unit_label: string;
             readonly counted: boolean;
         };
-        /**
-         * @description * `ng` - ng
-         *     * `ug` - μg
-         *     * `mg` - mg
-         *     * `g` - g
-         *     * `ml` - ml
-         *     * `l` - l
-         *     * `ampoule` - ampule
-         *     * `cfu` - CFU
-         *     * `diagnostic_kit` - diagnostická sada
-         *     * `inoculation_loop` - inokulační klička
-         *     * `isolate` - izolát ze záchytu
-         *     * `petri_dish` - Petriho miska
-         *     * `straw` - slámka
-         *     * `gelatin_disc` - želatinový disk
-         * @enum {string}
-         */
-        PermitAgentOutputUnitEnum: "ng" | "ug" | "mg" | "g" | "ml" | "l" | "ampoule" | "cfu" | "diagnostic_kit" | "inoculation_loop" | "isolate" | "petri_dish" | "straw" | "gelatin_disc";
         PermitEndInputRequest: {
             /** Format: date */
             ended_on: string;
@@ -4349,6 +4553,24 @@ export interface components {
          */
         PurposeEnum: "seed" | "distribution";
         /**
+         * @description * `ng` - ng
+         *     * `ug` - μg
+         *     * `mg` - mg
+         *     * `g` - g
+         *     * `ml` - ml
+         *     * `l` - l
+         *     * `ampoule` - ampule
+         *     * `cfu` - CFU
+         *     * `diagnostic_kit` - diagnostická sada
+         *     * `inoculation_loop` - inokulační klička
+         *     * `isolate` - izolát ze záchytu
+         *     * `petri_dish` - Petriho miska
+         *     * `straw` - slámka
+         *     * `gelatin_disc` - želatinový disk
+         * @enum {string}
+         */
+        QuantityUnit: "ng" | "ug" | "mg" | "g" | "ml" | "l" | "ampoule" | "cfu" | "diagnostic_kit" | "inoculation_loop" | "isolate" | "petri_dish" | "straw" | "gelatin_disc";
+        /**
          * @description * `domain` - Domain
          *     * `kingdom` - Kingdom
          *     * `phylum` - Phylum
@@ -4378,6 +4600,85 @@ export interface components {
         };
         RecoveryCodesOutput: {
             recovery_codes: string[];
+        };
+        RegisterCorrectInputRequest: {
+            /** Format: decimal */
+            received?: string | null;
+            /** Format: decimal */
+            issued?: string | null;
+            note: string;
+        };
+        /**
+         * @description A line of a sheet, the columns of Annex 3. People are usernames, shown to the people who
+         *     read the register; the audit trail holds only their ids (ADR 0005).
+         */
+        RegisterLineOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            /** Format: uuid */
+            readonly sheet: string;
+            readonly number: number;
+            readonly kind: components["schemas"]["RegisterLineOutputKindEnum"];
+            /** Format: date */
+            readonly entered_on: string;
+            /** Format: decimal */
+            readonly received: string | null;
+            /** Format: decimal */
+            readonly issued: string | null;
+            /** Format: decimal */
+            readonly stock: string | null;
+            readonly vials: number;
+            readonly counterparty: string;
+            readonly document: string;
+            readonly note: string;
+            readonly corrects: number | null;
+            readonly written_by: string | null;
+            readonly signed_by: string | null;
+            /** Format: date-time */
+            readonly signed_at: string | null;
+        };
+        /**
+         * @description * `opening` - Opening stock
+         *     * `receipt` - Receipt
+         *     * `issue` - Issue
+         *     * `correction` - Correction
+         * @enum {string}
+         */
+        RegisterLineOutputKindEnum: "opening" | "receipt" | "issue" | "correction";
+        RegisterOpenOutput: {
+            opened: number;
+        };
+        /**
+         * @description A sheet of the register with its head (decree 474/2002 Sb., Annex 3): workplace, agent and
+         *     its ordinal, unit; its last number, the stock its last line states (empty while a keeper has
+         *     not given a measured quantity), and the lines waiting for a signature.
+         */
+        RegisterSheetOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly book: components["schemas"]["RestrictionKind"];
+            readonly agent_key: string;
+            readonly agent_name: string;
+            readonly ordinal: number;
+            readonly unit: components["schemas"]["QuantityUnit"];
+            readonly unit_label: string;
+            readonly counted: boolean;
+            readonly workplace: string;
+            readonly workplace_location: string;
+            readonly unsigned: number;
+            readonly last_number: number | null;
+            /** Format: decimal */
+            readonly stock: string | null;
+            readonly opening_signed: boolean;
+            readonly can_sign: boolean;
+            /** Format: date-time */
+            readonly closed_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        RegisterSignInputRequest: {
+            /** Format: decimal */
+            quantity?: string | null;
         };
         RejectInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
@@ -5109,6 +5410,7 @@ export interface components {
             readonly effective_max_risk_group: components["schemas"]["RiskGroup"];
             readonly path_active: boolean;
             readonly counts: components["schemas"]["UnitCounts"];
+            readonly workplace: components["schemas"]["Workplace"] | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -5156,6 +5458,7 @@ export interface components {
             readonly effective_max_risk_group: components["schemas"]["RiskGroup"];
             readonly path_active: boolean;
             readonly counts: components["schemas"]["UnitCounts"];
+            readonly workplace: components["schemas"]["Workplace"] | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -5172,6 +5475,10 @@ export interface components {
             status: components["schemas"]["UnitStatus"];
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
+        };
+        UnitWorkplaceInputRequest: {
+            /** Format: uuid */
+            workplace: string;
         };
         /**
          * @description * `research_noncommercial` - Non-commercial research
@@ -5297,9 +5604,10 @@ export interface components {
          *     * `vials_under_ended_permit` - vials_under_ended_permit
          *     * `vials_to_destroy` - vials_to_destroy
          *     * `destruction_to_confirm` - destruction_to_confirm
+         *     * `register_to_sign` - register_to_sign
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "vials_to_destroy" | "destruction_to_confirm";
+        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -5322,9 +5630,17 @@ export interface components {
          *     * `request` - request
          *     * `requesters` - requesters
          *     * `permits` - permits
+         *     * `register` - register
          * @enum {string}
          */
-        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "permits";
+        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "permits" | "register";
+        /** @description A workplace of the lab, where its register counts (#171). */
+        Workplace: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
+            readonly location: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -10791,6 +11107,503 @@ export interface operations {
             };
         };
     };
+    labs_register_lines_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                sheet?: string;
+                unsigned?: boolean;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegisterLineOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_lines_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterLineOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_lines_correct_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCorrectInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterLineOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description line_signed; earlier_line_unsigned; invalid on quantity, received, issued or note: a quantity given in a counted unit or missing in a measured one, more than three decimal places, an issue above the stock, a correction without its note */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_lines_sign_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegisterSignInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterLineOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description line_signed; earlier_line_unsigned; invalid on quantity, received, issued or note: a quantity given in a counted unit or missing in a measured one, more than three decimal places, an issue above the stock, a correction without its note */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegisterSheetOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterSheetOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_export_retrieve: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_open_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterOpenOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_requesters_list: {
         parameters: {
             query?: {
@@ -12642,6 +13455,135 @@ export interface operations {
             };
             /** @description reason_required; unit_not_empty: retire what the unit holds first */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_storage_units_workplace_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitWorkplaceInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDetailOutput"];
+                };
+            };
+            /** @description Invalid input on a field: a parent that may not hold the unit, is inactive or is the unit itself or below it, a name, slot or barcode taken, a box type on a unit that is no box, or a box whose positions are occupied */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The unit is retired and changes no more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_storage_units_workplaces_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workplace"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

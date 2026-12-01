@@ -17,11 +17,16 @@ from django.db import models
 from django.db.models import F, Func, Q
 from django.db.models.lookups import Exact
 
-from cultures.biosafety.models import DestructionMethod, LabAuthorisation, RestrictionKind
+from cultures.biosafety.models import (
+    DestructionMethod,
+    LabAuthorisation,
+    QuantityUnit,
+    RestrictionKind,
+)
 from cultures.core.models import PublicModel
 from cultures.deposits.models import Deposit
 from cultures.growth.models import GrowthConditions, growth_constraints, medium_index
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, Workplace
 from cultures.labs.querysets import LabScopedQuerySet
 from cultures.storage.models import StorageUnit
 from cultures.strains.models import KEEPS_MATERIAL, Strain, StrainStatus
@@ -776,3 +781,180 @@ class DestructionVial(models.Model):
 
     def __str__(self) -> str:
         return f"{self.vial_id} in {self.record_id}"
+
+
+# --- The VRAT and RAT register (#171) --------------------------------------------------------
+
+# The books a workplace keeps: one for VRAT and one for RAT on one workplace (SÚJB, "Vedení
+# evidence": "budou na pracovišti vedeny dvě evidenční knihy, jedna pro vysoce riziková agens a
+# druhá pro riziková agens"; decree 474/2002 Sb., § 4 odst. 2).
+REGISTER_BOOKS: tuple[str, ...] = (RestrictionKind.CZ_VRAT, RestrictionKind.CZ_RAT)
+REGISTER_SHEET_UNIQUE = "lineage_registersheet_one_per_agent"
+REGISTER_SHEET_ORDINAL_UNIQUE = "lineage_registersheet_ordinal_uniq"
+REGISTER_LINE_NUMBER_UNIQUE = "lineage_registerline_number_uniq"
+
+
+class RegisterSheet(PublicModel):
+    """One sheet of the register: one agent of one book of one workplace (decree 474/2002 Sb.,
+    § 5 odst. 3 c): "alespoň jeden samostatný evidenční list pro každé jednotlivé biologické
+    agens nebo toxin"), with its unit and its ordinal on the book's first page ("Seznam
+    evidovaných ... agens": pořadové číslo). Opened by the first line, never changed or deleted
+    (a trigger).
+
+    `agent_key` names the agent across readings of its list ("<list>:<code>"), or the
+    restriction's reference for a restriction recorded before #169 without a list entry.
+    A sheet is always of a workplace (Mirek's decision of 2026-12-01): a VRAT or RAT vial with
+    no workplace is refused (services.register).
+    """
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    workplace = models.ForeignKey(Workplace, on_delete=models.PROTECT, related_name="+")
+    book = models.CharField(max_length=20, choices=RestrictionKind.choices)
+    list_entry = models.ForeignKey(
+        "biosafety.RegulatoryListEntry",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    agent_key = models.CharField(max_length=140)
+    # The agent's name as its list writes it, printed in the sheet's head.
+    agent_name = models.TextField()
+    # The unit of the permit that covers the agent (#170), pieces of vials for RAT.
+    unit = models.CharField(max_length=20, choices=QuantityUnit.choices)
+    ordinal = models.PositiveIntegerField()
+    # Closed when the permit's unit for the agent changed (Mirek's decision of 2026-12-01): the
+    # next movement opens a new sheet in the new unit; this one stays readable and takes no new
+    # line. Set once (the trigger).
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LabScopedQuerySet["RegisterSheet"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["lab", "workplace", "book", "agent_key"],
+                condition=Q(closed_at__isnull=True),
+                name=REGISTER_SHEET_UNIQUE,
+            ),
+            models.UniqueConstraint(
+                fields=["lab", "workplace", "book", "ordinal"],
+                name=REGISTER_SHEET_ORDINAL_UNIQUE,
+            ),
+            models.CheckConstraint(
+                condition=Q(book__in=REGISTER_BOOKS), name="lineage_registersheet_book_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(unit__in=QuantityUnit.values), name="lineage_registersheet_unit_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(ordinal__gte=1), name="lineage_registersheet_ordinal_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.book} sheet {self.ordinal}: {self.agent_key}"
+
+
+class RegisterLineKind(models.TextChoices):
+    OPENING = "opening", "Opening stock"
+    RECEIPT = "receipt", "Receipt"
+    ISSUE = "issue", "Issue"
+    CORRECTION = "correction", "Correction"
+
+
+class RegisterLine(PublicModel):
+    """One record of a register sheet (decree 474/2002 Sb., Annex 3: číslo záznamu, datum
+    zápisu, příjem, výdej, zásoba, dodavatel - příjemce, druh a číslo dokladu, podpis určené
+    osoby, poznámka). Numbered continuously per sheet (§ 5 odst. 2 c)), never changed or deleted
+    (§ 5 odst. 2 a), a trigger): a mistake is corrected by a new line that names it (§ 5
+    odst. 4). The one later write is the signature of a register keeper, once, and with it the
+    quantity of a unit the app does not measure.
+
+    Written by the movement (`written_by` is who moved the vials). Quantities are exact and in
+    the sheet's unit; in a counted unit they are the vials, one vial one piece. In a measured
+    unit (mg, ml, CFU) received, issued and stock stay empty until the keeper signs and enters
+    the quantity (decision of 2026-11-30).
+    """
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # No index of its own: the unique (sheet, number) leads with it.
+    sheet = models.ForeignKey(
+        RegisterSheet, on_delete=models.PROTECT, related_name="lines", db_index=False
+    )
+    number = models.PositiveIntegerField()
+    kind = models.CharField(max_length=20, choices=RegisterLineKind.choices)
+    # The Czech day of the movement (permit_today()).
+    entered_on = models.DateField()
+    received = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    issued = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    stock = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    # The vials the movement moved; the opening's vials held.
+    vials = models.PositiveIntegerField()
+    # Supplier or recipient: name, seat, company number (IČO).
+    counterparty = models.TextField(blank=True)
+    # The kind and number of the document: a delivery note, a destruction record.
+    document = models.TextField(blank=True)
+    note = models.TextField(blank=True)
+    corrects = models.ForeignKey(
+        "self", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    written_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    signed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LabScopedQuerySet["RegisterLine"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["sheet", "number"], name=REGISTER_LINE_NUMBER_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(number__gte=1), name="lineage_registerline_number_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=RegisterLineKind.values),
+                name="lineage_registerline_kind_valid",
+            ),
+            # The opening is line 1 and moves nothing; a receipt only receives, an issue only
+            # issues; a correction names the line it corrects, and only a correction does.
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        kind=RegisterLineKind.OPENING,
+                        number=1,
+                        received__isnull=True,
+                        issued__isnull=True,
+                    )
+                    | Q(kind=RegisterLineKind.RECEIPT, issued__isnull=True)
+                    | Q(kind=RegisterLineKind.ISSUE, received__isnull=True)
+                    | Q(kind=RegisterLineKind.CORRECTION)
+                ),
+                name="lineage_registerline_columns_of_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind=RegisterLineKind.CORRECTION, corrects__isnull=False)
+                | (~Q(kind=RegisterLineKind.CORRECTION) & Q(corrects__isnull=True)),
+                name="lineage_registerline_correction_names_line",
+            ),
+            models.CheckConstraint(
+                condition=Q(signed_by__isnull=True, signed_at__isnull=True)
+                | Q(signed_by__isnull=False, signed_at__isnull=False),
+                name="lineage_registerline_signature_complete",
+            ),
+            models.CheckConstraint(
+                condition=(Q(received__isnull=True) | Q(received__gte=0))
+                & (Q(issued__isnull=True) | Q(issued__gte=0))
+                & (Q(stock__isnull=True) | Q(stock__gte=0)),
+                name="lineage_registerline_quantities_not_negative",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"register line {self.number} of {self.sheet_id}"

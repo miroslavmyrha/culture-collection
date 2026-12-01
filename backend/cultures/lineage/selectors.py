@@ -18,7 +18,7 @@ from cultures.audit.models import AuditEvent
 from cultures.audit.registry import VIAL_LOCATION_REVEALED
 from cultures.biosafety.policy import PERMIT_TIME_ZONE
 from cultures.labs.access import Access
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, RegisterKeeper
 from cultures.labs.permissions import Perm
 from cultures.storage.models import StorageUnit, UnitKind
 from cultures.strains.models import Strain, StrainRestriction
@@ -34,6 +34,8 @@ from .models import (
     DestructionRecord,
     DestructionVial,
     Passage,
+    RegisterLine,
+    RegisterSheet,
     Vial,
     VialLossReport,
     VialPlacement,
@@ -391,3 +393,54 @@ def reveal_list(
     if person is not None:
         rows = rows.filter(actor__public_id=person)
     return rows
+
+
+# --- The VRAT and RAT register (#171) ----------------------------------------------------------
+
+
+def is_keeper(lab_id: int, user_id: int) -> bool:
+    """An open designation to keep the lab's register, of an active member of the lab."""
+    return (
+        RegisterKeeper.objects.filter(
+            lab_id=lab_id, user_id=user_id, ended_at__isnull=True, user__is_active=True
+        ).exists()
+        and Membership.objects.filter(lab_id=lab_id, user_id=user_id).exists()
+    )
+
+
+def may_read_register(access: Access, lab: Lab) -> bool:
+    """Curators and managers (vials.view_register), and the lab's register keepers."""
+    return access.can(Perm.VIEW_REGISTER, lab.pk) or is_keeper(lab.pk, access.user.pk)
+
+
+def register_sheets(*, access: Access, lab: Lab) -> QuerySet[RegisterSheet]:
+    """The register's sheets of one lab, per workplace, book and ordinal, each with its last
+    number, its stock as the last line states it and how many lines wait for a signature."""
+    if not may_read_register(access, lab):
+        return RegisterSheet.objects.none()
+    last = RegisterLine.objects.filter(sheet=OuterRef("pk")).order_by("-number")
+    return (
+        RegisterSheet.objects.filter(lab=lab)
+        .select_related("workplace")
+        .annotate(
+            unsigned=Count("lines", filter=Q(lines__signed_by__isnull=True)),
+            last_number=Subquery(last.values("number")[:1]),
+            stock=Subquery(last.values("stock")[:1]),
+            opening_signed=Exists(
+                RegisterLine.objects.filter(sheet=OuterRef("pk"), number=1, signed_by__isnull=False)
+            ),
+        )
+        .order_by("workplace__name", "book", "agent_key", "ordinal", "pk")
+    )
+
+
+def register_lines(*, access: Access, lab: Lab) -> QuerySet[RegisterLine]:
+    """The register's lines of one lab, in sheet and number order, with who wrote and signed
+    each and the line a correction corrects."""
+    if not may_read_register(access, lab):
+        return RegisterLine.objects.none()
+    return (
+        RegisterLine.objects.filter(lab=lab)
+        .select_related("sheet", "written_by", "signed_by", "corrects")
+        .order_by("sheet_id", "number")
+    )

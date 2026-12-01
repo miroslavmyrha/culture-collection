@@ -11,6 +11,7 @@ describe('TargetLink', () => {
   it.each([
     ['lab', null, null, `/labs/${LAB}`],
     ['permits', null, null, `/labs/${LAB}/permits`],
+    ['register', ID, null, `/labs/${LAB}/register/${ID}`],
     ['requesters', null, null, `/labs/${LAB}/requesters`],
     ['deposit', ID, null, `/labs/${LAB}/deposits/${ID}`],
     ['request', ID, null, `/labs/${LAB}/requests/${ID}`],

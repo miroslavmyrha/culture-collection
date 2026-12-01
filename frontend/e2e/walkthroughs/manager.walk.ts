@@ -364,3 +364,38 @@ test('M15 see why a quarantine pest cannot go to a laboratory without an isolati
   await expect(w.page.getByRole('button', { name: 'Approve and reserve the vials' })).toHaveCount(0)
   await w.done()
 })
+
+test('M17 read the register of the regulated agents and download a sheet', async ({ browser }, info) => {
+  // #171: a Clostridium perfringens strain (a RAT of decree 474/2002 Sb.) preserved into a batch:
+  // the app writes the receipt on the agent's sheet of the lab's one workplace itself.
+  const setup = await setupAs(browser, 'bac-curator')
+  const lab = await labId(setup.page, BAC)
+  const strain = await supplyStrain(
+    setup.page,
+    lab,
+    `Clostridium perfringens register ${RUN}`,
+    'Clostridium perfringens',
+    [{ kind: 'cz_rat', reference: 'annex-2 I.II 2', act: '' }],
+    4,
+    2,
+  )
+  await batchOf(setup.page, lab, strain.passage, 4)
+  await setup.close()
+
+  const w = await Walk.as(browser, info, 'bac-manager', manager('M17', 'Read the register of the regulated agents and download a sheet'))
+  await w.start()
+  await openLab(w, BAC)
+  await w.click(w.page.getByRole('navigation', { name: 'Lab sections' }).getByRole('link', { name: 'Register', exact: true }))
+  await expect(w.page.getByRole('heading', { level: 1, name: /^Register of / })).toBeVisible()
+  const sheets = w.page.getByRole('table', { name: 'Register sheets' })
+  await w.read(sheets)
+  await w.click(sheets.getByRole('row').filter({ hasText: 'RAT' }).filter({ hasText: 'Bacteriology suite' }).first().getByRole('link'))
+  const lines = w.page.getByRole('table', { name: 'Register lines' })
+  await w.read(lines)
+  await expect(lines.getByRole('row').filter({ hasText: 'Receipt' }).last()).toContainText('Preserved as batch')
+  await expect(w.page.getByRole('link', { name: 'Download the sheet as CSV' })).toBeVisible()
+  // A manager reads the register; bac-curator keeps it and signs its lines.
+  await expect(w.page.getByRole('button', { name: /^Sign line/ })).toHaveCount(0)
+  w.note('The sheet is read on screen and downloaded as CSV: no printed page in the layout of the SÚJB sheet yet')
+  await w.done()
+})

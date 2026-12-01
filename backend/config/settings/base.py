@@ -366,6 +366,7 @@ SPECTACULAR_SETTINGS = {
         "CheckMethod": "cultures.lineage.models.CheckMethod",
         "CheckResult": "cultures.lineage.models.CheckResult",
         "CheckUnit": "cultures.lineage.models.CheckUnit",
+        "QuantityUnit": "cultures.biosafety.models.QuantityUnit",
         "CheckStatus": "cultures.lineage.models.CheckStatus",
         "DestructionMethod": "cultures.biosafety.models.DestructionMethod",
         "LegalForm": "cultures.distribution.models.LegalForm",

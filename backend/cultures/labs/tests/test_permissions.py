@@ -45,6 +45,7 @@ MATRIX = [
     (Perm.VIEW_REVEALS, {M}),
     (Perm.VIEW_LAB_FIGURES, {M}),
     (Perm.VIEW_LIST_DISAGREEMENTS, {M}),
+    (Perm.VIEW_REGISTER, {C, M}),
 ]
 
 

@@ -56,6 +56,7 @@ def test_the_list_is_the_whole_tree_in_tree_order(
         "effective_max_risk_group": 2,
         "path_active": True,
         "counts": {"boxes": 0, "vials": 0, "free_positions": 81},
+        "workplace": None,
         "created_at": by_name["Box 1"]["created_at"],
         "retired_at": None,
     }

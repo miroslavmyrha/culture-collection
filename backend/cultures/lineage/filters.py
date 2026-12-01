@@ -1,7 +1,7 @@
 import django_filters
 from django.db.models import QuerySet
 
-from .models import Batch, BatchCheck, DestructionRecord, Passage, Vial, VialStatus
+from .models import Batch, BatchCheck, DestructionRecord, Passage, RegisterLine, Vial, VialStatus
 from .selectors import vials_by_code
 
 
@@ -58,3 +58,12 @@ class DestructionFilter(django_filters.FilterSet):  # type: ignore[misc]
     class Meta:
         model = DestructionRecord
         fields = ("strain",)
+
+
+class RegisterLineFilter(django_filters.FilterSet):  # type: ignore[misc]
+    sheet = django_filters.UUIDFilter(field_name="sheet__public_id")
+    unsigned = django_filters.BooleanFilter(field_name="signed_by", lookup_expr="isnull")
+
+    class Meta:
+        model = RegisterLine
+        fields = ("sheet", "unsigned")

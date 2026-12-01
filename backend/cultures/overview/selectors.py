@@ -57,7 +57,7 @@ from cultures.distribution.models import (
 )
 from cultures.distribution.selectors import regulated_line
 from cultures.labs.access import Access
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, RegisterKeeper
 from cultures.labs.permissions import Perm, Role
 from cultures.lineage.models import (
     HELD,
@@ -68,6 +68,8 @@ from cultures.lineage.models import (
     DestructionRecord,
     DestructionStatus,
     DestructionVial,
+    RegisterLine,
+    RegisterSheet,
     Vial,
     VialStatus,
 )
@@ -106,6 +108,7 @@ class Kind(StrEnum):
     VIALS_UNDER_ENDED_PERMIT = "vials_under_ended_permit"
     VIALS_TO_DESTROY = "vials_to_destroy"
     DESTRUCTION_TO_CONFIRM = "destruction_to_confirm"
+    REGISTER_TO_SIGN = "register_to_sign"
 
 
 # Who may act on each kind: the permission the handling page checks. The one source: every query
@@ -131,6 +134,9 @@ KIND_PERM: dict[Kind, Perm] = {
     Kind.VIALS_TO_DESTROY: Perm.MANAGE_STRAINS,
     # #160, ADR 0009: a manager other than the recorder confirms a regulated strain's record.
     Kind.DESTRUCTION_TO_CONFIRM: Perm.CONFIRM_DESTRUCTION,
+    # #171: the lines of the register a keeper signs (decree 474/2002 Sb., § 4 odst. 1). Shown
+    # only to the lab's register keepers, a person and not a role (_register_to_sign).
+    Kind.REGISTER_TO_SIGN: Perm.VIEW_REGISTER,
 }
 
 
@@ -142,6 +148,7 @@ class Target(StrEnum):
     REQUEST = "request"
     REQUESTERS = "requesters"
     PERMITS = "permits"
+    REGISTER = "register"
 
 
 @dataclass(frozen=True)
@@ -660,6 +667,56 @@ def _losses_to_report(access: Access) -> list[tuple[Item, int]]:
     return items
 
 
+def _lines_waiting(count: int) -> str:
+    return f"{count} {'line waits' if count == 1 else 'lines wait'} for a keeper's signature"
+
+
+def _register_to_sign(access: Access) -> list[tuple[Item, int]]:
+    """The register sheets with lines a keeper has not signed (#171), for the lab's keepers: one
+    item per sheet, the oldest unsigned line first. An opening line waits to be compared with
+    the paper book."""
+    lab_ids = list(
+        RegisterKeeper.objects.filter(
+            user=access.user, ended_at__isnull=True, user__is_active=True
+        ).values_list("lab_id", flat=True)
+    )
+    if not lab_ids:
+        return []
+    unsigned = RegisterLine.objects.filter(sheet=OuterRef("pk"), signed_by__isnull=True)
+    rows = _capped(
+        RegisterSheet.objects.filter(lab_id__in=lab_ids, lab__memberships__user=access.user)
+        .filter(Exists(unsigned))
+        .annotate(
+            since=Subquery(unsigned.order_by("number").values("entered_on")[:1]),
+            count=Subquery(unsigned.values("sheet").annotate(n=Count("pk")).values("n")[:1]),
+            opening=Exists(unsigned.filter(number=1)),
+        )
+        .select_related("workplace"),
+        partition=[],
+        order=[F("since").asc(), F("pk").asc()],
+    )
+    items = []
+    for sheet in rows:
+        where = f" at {sheet.workplace.name}" if sheet.workplace else ""
+        book = "VRAT" if sheet.book == "cz_vrat" else "RAT"
+        reason = (
+            "Compare the opening stock with the paper book and sign it"
+            if vars(sheet)["opening"]
+            else _lines_waiting(vars(sheet)["count"])
+        )
+        item = Item(
+            Kind.REGISTER_TO_SIGN,
+            sheet.lab_id,
+            f"{book} sheet {sheet.ordinal}{where}: {_one_line(sheet.agent_name, 80)}",
+            reason,
+            vars(sheet)["since"],
+            Target.REGISTER,
+            sheet.public_id,
+        )
+        items.append((item, vars(sheet)["total"]))
+    return items
+
+
 def waiting(*, access: Access) -> list[Group]:
     """What waits for the person, by kind, oldest first in each."""
     today = permit_today()
@@ -674,6 +731,7 @@ def waiting(*, access: Access) -> list[Group]:
             *_vials_to_destroy(access),
             *_destructions_to_confirm(access),
             *_losses_to_report(access),
+            *_register_to_sign(access),
         ]
     )
 

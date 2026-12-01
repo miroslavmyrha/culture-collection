@@ -218,7 +218,7 @@ describe('the lab tabs', () => {
     expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null, null])
   })
 
-  it('adds deposits, depositors and MTA templates for a curator', async () => {
+  it('adds deposits, depositors, MTA templates and the register for a curator (#171)', async () => {
     signedIn()
     labs()
     lab('curator')
@@ -230,7 +230,7 @@ describe('the lab tabs', () => {
         within(nav)
           .getAllByRole('link')
           .map((link) => link.textContent),
-      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media']),
+      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media', 'Register']),
     )
   })
 
@@ -246,7 +246,7 @@ describe('the lab tabs', () => {
         within(nav)
           .getAllByRole('link')
           .map((link) => link.textContent),
-      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media', 'Classification', 'Permits', 'Reveals']),
+      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media', 'Classification', 'Permits', 'Register', 'Reveals']),
     )
     expect(within(nav).getByRole('link', { name: 'Classification' })).toHaveAttribute('href', `/labs/${LAB_ID}/classification`)
     expect(within(nav).getByRole('link', { name: 'Permits' })).toHaveAttribute('href', `/labs/${LAB_ID}/permits`)

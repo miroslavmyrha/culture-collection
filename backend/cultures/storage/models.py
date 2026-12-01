@@ -164,6 +164,17 @@ class StorageUnit(PublicModel):
     max_risk_group = models.PositiveSmallIntegerField(null=True, blank=True)
     # Written only by the path trigger. The default is what Django sends; the trigger replaces it.
     path = ArrayField(models.BigIntegerField(), default=list, editable=False)
+    # The workplace whose register counts the VRAT and RAT this unit and the units under it
+    # hold (#171): the nearest unit up the tree that names one decides. Set once, never changed
+    # (the unit trigger): the register lines already written name it.
+    workplace = models.ForeignKey(
+        "labs.Workplace",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
 
     objects = StorageUnitQuerySet.as_manager()
 

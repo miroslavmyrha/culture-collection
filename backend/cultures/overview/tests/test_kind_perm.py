@@ -68,7 +68,12 @@ LOWEST: dict[Kind, Role] = {
     Kind.VIALS_UNDER_ENDED_PERMIT: Role.MANAGER,
     Kind.VIALS_TO_DESTROY: Role.CURATOR,
     Kind.DESTRUCTION_TO_CONFIRM: Role.MANAGER,
+    # #171: the register's readers; its lines wait only for the lab's keepers, a person and not a
+    # role (lineage/tests/test_register.py::test_home_shows_a_keeper_each_sheet_with_lines_to_sign).
+    Kind.REGISTER_TO_SIGN: Role.CURATOR,
 }
+# Kinds that wait for a person the lab designated, not for a role.
+BY_PERSON = {Kind.REGISTER_TO_SIGN}
 
 
 @pytest.mark.parametrize("kind", list(Kind))
@@ -180,7 +185,7 @@ def void(_: object) -> None:
     """Drops what a maker returns."""
 
 
-@pytest.mark.parametrize("kind", list(Kind))
+@pytest.mark.parametrize("kind", [k for k in Kind if k not in BY_PERSON])
 def test_a_role_sees_a_kind_exactly_when_it_holds_its_permission_in_that_lab(
     kind: Kind, make_one: dict[Kind, Make], team: dict[Role, User], lab: Lab, other_lab: Lab
 ) -> None:

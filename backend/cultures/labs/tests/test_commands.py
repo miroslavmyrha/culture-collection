@@ -177,9 +177,20 @@ SUPPLY_STRAIN = [
     *["batch_check_recorded"] * 3,
     "batch_status_changed",
 ]
+# #171: the RAT strain to distribute opens its register sheet, the batch is its receipt and the
+# vial used for the checks its issue.
+REGISTERED_SUPPLY_STRAIN = [
+    *SUPPLY_STRAIN[: SUPPLY_STRAIN.index("vials_created") + 1],
+    "register_sheet_opened",
+    *["register_line_written"] * 2,
+    "vial_status_changed",
+    "register_line_written",
+    *["batch_check_recorded"] * 3,
+    "batch_status_changed",
+]
 DISTRIBUTION = [
     *SUPPLY_STRAIN,
-    *SUPPLY_STRAIN,
+    *REGISTERED_SUPPLY_STRAIN,
     "requester_created",
     "recipient_permit_added",
     "requester_created",
@@ -267,6 +278,8 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "box_type_created",
         "box_type_created",
         *["storage_unit_created"] * 3,
+        "workplace_created",  # #171: the lab's one workplace and its register keeper
+        "register_keeper_designated",
         "deposit_received",
         "deposit_check_started",
         "strain_created",
@@ -278,6 +291,8 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "vials_created",
         *["vial_placed"] * 2,
         "vials_placed",
+        "register_sheet_opened",  # #171: the regulated strain's sheet, its opening and receipt
+        *["register_line_written"] * 2,
         # The e2e user's grant, confirmed by e2e-manager as a manager for that moment (#267)
         "member_added",
         "location_grant_added",

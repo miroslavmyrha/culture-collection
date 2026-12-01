@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- The VRAT and RAT register is kept in the app: a sheet per agent, book and workplace, a numbered line for every movement of its vials written as they move, an opening stock, signatures of the lab's register keepers with a second factor, corrections as new lines, and a CSV export per sheet. Labs record their workplaces and storage units name theirs (#171).
 - The e2e run id takes six random bytes: with three, two specs could name their data alike about once in a thousand runs (#322).
 - The nightly mutation run is green again: the full-width digit check renumbered three known survivors of the TOTP step in the baseline (#308).
 - A lab permit covers the agents recorded with it and the most of each the lab may hold at one time, in the units of SÚJB's form. Accession, an added restriction, a passage, a revival and a preservation are refused for an agent no valid permit covers; a batch is refused when the vials held would exceed a quantity in pieces, and a quantity the app does not measure is confirmed by the person and kept in the batch's event. Permits recorded before cover nothing until staff record their agents in the admin. After a permit ends its agents are only shipped or destroyed. Home tells managers which permits have no agents, how many vials an expiring permit covers, and which strains' vials are held after their permit ended (#170).

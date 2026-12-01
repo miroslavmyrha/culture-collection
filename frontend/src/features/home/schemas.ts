@@ -27,6 +27,7 @@ export const KIND_TITLES: Record<Kind, string> = {
   vials_under_ended_permit: 'Vials held after their permit ended',
   vials_to_destroy: 'Vials to destroy',
   destruction_to_confirm: 'Destructions to confirm',
+  register_to_sign: 'Register lines to sign',
 }
 
 export const ACTION_LABELS: Record<Action, string> = {

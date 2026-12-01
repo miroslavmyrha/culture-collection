@@ -43,8 +43,11 @@ from cultures.audit.registry import (
     MEMBER_ADDED,
     MEMBER_REMOVED,
     MEMBER_ROLE_CHANGED,
+    REGISTER_KEEPER_DESIGNATED,
+    REGISTER_KEEPER_ENDED,
     VRAT_ACCESS_ENDED,
     VRAT_ACCESS_GRANTED,
+    WORKPLACE_CREATED,
 )
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import DomainError, Forbidden, NotFound, RuleViolation
@@ -57,11 +60,15 @@ from .models import (
     LAB_NAME_UNIQUE,
     LOCATION_GRANT_OPEN_UNIQUE,
     MEMBERSHIP_UNIQUE,
+    REGISTER_KEEPER_OPEN_UNIQUE,
     VRAT_ACCESS_OPEN_UNIQUE,
+    WORKPLACE_NAME_UNIQUE,
     Lab,
     LocationGrant,
     Membership,
+    RegisterKeeper,
     VratAccess,
+    Workplace,
 )
 from .permissions import Perm, Role, may_grant
 
@@ -631,3 +638,108 @@ def _end_vrat_access(entry: VratAccess, reason: str) -> None:
         ),
         reason=reason,
     )
+
+
+# --- The register's workplaces and keepers (#171): staff in admin, commands. -------------------
+
+
+class WorkplaceTaken(DomainError):
+    default_code = "workplace_taken"
+    default_detail = "The lab has a workplace of this name already."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "name") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class AlreadyKeeper(DomainError):
+    default_code = "already_keeper"
+    default_detail = "This member keeps the register already."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "user") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class KeeperEnded(DomainError):
+    status_code = 409
+    default_code = "keeper_ended"
+    default_detail = "This designation has ended already."
+
+
+def workplace_create(*, lab: Lab, name: str, location: str) -> Workplace:
+    """A workplace of the lab, its name and place as the permit or the notice names them (act
+    281/2002 Sb., § 16 odst. 2). Never changed: another name or place is a new workplace."""
+    name, location = " ".join(name.split()), location.strip()
+    if not name:
+        raise RuleViolation("Give the workplace's name.", attr="name")
+    if not location:
+        raise RuleViolation("Give where the workplace is.", attr="location")
+    with audited_atomic():
+        lock_lab(lab.pk)
+        workplace = Workplace(lab_id=lab.pk, name=name, location=location)
+        save_arbitrated(workplace, {WORKPLACE_NAME_UNIQUE: WorkplaceTaken()})
+        record_event(
+            WORKPLACE_CREATED,
+            Change(
+                "workplace",
+                workplace.public_id,
+                {"name": [None, name], "location": [None, location]},
+                lab_id=lab.pk,
+            ),
+        )
+    return workplace
+
+
+def register_keeper_designate(*, lab: Lab, user: User, by: User, reason: str) -> RegisterKeeper:
+    """Staff (`by`) designate an active member of the lab to keep its VRAT and RAT register
+    (decree 474/2002 Sb., § 4 odst. 1), with a reason."""
+    reason = _reason(reason)
+    with audited_atomic():
+        _lock_active_user(user)
+        lock_lab(lab.pk)
+        if not Membership.objects.filter(lab_id=lab.pk, user=user).exists():
+            raise NotAMember(attr="user")
+        keeper = RegisterKeeper(lab_id=lab.pk, user=user, designated_by=by, reason=reason)
+        save_arbitrated(keeper, {REGISTER_KEEPER_OPEN_UNIQUE: AlreadyKeeper()})
+        record_event(
+            REGISTER_KEEPER_DESIGNATED,
+            Change(
+                "register_keeper",
+                keeper.public_id,
+                {"user": [None, _user_id(user)]},
+                lab_id=lab.pk,
+            ),
+            reason=reason,
+        )
+    return keeper
+
+
+def register_keeper_end(*, keeper: RegisterKeeper, reason: str) -> RegisterKeeper:
+    """Staff end a designation, with a reason. The row stays: the lines it signed name it."""
+    reason = _reason(reason)
+    with audited_atomic():
+        lock_lab(keeper.lab_id)
+        locked = (
+            RegisterKeeper.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=keeper.pk)
+            .first()
+        )
+        if locked is None:
+            raise NotFound
+        if locked.ended_at is not None:
+            raise KeeperEnded
+        locked.ended_at = timezone.now()
+        locked.ended_by = current_context().actor
+        locked.end_reason = reason
+        locked.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
+        record_event(
+            REGISTER_KEEPER_ENDED,
+            Change(
+                "register_keeper",
+                locked.public_id,
+                {"user": [_user_id(locked.user), None]},
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
+        )
+    return locked

@@ -193,6 +193,16 @@ SHOWN: dict[str, Shown] = {
 }
 
 HIDDEN: dict[str, str] = {
+    # #171: the register is read on its own page, by curators, managers and keepers; a line per
+    # movement would repeat on Home what the movement's own event already says.
+    "workplace_created": "the register's setup by staff, read on the register page",
+    "storage_unit_workplace_set": "the register's setup, read on the storage and register pages",
+    "register_keeper_designated": "the register's setup by staff, read on the register page",
+    "register_keeper_ended": "the register's setup by staff, read on the register page",
+    "register_sheet_opened": "the register, read on its own page",
+    "register_sheet_closed": "the register, read on its own page",
+    "register_line_written": "repeats the movement's own event, read on the register page",
+    "register_line_signed": "the register, read on its own page",
     "user_deactivated": "about a user account, no lab",
     "users_deactivated": "about user accounts, no lab",
     "user_created": "about a user account, no lab",

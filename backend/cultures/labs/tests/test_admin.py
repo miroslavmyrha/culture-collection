@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from cultures.audit.models import AuditEvent, Channel
 from cultures.core.testing import logged_in
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, RegisterKeeper, Workplace
 from cultures.labs.permissions import Role
 from cultures.users.models import User
 
@@ -156,3 +156,54 @@ def test_admin_renders_the_lab_with_its_members(
     response = admin_client.get(reverse("admin:labs_lab_change", args=[lab.pk]))
     assert response.status_code == 200
     assert response.content.decode().count(f'name="{PREFIX}-') > 0
+
+
+# --- the register's workplaces and keepers (#171) --------------------------------------------
+
+
+@pytest.mark.rule("R-REG-02")
+def test_staff_record_a_workplace_once(admin_client: Client, lab: Lab) -> None:
+    response = admin_client.post(
+        reverse("admin:labs_workplace_add"),
+        {"lab": lab.pk, "name": " BSL-3  suite ", "location": "Kamenice 5, room 112"},
+    )
+    assert response.status_code == 302, response.content
+    workplace = Workplace.objects.get(lab=lab, name="BSL-3 suite")
+    assert (workplace.name, workplace.location) == ("BSL-3 suite", "Kamenice 5, room 112")
+    event = AuditEvent.objects.get(event_type="workplace_created")
+    assert event.channel == Channel.WEB
+    change = admin_client.get(reverse("admin:labs_workplace_change", args=[workplace.pk]))
+    assert b'name="name"' not in change.content  # read only once recorded
+
+
+@pytest.mark.rule("R-REG-03")
+def test_staff_designate_a_register_keeper_and_end_the_designation(
+    admin_client: Client, lab: Lab, viewer: User, staff: User
+) -> None:
+    response = admin_client.post(
+        reverse("admin:labs_registerkeeper_add"),
+        {"lab": lab.pk, "user": viewer.pk, "reason": "Keeps the book of the BSL-3 suite."},
+    )
+    assert response.status_code == 302, response.content
+    keeper = RegisterKeeper.objects.get(lab=lab, user=viewer)
+    assert keeper.designated_by == staff
+    form = admin_client.get(reverse("admin:labs_registerkeeper_change", args=[keeper.pk]))
+    assert b'name="end_reason"' in form.content
+    response = admin_client.post(
+        reverse("admin:labs_registerkeeper_change", args=[keeper.pk]),
+        {"lab": lab.pk, "user": viewer.pk, "reason": keeper.reason, "end_reason": "Left the role."},
+    )
+    assert response.status_code == 302, response.content
+    keeper.refresh_from_db()
+    assert (keeper.ended_at is not None, keeper.ended_by, keeper.end_reason) == (
+        True,
+        staff,
+        "Left the role.",
+    )
+    assert [e.event_type for e in AuditEvent.objects.order_by("pk")][-2:] == [
+        "register_keeper_designated",
+        "register_keeper_ended",
+    ]
+    assert admin_client.get(
+        reverse("admin:labs_registerkeeper_change", args=[keeper.pk])
+    ).status_code in {200, 302}

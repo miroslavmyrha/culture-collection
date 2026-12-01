@@ -21,7 +21,7 @@ from cultures.audit.models import Channel
 from cultures.users.models import User
 
 from . import services
-from .models import Lab, Membership
+from .models import Lab, Membership, RegisterKeeper, Workplace
 from .permissions import Role
 
 # django-stubs makes these generic for mypy only; at run time Django's classes take no
@@ -131,3 +131,95 @@ class LabAdmin(LabAdminBase):
             services.membership_set_role(membership=membership, role=Role(membership.role))
         for membership in formset.deleted_objects:
             services.membership_delete(membership=membership)
+
+
+# --- The register's workplaces and keepers (#171) ------------------------------------------------
+
+if TYPE_CHECKING:
+    WorkplaceAdminBase = admin.ModelAdmin[Workplace]
+    KeeperAdminBase = admin.ModelAdmin[RegisterKeeper]
+    KeeperFormBase = forms.ModelForm[RegisterKeeper]
+else:
+    WorkplaceAdminBase = admin.ModelAdmin
+    KeeperAdminBase = admin.ModelAdmin
+    KeeperFormBase = forms.ModelForm
+
+
+def _actor(request: HttpRequest) -> User | None:
+    return request.user if isinstance(request.user, User) else None
+
+
+@admin.register(Workplace)
+class WorkplaceAdmin(WorkplaceAdminBase):
+    """A workplace is recorded once, as the permit names it, and never changed: another name or
+    place is a new workplace (the register lines name it)."""
+
+    list_display = ("name", "lab", "location")
+    list_filter = ("lab",)
+    fields = ("lab", "name", "location")
+
+    def has_change_permission(self, request: HttpRequest, obj: Workplace | None = None) -> bool:
+        return obj is None and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request: HttpRequest, obj: Workplace | None = None) -> bool:
+        return False
+
+    def save_model(self, request: HttpRequest, obj: Workplace, form: Any, change: bool) -> None:
+        with audit_context(channel=Channel.WEB, actor=_actor(request)):
+            created = services.workplace_create(lab=obj.lab, name=obj.name, location=obj.location)
+        obj.pk, obj.public_id = created.pk, created.public_id
+        obj._state.adding = False
+
+
+class KeeperForm(KeeperFormBase):
+    class Meta:
+        model = RegisterKeeper
+        fields = ("lab", "user", "reason", "end_reason")
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if self.instance.pk is None:
+            self.fields.pop("end_reason", None)
+            return
+        # An ended designation is shown read only: its form has no fields left.
+        for name, field in self.fields.items():
+            field.disabled = name != "end_reason"
+        if "end_reason" in self.fields:
+            self.fields["end_reason"].required = True
+
+
+@admin.register(RegisterKeeper)
+class RegisterKeeperAdmin(KeeperAdminBase):
+    """Staff designate a member of a lab to keep its VRAT and RAT register, and end the
+    designation with a reason; the row stays (the lines it signed name it)."""
+
+    form = KeeperForm
+    list_display = ("user", "lab", "created_at", "ended_at")
+    list_filter = ("lab",)
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: RegisterKeeper | None = None
+    ) -> bool:
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: RegisterKeeper | None = None
+    ) -> bool:
+        ended = obj is not None and obj.ended_at is not None
+        return not ended and super().has_change_permission(request, obj)
+
+    def save_model(
+        self, request: HttpRequest, obj: RegisterKeeper, form: Any, change: bool
+    ) -> None:
+        actor = _actor(request)
+        with audit_context(channel=Channel.WEB, actor=actor):
+            if change:
+                services.register_keeper_end(keeper=obj, reason=obj.end_reason)
+                return
+            if actor is None:
+                raise PermissionError("a designation needs a signed-in staff user")
+            created = services.register_keeper_designate(
+                lab=obj.lab, user=obj.user, by=actor, reason=obj.reason
+            )
+        obj.pk, obj.public_id = created.pk, created.public_id
+        obj._state.adding = False

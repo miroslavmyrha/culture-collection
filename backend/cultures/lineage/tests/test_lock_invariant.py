@@ -184,6 +184,19 @@ EXEMPT: dict[str, str] = {
         "distribution's step, called under its lab and batch locks"
         " (distribution/tests/test_lock_invariant.py)"
     ),
+    "moves_stock": "a rule on two states, no query (#171)",
+    "register_movement_locked": (
+        "the register's step (#171), called by every movement under its lab lock, after the vials"
+        " changed: test_register.py"
+    ),
+    "register_line_sign": "a keeper's signature (#171), lab lock first: test_register.py",
+    "register_line_correct": "a keeper's correction (#171), lab lock first: test_register.py",
+    "register_open": "a keeper opens sheets (#171), lab lock first: test_register.py",
+    "register_workplaces_locked": "a read the moves call under their lab lock (#171)",
+    "register_transfer_locked": (
+        "the register's step of a move (#171), called by vial and unit moves under their lab"
+        " lock: test_register.py"
+    ),
     "strain_vials_leave_locked": (
         "the deaccession's step, called under its lab and strain locks"
         " (strains/tests/test_lock_invariant.py)"

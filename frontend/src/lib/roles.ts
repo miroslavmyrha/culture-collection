@@ -42,3 +42,9 @@ export const canSeeListDisagreements = (role: Role | undefined): boolean => role
  * at once. The server decides; this only hides what it would refuse.
  */
 export const canImportCatalogue = (role: Role | undefined): boolean => role === 'manager'
+
+/**
+ * Curators and managers read the lab's VRAT and RAT register (vials.view_register, #171). A
+ * register keeper of another role reads it too, reaching it from Home: the server decides.
+ */
+export const canSeeRegister = (role: Role | undefined): boolean => role === 'curator' || role === 'manager'

@@ -9,8 +9,9 @@ import pytest
 from cultures.audit.context import AuditContext, MissingAuditContext, audit_context
 from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.core.exceptions import DomainError, Forbidden, RuleViolation
+from cultures.labs import services as labs
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.test_lock_invariant import public_services
 from cultures.storage import services
@@ -570,7 +571,19 @@ SCENARIOS: dict[str, Callable[[Access, Lab, Tree, BoxType], object]] = {
     "unit_set_status": lambda a, lab, t, bt: services.unit_set_status(
         access=a, unit=t.box, status=UnitStatus.OUT_OF_SERVICE, reason="r"
     ),
+    "unit_set_workplace": lambda a, lab, t, bt: services.unit_set_workplace(
+        access=a, unit=t.freezer, workplace=Workplace.objects.get(lab=lab, name="Suite")
+    ),
 }
+
+
+@pytest.fixture(autouse=True)
+def workplace(lab: Lab, curator: User) -> Workplace:
+    """The lab's workplace (#171), recorded before a test, for the unit_set_workplace scenario."""
+    with audit_context(channel=Channel.WEB, actor=curator, request_id="req-workplace"):
+        return labs.workplace_create(lab=lab, name="Suite", location="Room 1")
+
+
 # Box types are global and changed by staff in admin, without a lab or a role.
 NO_LAB = {"box_type_create", "box_type_rename", "box_occupied", "held_risk_group", "normalised"}
 

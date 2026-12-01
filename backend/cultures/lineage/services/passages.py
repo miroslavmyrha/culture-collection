@@ -64,6 +64,7 @@ from .errors import (
     BatchNumberTaken,
     InvalidVial,
 )
+from .register import Movement, register_movement_locked
 
 
 @dataclass(frozen=True)
@@ -245,6 +246,16 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
         )
         if box is not None:
             _place_all(access, strain, box, vials, _free_positions(box))
+        register_movement_locked(
+            access=access,
+            strain=strain,
+            vials=vials,
+            received=True,
+            movement=Movement(
+                note=f"Preserved as batch {batch.number} of passage {passage.number}"
+            ),
+            attr="box",
+        )
     return batch
 
 
