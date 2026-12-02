@@ -5,6 +5,7 @@ test_destruction_guards.py."""
 
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -34,6 +35,8 @@ from cultures.lineage.models import (
     DestructionRecord,
     DestructionStatus,
     Passage,
+    RegisterLine,
+    RegisterLineKind,
     Vial,
     VialPlacement,
     VialStatus,
@@ -1409,3 +1412,31 @@ def test_the_day_a_vial_was_marked_to_destroy_is_the_czech_day(
         detail=BEFORE_MARKED,
     )
     assert record_as(technician, vials, destroyed_on=day).destroyed_on == day
+
+
+@pytest.mark.rule("R-REG-01")
+def test_a_confirmed_destruction_writes_an_issue_line_with_its_record(
+    *,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    technician: User,
+    manager: User,
+    tree: Tree,
+) -> None:
+    """Annex 3 of decree 474/2002 Sb.: Výdej and Druh a číslo dokladu. The destroyed vials leave
+    the agent's sheet as an issue, the destruction record is the document."""
+    restrict(strain, curator, "cz_rat")
+    vials = marked(make_batch, passage0, technician, box=tree.box)
+    done = confirm_as(manager, record_as(technician, vials))
+    line = RegisterLine.objects.filter(lab_id=strain.lab_id).order_by("pk").last()
+    assert line is not None
+    assert (line.kind, line.received, line.issued, line.vials) == (
+        RegisterLineKind.ISSUE,
+        None,
+        Decimal(2),
+        2,
+    )
+    assert line.document == f"Destruction record {done.label}"
+    assert line.note == "Destroyed"
