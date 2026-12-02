@@ -2,7 +2,7 @@ import type { components } from '@/api/schema'
 
 export type Permit = components['schemas']['LabPermitOutput']
 export type PermitAgent = Permit['agents'][number]
-export type Standing = components['schemas']['StandingEnum']
+export type Standing = components['schemas']['Standing']
 
 /** Where a permit stands today, in words (biosafety.selectors.Standing on the server). */
 export const STANDING_LABELS: Record<Standing, string> = {
@@ -40,3 +40,25 @@ export const agentCheck = (a: PermitAgent): string =>
 
 /** A permit with no agent covers none until staff record them (#170). */
 export const NO_AGENTS = 'No agent recorded: it covers none until staff record the agents and quantities it covers.'
+
+export type RatNotice = components['schemas']['RatNoticeOutput']
+export type RatNoticeStanding = components['schemas']['RatNoticeStanding']
+export type Designation = components['schemas']['DiagnosticDesignationOutput']
+
+/** Where a notice to SÚJB stands today (#181): its agents are handled from the 14th day after it. */
+export const NOTICE_STANDING_LABELS: Record<RatNoticeStanding, string> = {
+  waiting: 'Waiting for its 14 days',
+  in_force: 'In force',
+  ended: 'Ended',
+}
+
+/** The sentence under a notice's status: from when its agents are handled, or when it ended and why. */
+export const noticeDetail = (n: RatNotice): string => {
+  if (n.standing !== 'ended') return `Its agents are handled from ${n.handled_from}.`
+  const reason = n.end_reason.trim()
+  return `Ended on ${n.ended_on ?? ''}: ${reason}${reason.endsWith('.') ? '' : '.'}`
+}
+
+/** A designation in force today names the exception of act 281/2002 Sb., § 17a(4) b). */
+export const designationLine = (d: Designation): string =>
+  `${d.workplace}: ${d.basis}, from ${d.valid_from}${d.ended_on ? `, ended on ${d.ended_on}: ${d.end_reason}` : ''}.`

@@ -237,6 +237,8 @@ TAXA: tuple[SeedTaxon, ...] = (
 # The entry codes of the strains (#211): what each says is read from the data files.
 TETANI_CODES = ("1.56", "annex-2 I.II 3")
 PERFRINGENS_CODES = ("1.55", "annex-2 I.II 2")
+# #181: the reference of the e2e lab's notice to SÚJB of its RAT (invented example).
+E2E_RAT_NOTICE = "SÚJB/RAT/2026/0042 (invented example)"
 STANDARD = "bacillus-subtilis-168"
 MTA = seed_deposits.SeedMta(
     "Standard MTA (invented example)",
@@ -315,7 +317,17 @@ class Command(BaseCommand):
                 seed_storage.box_type(name, rows, cols)
             self._storage(lab, User.objects.get(username=CURATOR))
             # #171: the lab's one workplace, and e2e-curator keeps its register.
-            seed_labs.workplace(lab, E2E_WORKPLACE, "Example Street 1, room 101 (invented example)")
+            place = seed_labs.workplace(
+                lab, E2E_WORKPLACE, "Example Street 1, room 101 (invented example)"
+            )
+            # #181: the lab notified SÚJB of its two RAT long ago, for that workplace.
+            seed_biosafety.rat_notice(
+                lab,
+                place,
+                reference=E2E_RAT_NOTICE,
+                notified_on=date(2026, 1, 5),
+                agents=(TETANI_CODES[1], PERFRINGENS_CODES[1]),
+            )
             seed_labs.register_keeper(
                 lab, User.objects.get(username=CURATOR), by=user, reason=KEEPER_REASON
             )

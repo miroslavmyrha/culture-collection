@@ -44,7 +44,7 @@ const FIELDS = [
   'isolation_date',
   'restrictions',
 ] as const satisfies readonly Path<Values>[]
-const RESTRICTION_FIELDS = ['kind', 'reference', 'act', 'gmo_category'] as const
+const RESTRICTION_FIELDS = ['kind', 'reference', 'act', 'gmo_category', 'diagnostic_culture'] as const
 
 /**
  * For curators: what the check of a deposit found, which the new strain takes. The server

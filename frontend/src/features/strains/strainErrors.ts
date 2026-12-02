@@ -20,7 +20,14 @@ export const AGENT_NOT_COVERED_BY_KIND: Record<string, string> = {
 export const AGENT_ENTRY_REQUIRED_BY_KIND: Record<string, string> = {
   cz_vrat: 'A permit covers agents by their entry of decree 474/2002 Sb.: enter the entry, for example annex-1 I.II 2.',
   quarantine_pest: 'A permit covers pests by their entry of Annex II of Regulation (EU) 2019/2072: enter the entry, for example B.2.2.',
+  cz_rat: 'A notice to SÚJB covers agents by their entry of decree 474/2002 Sb.: enter the entry, for example annex-2 I.II 3.',
 }
+/** #181: a RAT is accepted only from the 14th day after the lab's notice to SÚJB that names it. */
+export const RAT_NOTICE_REQUIRED =
+  'No notice of this lab to SÚJB, made at least 14 days ago, covers this agent. Staff record the notice; until 14 days after it, the strain cannot be added with it.'
+export const DIAGNOSTIC_CULTURE_OVERDUE = 'The 30 days a culture from a diagnostic sample may be held without a notice are over.'
+export const DIAGNOSTIC_DESIGNATION_REQUIRED =
+  'Only a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice. Untick it, or staff record the designation.'
 export const AGENT_REFUSED = 'No valid permit of this lab covers this agent.'
 
 /** The words for a refusal of the lab's permit, by its code and the restriction's kind; undefined for any other failure. */
@@ -28,6 +35,9 @@ export function permitRefusalText(code: string | undefined, kind: string): strin
   if (code === 'lab_authorisation_required') return PERMIT_REFUSED_BY_KIND[kind] ?? PERMIT_REFUSED
   if (code === 'agent_not_covered') return AGENT_NOT_COVERED_BY_KIND[kind] ?? AGENT_REFUSED
   if (code === 'agent_entry_required') return AGENT_ENTRY_REQUIRED_BY_KIND[kind] ?? AGENT_REFUSED
+  if (code === 'rat_notice_required') return RAT_NOTICE_REQUIRED
+  if (code === 'diagnostic_culture_overdue') return DIAGNOSTIC_CULTURE_OVERDUE
+  if (code === 'diagnostic_designation_required') return DIAGNOSTIC_DESIGNATION_REQUIRED
   return undefined
 }
 export const RISK_GROUP_4_REFUSED = 'The collection does not hold risk group 4 agents.'
@@ -43,6 +53,9 @@ export const STRAIN_ERRORS: ErrorTable = {
   '422:lab_authorisation_required': PERMIT_REFUSED,
   '422:agent_not_covered': AGENT_REFUSED,
   '422:agent_entry_required': 'A permit covers agents by their entry of the list: enter the entry.',
+  '422:rat_notice_required': RAT_NOTICE_REQUIRED,
+  '422:diagnostic_culture_overdue': DIAGNOSTIC_CULTURE_OVERDUE,
+  '422:diagnostic_designation_required': DIAGNOSTIC_DESIGNATION_REQUIRED,
   '*:risk_group_4_refused': RISK_GROUP_4_REFUSED,
   '*:risk_group_above_box_cap': RISK_GROUP_ABOVE_BOX_CAP,
   '409:accession_taken': 'Another strain took this number at the same moment. Save again.',

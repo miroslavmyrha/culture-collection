@@ -9,7 +9,7 @@ from datetime import timedelta
 import pytest
 
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import AuthorisationKind, RestrictionKind
+from cultures.biosafety.models import AuthorisationKind, RatNotice, RestrictionKind
 from cultures.biosafety.policy import permit_today
 from cultures.deposits.tests.support import MakeDeposit
 from cultures.distribution.models import PermitKind, Requester
@@ -23,7 +23,7 @@ from cultures.distribution.tests.support import (
     submit,
 )
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import RANK, ROLES, Role, role_has
 from cultures.labs.tests.conftest import member_of
 from cultures.lineage import services as lineage
@@ -39,8 +39,9 @@ from .support import waiting
 
 pytestmark = pytest.mark.django_db
 
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
 PEST = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
+DIAGNOSTIC = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1", diagnostic_culture=True)
 
 Make = Callable[[], None]
 
@@ -66,6 +67,8 @@ LOWEST: dict[Kind, Role] = {
     # #170: the managers answer to the authority for what a permit covers and after its end.
     Kind.LAB_PERMIT_AGENTS_MISSING: Role.MANAGER,
     Kind.VIALS_UNDER_ENDED_PERMIT: Role.MANAGER,
+    Kind.RAT_WITHOUT_NOTICE: Role.MANAGER,
+    Kind.DIAGNOSTIC_CULTURE_DUE: Role.MANAGER,
     Kind.VIALS_TO_DESTROY: Role.CURATOR,
     Kind.DESTRUCTION_TO_CONFIRM: Role.MANAGER,
     # #171: the register's readers; its lines wait only for the lab's keepers, a person and not a
@@ -148,6 +151,31 @@ def make_one(
         with as_actor(curator):
             biosafety.authorisation_end(authorisation=permit, ended_on=today, reason="Ended.")
 
+    def no_notice() -> None:
+        """A RAT's vial, the lab's notice to SÚJB ended today (#181)."""
+        supply(mockia, restrictions=[RAT], release=False)
+        with as_actor(curator):
+            for notice in RatNotice.objects.filter(lab=lab):
+                biosafety.rat_notice_end(notice=notice, ended_on=today, reason="Ended.")
+
+    def diagnostic_due() -> None:
+        """A diagnostic culture received 25 days ago, without a notice (#181)."""
+        with as_actor(curator):
+            for notice in RatNotice.objects.filter(lab=lab):
+                biosafety.rat_notice_end(notice=notice, ended_on=today, reason="Ended.")
+            biosafety.diagnostic_designation_create(
+                lab=lab,
+                workplace=Workplace.objects.get(lab=lab),
+                basis="Reference laboratory",
+                valid_from=today - timedelta(days=30),
+            )
+        supply(
+            mockia,
+            restrictions=[DIAGNOSTIC],
+            release=False,
+            received_on=today - timedelta(days=25),
+        )
+
     soon = today + timedelta(days=5)
     return {
         Kind.LOSS_TO_REPORT: lost,
@@ -176,6 +204,8 @@ def make_one(
             make_permit(lab, AuthorisationKind.CZ_VRAT, covers=[])
         ),
         Kind.VIALS_UNDER_ENDED_PERMIT: under_ended,
+        Kind.RAT_WITHOUT_NOTICE: no_notice,
+        Kind.DIAGNOSTIC_CULTURE_DUE: diagnostic_due,
         Kind.VIALS_TO_DESTROY: to_destroy,
         Kind.DESTRUCTION_TO_CONFIRM: to_confirm,
     }

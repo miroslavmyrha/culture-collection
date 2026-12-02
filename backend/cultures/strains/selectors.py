@@ -1,6 +1,7 @@
 """Reads of strains. Every one takes the access object, so the lab scope is in the signature."""
 
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 
 from django.db.models import (
@@ -18,7 +19,8 @@ from django.db.models.functions import Coalesce
 
 from cultures.biosafety import selectors as biosafety_lists
 from cultures.biosafety.models import RegulatoryListEntry, RestrictionKind
-from cultures.deposits.models import Depositor
+from cultures.biosafety.policy import PERMIT_TIME_ZONE
+from cultures.deposits.models import Deposit, Depositor
 from cultures.labs.access import Access
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm
@@ -333,3 +335,16 @@ def list_disagreements(*, access: Access, lab: Lab) -> list[StrainFindings]:
         for strain in strains
     )
     return [row for row in found if row.findings]
+
+
+def diagnostic_start(restriction: StrainRestriction) -> date:
+    """#181: the Czech day a culture from a diagnostic sample starts its 30 days without a notice
+    (act 281/2002 Sb., § 17a(4) b)): the day the lab received the sample, its strain's deposit
+    (Mirek's decision of 2026-12-02); for a strain accessioned without a deposit the day the
+    restriction was recorded (the coordinator's assumption, ADR 0009)."""
+    received: date | None = (
+        Deposit.objects.filter(strain_id=restriction.strain_id)
+        .values_list("received_on", flat=True)
+        .first()
+    )
+    return received or restriction.created_at.astimezone(PERMIT_TIME_ZONE).date()

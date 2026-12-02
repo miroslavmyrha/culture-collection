@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
-import { useController, useForm, useWatch } from 'react-hook-form'
+import { type FieldErrors, type UseFormRegister, useController, useForm, useWatch } from 'react-hook-form'
 import { GrowthFields } from '@/components/GrowthFields'
 import { ConfirmDialog, SelectField, Stack, TextField, Typography } from '@/components/ui'
+import { DiagnosticCultureField } from './StrainFactsFields'
 import { isApiError } from '@/lib/api'
 import { placeError, REASON_HINT } from '@/lib/forms'
 import { GROWTH_FIELDS, growthBody, growthDefaults, mediaListOptions } from '@/lib/growth'
@@ -303,11 +304,10 @@ export function AddRestrictionDialog({ labId, strain, open, onClose, onExited, s
           const permit = isApiError(error, 422) ? permitRefusalText(error.code, values.kind) : undefined
           if (permit !== undefined) {
             // The lab's permit refuses the kind; one that holds but does not cover refuses the entry (#170).
-            const field = isApiError(error) && error.code === 'lab_authorisation_required' ? 'kind' : 'reference'
-            setError(field, { type: 'server', message: permit }, { shouldFocus: true })
+            setError(refusedField(error), { type: 'server', message: permit }, { shouldFocus: true })
             return
           }
-          setFailure(placeError(error, ['kind', 'reference', 'act', 'gmo_category', 'reason'], setError, strainError, 'reason'))
+          setFailure(placeError(error, ['kind', 'reference', 'act', 'gmo_category', 'diagnostic_culture', 'reason'], setError, strainError, 'reason'))
         },
       },
     )
@@ -328,12 +328,7 @@ export function AddRestrictionDialog({ labId, strain, open, onClose, onExited, s
         {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- a form dialog opens on its first field (WAI-ARIA dialog) */}
         <SelectField label="Kind" options={KIND_OPTIONS} autoFocus error={errors.kind?.message} {...register('kind')} />
         <TextField label="List entry" hint={REFERENCE_HINTS[kind]} autoComplete="off" error={errors.reference?.message} {...register('reference')} />
-        {kind === 'dual_use' && (
-          <TextField label="Act Annex I was read in" hint="For example (EU) 2025/2003" autoComplete="off" error={errors.act?.message} {...register('act')} />
-        )}
-        {kind === 'gmo' && (
-          <SelectField label="Contained use category" options={CATEGORY_OPTIONS} error={errors.gmo_category?.message} {...register('gmo_category')} />
-        )}
+        <RestrictionExtras kind={kind} errors={errors} register={register} />
         <TextField label="Reason" hint={REASON_HINT} multiline minRows={2} error={errors.reason?.message} {...register('reason')} />
       </Stack>
     </ConfirmDialog>
@@ -656,4 +651,29 @@ export function WithdrawDeaccessionDialog({ labId, strain, proposal, open, onClo
       </Stack>
     </ConfirmDialog>
   )
+}
+
+/** The field a permit or notice refusal lands on: the kind for a missing permit, the checkbox for a diagnostic culture (#181), else the entry. */
+function refusedField(error: unknown): 'kind' | 'reference' | 'diagnostic_culture' {
+  if (!isApiError(error)) return 'reference'
+  if (error.code === 'lab_authorisation_required') return 'kind'
+  return error.code === 'diagnostic_designation_required' ? 'diagnostic_culture' : 'reference'
+}
+
+/** The field only some kinds have in the Add restriction dialog: the act, the GMO category, a RAT's diagnostic culture (#181). */
+function RestrictionExtras({
+  kind,
+  errors,
+  register,
+}: {
+  kind: string
+  errors: FieldErrors<AddRestrictionForm>
+  register: UseFormRegister<AddRestrictionForm>
+}) {
+  if (kind === 'dual_use')
+    return <TextField label="Act Annex I was read in" hint="For example (EU) 2025/2003" autoComplete="off" error={errors.act?.message} {...register('act')} />
+  if (kind === 'gmo')
+    return <SelectField label="Contained use category" options={CATEGORY_OPTIONS} error={errors.gmo_category?.message} {...register('gmo_category')} />
+  if (kind === 'cz_rat') return <DiagnosticCultureField message={errors.diagnostic_culture?.message} {...register('diagnostic_culture')} />
+  return null
 }

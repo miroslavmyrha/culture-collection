@@ -701,7 +701,7 @@ def test_a_proposal_is_made_open_for_a_strain_of_its_lab_in_the_collection(
 
 KINDS: dict[RestrictionKind, RestrictionInput] = {
     RestrictionKind.CZ_VRAT: VRAT,
-    RestrictionKind.CZ_RAT: RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1"),
+    RestrictionKind.CZ_RAT: RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1"),
     RestrictionKind.DUAL_USE: DUAL_USE,
     RestrictionKind.QUARANTINE_PEST: QUARANTINE,
     RestrictionKind.GMO: GMO,

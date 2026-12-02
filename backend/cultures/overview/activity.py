@@ -99,6 +99,15 @@ SHOWN: dict[str, Shown] = {
     "lab_authorisation_agents_recorded": Shown(
         Perm.APPROVE_REGULATED, "recorded the agents of a lab permit", LAB
     ),
+    # #181: the lab's notices to SÚJB and its designation, recorded by staff, answered by managers.
+    "rat_notice_added": Shown(Perm.APPROVE_REGULATED, "recorded a RAT notice to SÚJB", LAB),
+    "rat_notice_ended": Shown(Perm.APPROVE_REGULATED, "ended a RAT notice to SÚJB", LAB),
+    "diagnostic_designation_added": Shown(
+        Perm.APPROVE_REGULATED, "recorded the lab as a reference or diagnostic laboratory", LAB
+    ),
+    "diagnostic_designation_ended": Shown(
+        Perm.APPROVE_REGULATED, "ended the lab's designation as a diagnostic laboratory", LAB
+    ),
     "strain_created": Shown(S, "accessioned {subject}", STRAIN),
     "strain_reclassified": Shown(S, "identified {subject} anew", STRAIN),
     "strain_risk_group_changed": Shown(S, "changed the risk group of {subject}", STRAIN),

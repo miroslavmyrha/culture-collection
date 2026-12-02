@@ -13,3 +13,25 @@ export const permitListOptions = (labId: string) =>
 export function usePermitList(labId: string) {
   return useQuery(permitListOptions(labId))
 }
+
+/** The lab's notices to SÚJB of the RAT it handles (#181), read by managers like the permits. */
+export const ratNoticeListOptions = (labId: string) =>
+  queryOptions({
+    queryKey: permitKeys.ratNotices(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/rat-notices/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+/** The lab's designations as a reference or diagnostic laboratory (#181). */
+export const designationListOptions = (labId: string) =>
+  queryOptions({
+    queryKey: permitKeys.designations(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/diagnostic-designations/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+export function useRatNoticeList(labId: string) {
+  return useQuery(ratNoticeListOptions(labId))
+}
+
+export function useDesignationList(labId: string) {
+  return useQuery(designationListOptions(labId))
+}

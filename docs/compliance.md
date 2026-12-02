@@ -216,7 +216,7 @@ and the rules and duties it decides are changed in the same commit.
   list and not demanded where it is not. A VRAT and a quarantine pest need their entry since
   #170, where a permit must cover them (R-PERMIT-08). A GMO is on no list.
 - Code: `backend/cultures/biosafety/selectors.py::list_entry`, `backend/cultures/biosafety/selectors.py::ENTRY_REQUIRED`, `backend/cultures/strains/services/_shared.py::_entry_of`, `backend/cultures/strains/services/_shared.py::DualUseEntryUnknown`, `backend/cultures/strains/migrations/0016_restriction_list_entry_guards.py::"a dual-use restriction names an entry Annex I of Regulation (EU) 2021/821 holds"`, `backend/cultures/strains/migrations/0016_restriction_list_entry_guards.py::"a restriction points at an entry of the current reading of its own list"`
-- Tests: `backend/cultures/strains/tests/test_list_entries.py::test_a_dual_use_restriction_points_at_the_annex_entry_it_names`, `backend/cultures/strains/tests/test_list_entries.py::test_a_dual_use_reference_annex_i_does_not_hold_is_refused`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_a_dual_use_row_with_no_entry`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_that_is_not_the_reference`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_of_another_list`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_on_a_gmo`, `backend/cultures/strains/tests/test_list_entries.py::test_a_gmo_and_a_restriction_of_words_the_list_does_not_hold_keep_no_entry`, `backend/cultures/strains/tests/test_list_entries.py::test_a_vrat_reference_that_is_an_entry_code_of_the_decree_gets_its_entry`
+- Tests: `backend/cultures/strains/tests/test_list_entries.py::test_a_dual_use_restriction_points_at_the_annex_entry_it_names`, `backend/cultures/strains/tests/test_list_entries.py::test_a_dual_use_reference_annex_i_does_not_hold_is_refused`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_a_dual_use_row_with_no_entry`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_that_is_not_the_reference`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_of_another_list`, `backend/cultures/strains/tests/test_list_entries.py::test_the_database_refuses_an_entry_on_a_gmo`, `backend/cultures/strains/tests/test_list_entries.py::test_a_gmo_keeps_no_entry_and_a_regulated_agent_in_words_is_refused`, `backend/cultures/strains/tests/test_list_entries.py::test_a_vrat_reference_that_is_an_entry_code_of_the_decree_gets_its_entry`
 - Limits: the rule binds every restriction written from now on. A restriction recorded before
   this keeps no entry, and none is filled in after the fact, because a restriction changes by
   nothing but ending (R-KIND-06). A reference the current reading of Annex I does not hold stops
@@ -519,11 +519,12 @@ and the rules and duties it decides are changed in the same commit.
 
 - Kind: own control
 - Source: ADR 0009, Lab authorisation: VRAT and quarantine pests need a permit of the lab. A RAT
-  needs a notice of the lab to SÚJB (act 281/2002 Sb., § 17a(1)) and a GMO a notification or
-  permit of contained use (act 78/2004 Sb., § 4(2)), which the app does not record.
+  needs a notice of the lab to SÚJB (act 281/2002 Sb., § 17a(1)), its own gate since #181
+  (R-RAT-01), and a GMO a notification or permit of contained use (act 78/2004 Sb., § 4(2)),
+  which the app does not record.
 - Code: `backend/cultures/biosafety/policy.py::NEEDS_PERMIT`, `backend/cultures/biosafety/models.py::AuthorisationKind`
 - Tests: `backend/cultures/biosafety/tests/test_policy.py::test_kinds_without_a_permit_need_none`, `backend/cultures/strains/tests/test_services.py::test_kinds_without_a_permit_need_none`
-- Limits: a RAT or GMO strain enters any lab. See D-03 and D-04.
+- Limits: a GMO strain enters any lab. See D-04.
 
 #### R-PERMIT-04 A VRAT permit is issued by SÚJB and a quarantine authorisation by ÚKZÚZ
 
@@ -626,6 +627,74 @@ and the rules and duties it decides are changed in the same commit.
 - Limits: "without undue delay" has no number of days; the app shows the vials and does not
   date a deadline. The same holds for a quarantine pest's permit by our reading (2019/829,
   Annex I (h) and (i): the final use and the method of destruction on completion).
+
+### RAT notices to SÚJB
+
+#### R-RAT-01 A RAT is handled only from day 14 of the lab's notice that names it
+
+- Kind: law
+- Source: act 281/2002 Sb., § 17a(1), (3) a)
+- Quote: „V případě, že fyzická nebo právnická osoba hodlá poprvé nakládat s rizikovým biologickým agens nebo toxinem, je povinna ohlásit tuto skutečnost Úřadu 14 dnů před uskutečněním tohoto nakládání.“ and „Ohlášení podle odstavce 1 musí obsahovat a) druh rizikového biologického agens nebo toxinu“
+- English: a person who intends to handle a risky agent or toxin for the first time notifies the
+  Office 14 days before; the notice names the kind of agent.
+- Code: `backend/cultures/biosafety/policy.py::require_notified`, `backend/cultures/biosafety/policy.py::notice_since`, `backend/cultures/strains/services/accession.py::strain_create`, `backend/cultures/strains/services/restrictions.py::strain_restriction_add`, `backend/cultures/lineage/services/_shared.py::require_permit_scope`, `backend/cultures/overview/selectors.py::_rat_without_notice`
+- Tests: `backend/cultures/biosafety/tests/test_rat_notice.py::test_no_notice_refuses_the_rat_with_its_code_on_the_field`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_notice_lets_its_agents_in_from_its_fourteenth_day`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_the_fourteen_days_count_in_czech_days`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_notice_covers_only_its_agents`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_an_ended_notice_covers_nothing_from_its_end`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_rat_without_its_entry_is_refused_with_an_example`, `backend/cultures/lineage/tests/test_register.py::test_a_rat_held_after_its_notice_ended_takes_no_new_work`, `backend/cultures/overview/tests/test_waiting.py::test_a_rat_held_without_a_notice_in_force_waits_for_managers`, `backend/cultures/biosafety/tests/test_api.py::test_a_manager_reads_a_notice_with_its_day_of_handling_and_agents`
+- How: a notice (biosafety.RatNotice) names its agents by their entry of annex 2 of decree
+  474/2002 Sb. and the day it reached SÚJB. Accession, a new restriction, a passage, a revival
+  and a preservation of a RAT are refused, with the entry and the day on the field, until a
+  notice of the lab in force names the agent and today is at least its day 14, the delivery
+  day counted as day 1 (Mirek's decision of 2026-12-02; how SÚJB counts is Q-SUJB-10). A RAT
+  restriction must name its entry, so the notice can be matched. RAT held without such a notice
+  takes no new work: shipment and destruction stay open (Mirek's decision of 2026-12-01), and
+  Home shows the managers each strain.
+- Limits: the notice is recorded by staff in the admin (#320 brings a manager form). The app
+  does not send the notice; it records the one the lab made.
+
+#### R-RAT-02 A notice belongs to a workplace, and a RAT with a place needs the notice of its workplace
+
+- Kind: law
+- Source: act 281/2002 Sb., § 17a(3) b) with § 17(3) b)
+- Quote: „Ohlášení podle odstavce 1 musí obsahovat ... b) údaje podle § 17 odst. 3 písm. b) a c)“, § 17(3) b): „pracoviště, kde se deklarovaná činnost provádí“
+- English: the notice names the workplace where the activity takes place.
+- Code: `backend/cultures/biosafety/models.py::RatNotice`, `backend/cultures/lineage/services/register.py::_vial_workplace_id`, `backend/cultures/lineage/services/register.py::_new_vials_workplace_id`, `backend/cultures/lineage/services/passages.py::batch_preserve`, `backend/cultures/lineage/services/passages.py::vial_revive`
+- Tests: `backend/cultures/biosafety/tests/test_rat_notice.py::test_with_a_place_only_the_notice_of_that_workplace_counts`, `backend/cultures/lineage/tests/test_register.py::test_a_rat_is_preserved_only_into_a_workplace_whose_notice_names_it`
+- How: Mirek's decision of 2026-12-01 ties a notice to one workplace of the lab (#171). A
+  preservation asks the notice of the workplace its vials go to, a revival the workplace its vial
+  counts in; an accession, a new restriction and a passage have no place yet and ask a notice at
+  any workplace of the lab.
+
+#### R-RAT-03 A reference or diagnostic workplace holds a diagnostic culture without a notice for less than 30 days
+
+- Kind: law
+- Source: act 281/2002 Sb., § 17a(4) b)
+- Quote: „Ohlašovací povinnost podle odstavce 1 se nevztahuje na nakládání s ... b) diagnostickým vzorkem obsahujícím rizikové biologické agens nebo kulturou rizikového biologického agens získanou z tohoto vzorku po dobu kratší než 30 dnů v referenční nebo diagnostické laboratoři podle zvláštního právního předpisu“
+- English: the duty to notify does not cover a diagnostic sample with a RAT, or a culture of it
+  obtained from that sample, for less than 30 days in a reference or diagnostic laboratory under
+  a special act.
+- Code: `backend/cultures/biosafety/policy.py::require_notified`, `backend/cultures/biosafety/policy.py::designated`, `backend/cultures/biosafety/policy.py::require_designated_for`, `backend/cultures/biosafety/models.py::DiagnosticDesignation`, `backend/cultures/overview/selectors.py::_diagnostic_cultures_due`
+- Tests: `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_diagnostic_culture_of_a_designated_lab_is_held_for_less_than_30_days`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_notice_covers_a_diagnostic_culture_after_its_30_days`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_without_a_designation_a_diagnostic_culture_needs_a_notice`, `backend/cultures/lineage/tests/test_register.py::test_a_diagnostic_culture_is_grown_without_a_notice_for_30_days`, `backend/cultures/overview/tests/test_waiting.py::test_a_diagnostic_culture_waits_for_managers_14_days_before_its_30_days_end`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_designation_belongs_to_a_workplace`
+- How: Mirek's decision of 2026-12-01 builds the exception, and his decisions of 2026-12-02 give
+  the designation to a workplace of the lab (the act names the laboratory, a workplace is the
+  lab's site) and count the 30 days from the Czech day the lab received the sample (its
+  deposit). A lab with a designated workplace may record a RAT as a culture from a diagnostic
+  sample, at accession or with a new restriction; it is handled without a notice on days 0 to
+  29, at the designated workplace where the use has a place, and from day 30 nothing new is done
+  with it until a notice covers it. Home warns the managers 14 days before and lists the overdue
+  ones.
+- Limits: what makes a workplace such a laboratory is Q-SUJB-9; the designation stores its basis
+  as written. A strain accessioned without a deposit counts from the day its restriction was
+  recorded (an assumption, ADR 0009). The 14 days of warning are an assumption too.
+
+#### R-RAT-04 A notice and its agents are kept as recorded
+
+- Kind: own control
+- Source: ADR 0005 and ADR 0009: regulated records are append-only, with their audit.
+- Code: `backend/cultures/biosafety/migrations/0010_rat_notice_audit_and_guards.py::"biosafety_ratnotice_guard"`, `backend/cultures/biosafety/migrations/0010_rat_notice_audit_and_guards.py::"biosafety_ratnoticeagent_guard"`, `backend/cultures/biosafety/services.py::rat_notice_create`, `backend/cultures/biosafety/services.py::rat_notice_end`
+- Tests: `backend/cultures/biosafety/tests/test_rat_notice.py::test_the_database_keeps_a_notice_and_its_agents`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_ending_a_notice_or_a_designation_takes_a_reason`
+- How: a notice and a designation are never deleted and only get their end, once, with a
+  reason the audit catalogue demands (rat_notice_ended, diagnostic_designation_ended, audit 0049;
+  Mirek's decision of 2026-12-02); a notice's agents never change, another scope is another
+  notice; the database refuses an agent that is no RAT and a workplace of another lab.
 
 ### Where regulated material is stored
 
@@ -1406,15 +1475,6 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 Each duty is the law's. Until its issue is built it is the lab's to keep outside the app.
 
-### D-03 The lab notifies SÚJB 14 days before it first handles a RAT
-
-- Source: act 281/2002 Sb., § 17a(1), (3) a)
-- Quote: „V případě, že fyzická nebo právnická osoba hodlá poprvé nakládat s rizikovým biologickým agens nebo toxinem, je povinna ohlásit tuto skutečnost Úřadu 14 dnů před uskutečněním tohoto nakládání.“
-- English: a person who intends to handle a risky agent or toxin for the first time notifies the
-  Office 14 days before.
-- Today: the lab's own notice is not recorded, and a RAT strain enters any lab (R-PERMIT-03).
-- Issue: none
-
 ### D-04 The lab holds an authorisation for contained use of GMOs, by notification or permit
 
 - Source: act 78/2004 Sb., § 4(2), § 16
@@ -1569,6 +1629,15 @@ reference, and change what it decides.
   „Podpis určené osoby" asks, and may the app's sheets be the register (Q-SUJB-4)? Waits: nothing
   in the app; it writes and signs the lines (R-REG-03), and the bound book stays the register
   until SÚJB answers.
+- Q-SUJB-9 Which laboratories are "referenční nebo diagnostická laboratoř podle zvláštního právního
+  předpisu" (§ 17a(4) b)): one designated under act 258/2000 Sb. or a ministry's decision, an
+  accredited clinical laboratory, or another? Waits: nothing in the app; staff record a
+  workplace's designation with its basis as written, and the exception holds only there
+  (R-RAT-03, decisions of 2026-12-01 and 2026-12-02).
+- Q-SUJB-10 How does SÚJB count „14 dnů před uskutečněním tohoto nakládání" (§ 17a(1)): may a
+  notice delivered on day 1 be followed by handling on day 14, or only on day 15? Waits: nothing
+  in the app; it lets a notice's agents in from day 14, the delivery day being day 1 (R-RAT-01,
+  decision of 2026-12-02).
 - Q-SUJB-7 Is the quantity of a permit stated in ampule or another piece compared with the
   vials the lab holds, one vial one piece, and is a quantity in a mass, a volume or CFU the
   lab's to keep within? Waits: nothing in the app; it counts vials against pieces and asks a

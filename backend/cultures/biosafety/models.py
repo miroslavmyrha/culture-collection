@@ -27,6 +27,8 @@ from cultures.labs.querysets import LabScopedQuerySet
 
 AUTHORISATION_UNIQUE = "biosafety_labauthorisation_lab_kind_reference_uniq"
 PERMIT_AGENT_UNIQUE = "biosafety_permitagent_authorisation_entry_uniq"
+RAT_NOTICE_UNIQUE = "biosafety_ratnotice_lab_reference_uniq"
+RAT_NOTICE_AGENT_UNIQUE = "biosafety_ratnoticeagent_notice_entry_uniq"
 LIST_VERSION_UNIQUE = "biosafety_regulatorylist_code_file_sha256_uniq"
 LIST_ONE_CURRENT = "biosafety_regulatorylist_one_current"
 LIST_ENTRY_UNIQUE = "biosafety_regulatorylistentry_list_code_uniq"
@@ -230,6 +232,115 @@ class PermitAgent(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.list_entry_id} {self.quantity} {self.unit}"
+
+
+class RatNotice(PublicModel):
+    """A lab's notice to SÚJB that it will first handle a risky agent (RAT), for one workplace
+    (#181; act 281/2002 Sb., § 17a(1): "V případě, že fyzická nebo právnická osoba hodlá poprvé
+    nakládat s rizikovým biologickým agens nebo toxinem, je povinna ohlásit tuto skutečnost Úřadu
+    14 dnů před uskutečněním tohoto nakládání."). It names the agents (§ 17a(3) a)) and the
+    workplace (§ 17a(3) b), § 17(3) b)): Mirek's decision of 2026-12-01 ties it to a workplace of
+    the lab (labs.Workplace, #171). A RAT is handled at a workplace from the 14th day after the
+    notice (policy.require_notified). The agents come with the notice and never change
+    (migration 0010): another scope is another notice. Ended only with its reason (entered in
+    error, the lab stopped)."""
+
+    lab = models.ForeignKey(
+        Lab, on_delete=models.PROTECT, related_name="rat_notices", db_index=False
+    )
+    workplace = models.ForeignKey("labs.Workplace", on_delete=models.PROTECT, related_name="+")
+    # The day the notice reached SÚJB, as the lab's copy or SÚJB's receipt states it.
+    notified_on = models.DateField()
+    # SÚJB's reference of the notice (or the lab's own, when SÚJB gave none).
+    reference = models.CharField(max_length=100)
+    ended_on = models.DateField(null=True, blank=True)
+    end_reason = models.TextField(blank=True)
+
+    objects = LabScopedQuerySet["RatNotice"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["lab", "reference"], name=RAT_NOTICE_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(reference__regex=r"^\S(.*\S)?$"),
+                name="biosafety_ratnotice_reference_trimmed",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True) | Q(ended_on__gte=F("notified_on")),
+                name="biosafety_ratnotice_ends_after_notice",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True, end_reason="")
+                | Q(ended_on__isnull=False, end_reason__regex=r"\S"),
+                name="biosafety_ratnotice_end_has_reason",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"SÚJB {self.reference}"
+
+
+class RatNoticeAgent(PublicModel):
+    """One RAT a notice covers: an entry of annex 2 of decree 474/2002 Sb. (#181). Written with
+    the notice, never changed or deleted (migration 0010)."""
+
+    # No index of its own: the unique (notice, list_entry) below leads with it.
+    notice = models.ForeignKey(
+        RatNotice, on_delete=models.PROTECT, related_name="agents", db_index=False
+    )
+    list_entry = models.ForeignKey(
+        "biosafety.RegulatoryListEntry", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["notice", "list_entry"], name=RAT_NOTICE_AGENT_UNIQUE),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.notice_id} {self.list_entry_id}"
+
+
+class DiagnosticDesignation(PublicModel):
+    """A workplace of the lab is a reference or diagnostic laboratory under a special act (#181;
+    act 281/2002 Sb., § 17a(4) b)): it may hold a RAT culture obtained from a diagnostic sample
+    without a notice, for less than 30 days. Mirek's decision of 2026-12-01 builds the
+    exception, and his decision of 2026-12-02 gives it to a workplace: the act names the
+    laboratory, and a workplace is the lab's site (#171). What makes one such a laboratory is
+    open question Q-SUJB-9, so the basis is written as the designation states it."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="diagnostic_designations")
+    workplace = models.ForeignKey("labs.Workplace", on_delete=models.PROTECT, related_name="+")
+    # The act and decision the designation rests on, as written.
+    basis = models.CharField(max_length=300)
+    valid_from = models.DateField()
+    ended_on = models.DateField(null=True, blank=True)
+    end_reason = models.TextField(blank=True)
+
+    objects = LabScopedQuerySet["DiagnosticDesignation"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=Q(basis__regex=r"^\S(.*\S)?$"),
+                name="biosafety_diagnosticdesignation_basis_trimmed",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True) | Q(ended_on__gte=F("valid_from")),
+                name="biosafety_diagnosticdesignation_ends_after_start",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True, end_reason="")
+                | Q(ended_on__isnull=False, end_reason__regex=r"\S"),
+                name="biosafety_diagnosticdesignation_end_has_reason",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.basis
 
 
 class ListCode(models.TextChoices):

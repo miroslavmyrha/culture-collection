@@ -11,7 +11,7 @@ from typing import Any
 
 from cultures.biosafety import selectors as biosafety_lists
 from cultures.biosafety.models import RegulatoryListEntry, RestrictionKind
-from cultures.biosafety.policy import permit_today
+from cultures.biosafety.policy import RatAgent, permit_today
 from cultures.core.exceptions import Conflict, DomainError, NotFound, RuleViolation
 
 from ..models import (
@@ -115,6 +115,8 @@ class RestrictionInput:
     reference: str
     act: str = ""
     gmo_category: int | None = None
+    # cz_rat only: a culture from a diagnostic sample held without a notice (#181).
+    diagnostic_culture: bool = False
 
 
 def normalised(text: str) -> str:
@@ -152,6 +154,15 @@ def check_partial_date(text: str, attr: str) -> None:
         raise InvalidStrain("This date is in the future.", attr=attr)
 
 
+def _check_diagnostic(restriction: RestrictionInput, prefix: str) -> None:
+    """#181: only a RAT is held as a culture from a diagnostic sample."""
+    if restriction.diagnostic_culture and restriction.kind != RestrictionKind.CZ_RAT:
+        raise InvalidStrain(
+            "Only a RAT is held as a culture from a diagnostic sample.",
+            attr=f"{prefix}diagnostic_culture",
+        )
+
+
 def check_restriction(restriction: RestrictionInput, prefix: str = "") -> RestrictionInput:
     """The fields a kind needs, and only those. Returns it normalised."""
     reference = normalised(restriction.reference)
@@ -176,7 +187,10 @@ def check_restriction(restriction: RestrictionInput, prefix: str = "") -> Restri
             raise InvalidStrain("Choose the category, I to IV.", attr=f"{prefix}gmo_category")
     elif restriction.gmo_category is not None:
         raise InvalidStrain("Only a GMO has a category.", attr=f"{prefix}gmo_category")
-    return RestrictionInput(restriction.kind, reference, act, restriction.gmo_category)
+    _check_diagnostic(restriction, prefix)
+    return RestrictionInput(
+        restriction.kind, reference, act, restriction.gmo_category, restriction.diagnostic_culture
+    )
 
 
 def _check_reason(reason: str) -> str:
@@ -218,7 +232,30 @@ def _check_basis_entry(
 
 
 def _restriction_values(r: StrainRestriction | RestrictionInput) -> dict[str, Any]:
-    return {"kind": r.kind, "reference": r.reference, "act": r.act, "gmo_category": r.gmo_category}
+    values: dict[str, Any] = {
+        "kind": r.kind,
+        "reference": r.reference,
+        "act": r.act,
+        "gmo_category": r.gmo_category,
+    }
+    # #181: named only when set, so every other restriction reads as before.
+    if r.diagnostic_culture:
+        values["diagnostic_culture"] = True
+    return values
+
+
+def _rat_agents(
+    restrictions: list[tuple[RestrictionInput, RegulatoryListEntry | None]],
+    prefix: str,
+    today: date,
+) -> list[RatAgent]:
+    """The RAT among new restrictions, as policy.require_notified asks them (#181); `prefix` +
+    the index names the input field."""
+    return [
+        RatAgent(entry, f"{prefix}{i}.reference", today if r.diagnostic_culture else None)
+        for i, (r, entry) in enumerate(restrictions)
+        if r.kind == RestrictionKind.CZ_RAT
+    ]
 
 
 def _entry_of(restriction: RestrictionInput, prefix: str = "") -> RegulatoryListEntry | None:

@@ -371,6 +371,11 @@ class StrainRestriction(PublicModel):
     act = models.CharField(max_length=30, blank=True)
     # gmo only: the risk category of contained use, I to IV (act 78/2004 Sb., § 15).
     gmo_category = models.PositiveSmallIntegerField(null=True, blank=True)
+    # cz_rat only: a culture obtained from a diagnostic sample in a reference or diagnostic
+    # laboratory, held without a notice to SÚJB for less than 30 days from the day this
+    # restriction was recorded (#181; act 281/2002 Sb., § 17a(4) b)). The service allows it
+    # only to a lab with a valid biosafety.DiagnosticDesignation. Written once.
+    diagnostic_culture = models.BooleanField(default=False, db_default=False)
     ended_at = models.DateTimeField(null=True, blank=True)
     end_reason = models.TextField(blank=True)
 

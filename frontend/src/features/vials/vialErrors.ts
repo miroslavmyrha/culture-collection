@@ -37,6 +37,10 @@ export const VIAL_ERRORS: ErrorTable = {
     "No valid permit of the lab covers this strain's agent: nothing new is grown or preserved from it. Its vials are handed over to another holder or destroyed (act 281/2002 Sb., § 13 k)).",
   '422:agent_entry_required':
     'A restriction of this strain names no entry of the list, so no permit can cover it. A curator records the restriction again with its entry.',
+  '422:rat_notice_required':
+    "No notice of the lab to SÚJB, made at least 14 days ago, covers this strain's RAT at this workplace: nothing new is grown or preserved from it until staff record one (act 281/2002 Sb., § 17a(1)).",
+  '422:diagnostic_culture_overdue':
+    'The 30 days this culture from a diagnostic sample may be held without a notice are over: destroy it, ship it or notify SÚJB (act 281/2002 Sb., § 17a(4) b)).',
   '422:over_permit_quantity':
     'The lab would hold more vials of this agent than its permit allows at one time. Preserve fewer vials, or hand some over or destroy them first.',
   '403:location_grant_required': "Only people the lab's managers named may see where regulated strains are.",

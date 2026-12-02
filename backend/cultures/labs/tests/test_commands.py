@@ -279,6 +279,7 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "box_type_created",
         *["storage_unit_created"] * 3,
         "workplace_created",  # #171: the lab's one workplace and its register keeper
+        "rat_notice_added",  # #181: the lab's notice to SÚJB of its two RAT
         "register_keeper_designated",
         "deposit_received",
         "deposit_check_started",

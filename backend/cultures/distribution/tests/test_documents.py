@@ -56,7 +56,7 @@ from .test_services import events_since, last_pk
 pytestmark = pytest.mark.django_db
 
 K = ShipmentDocumentKind
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
 IRCC = "ABSCH-IRCC-XX-000000-1 (invented example)"
 RESPONSIBLE = "Jan Odpovědný"
 
@@ -423,7 +423,7 @@ def test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none(
     add_permit(curator, requester, PermitKind.SUJB_RAT_NOTICE)
     request = two_step(rat, dual)
     assert kinds(request) == [(K.DELIVERY_NOTE, None), (K.REGISTER_ENTRY, rat.accession_number)]
-    assert "List: Risky agent (RAT), decree 474/2002 Sb., Annex 2, Příloha 2, bod 1" in (
+    assert "List: Risky agent (RAT), decree 474/2002 Sb., Annex 2, annex-2 I.II 1" in (
         docs(request)[1].text.splitlines()
     )
 

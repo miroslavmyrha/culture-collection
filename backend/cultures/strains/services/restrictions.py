@@ -3,6 +3,7 @@ steps in strains.proposals).
 """
 
 import uuid
+from datetime import date
 
 from django.utils import timezone
 
@@ -16,9 +17,17 @@ from cultures.audit.registry import (
 )
 from cultures.biosafety import selectors as biosafety_lists
 from cultures.biosafety.models import RestrictionKind
-from cultures.biosafety.policy import require_agents, require_authorisation
+from cultures.biosafety.policy import (
+    RatAgent,
+    permit_today,
+    require_agents,
+    require_authorisation,
+    require_designated_for,
+    require_notified,
+)
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, Forbidden, NotFound
+from cultures.deposits.models import Deposit
 from cultures.labs.access import Access
 from cultures.labs.locks import lock_lab, require_committed
 from cultures.labs.permissions import Perm
@@ -76,6 +85,15 @@ class ConfirmOwnEndProposal(Forbidden):
     default_detail = "You proposed to end this restriction: a different manager confirms it."
 
 
+def _received_day(strain: Strain) -> date:
+    """#181: the day the lab received the strain's sample (its deposit), or today for a strain
+    accessioned without one: a diagnostic culture's 30 days count from it."""
+    received: date | None = (
+        Deposit.objects.filter(strain=strain).values_list("received_on", flat=True).first()
+    )
+    return received or permit_today()
+
+
 def strain_restriction_add(
     *, access: Access, strain: Strain, restriction: RestrictionInput, reason: str
 ) -> StrainRestriction:
@@ -89,6 +107,12 @@ def strain_restriction_add(
         _require_cz_agent([entry], _active_kinds(locked) | {restriction.kind})
         # #170: the lab's permit covers the agent (act 281/2002 Sb., § 13 a)).
         require_agents(lab_id=strain.lab_id, agents=[(restriction.kind, entry, "reference")])
+        # #181: a RAT only after the lab's notice to SÚJB (act 281/2002 Sb., § 17a(1)).
+        if restriction.diagnostic_culture:
+            require_designated_for(strain.lab_id, attr="diagnostic_culture")
+        if restriction.kind == RestrictionKind.CZ_RAT:
+            since = _received_day(locked) if restriction.diagnostic_culture else None
+            require_notified(lab_id=strain.lab_id, agents=[RatAgent(entry, "reference", since)])
         added = StrainRestriction(
             lab_id=locked.lab_id,
             strain=locked,

@@ -12,6 +12,9 @@ import {
   AGENT_REFUSED,
   PERMIT_REFUSED_BY_KIND,
   permitRefusalText,
+  DIAGNOSTIC_CULTURE_OVERDUE,
+  DIAGNOSTIC_DESIGNATION_REQUIRED,
+  RAT_NOTICE_REQUIRED,
 } from './strainErrors'
 
 /** Every message as it was written before the lookup table, by status ('*' for any) and code. */
@@ -20,6 +23,18 @@ const EXPECTED: [string, string, string][] = [
   // #170: the permit holds, its agents do not cover the strain's.
   ['422', 'agent_not_covered', 'No valid permit of this lab covers this agent.'],
   ['422', 'agent_entry_required', 'A permit covers agents by their entry of the list: enter the entry.'],
+  // #181: a RAT only from the 14th day after the lab's notice to SÚJB.
+  [
+    '422',
+    'rat_notice_required',
+    'No notice of this lab to SÚJB, made at least 14 days ago, covers this agent. Staff record the notice; until 14 days after it, the strain cannot be added with it.',
+  ],
+  ['422', 'diagnostic_culture_overdue', 'The 30 days a culture from a diagnostic sample may be held without a notice are over.'],
+  [
+    '422',
+    'diagnostic_designation_required',
+    'Only a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice. Untick it, or staff record the designation.',
+  ],
   ['*', 'risk_group_4_refused', RISK_GROUP_4_REFUSED],
   ['*', 'risk_group_above_box_cap', RISK_GROUP_ABOVE_BOX_CAP],
   ['409', 'accession_taken', 'Another strain took this number at the same moment. Save again.'],
@@ -92,6 +107,10 @@ describe('permitRefusalText (#170)', () => {
     ['agent_not_covered', 'gmo', AGENT_REFUSED],
     ['agent_entry_required', 'quarantine_pest', AGENT_ENTRY_REQUIRED_BY_KIND.quarantine_pest],
     ['agent_entry_required', 'gmo', AGENT_REFUSED],
+    ['agent_entry_required', 'cz_rat', AGENT_ENTRY_REQUIRED_BY_KIND.cz_rat],
+    ['rat_notice_required', 'cz_rat', RAT_NOTICE_REQUIRED],
+    ['diagnostic_culture_overdue', 'cz_rat', DIAGNOSTIC_CULTURE_OVERDUE],
+    ['diagnostic_designation_required', 'cz_rat', DIAGNOSTIC_DESIGNATION_REQUIRED],
     ['risk_group_4_refused', 'cz_vrat', undefined],
     [undefined, 'cz_vrat', undefined],
   ])('answers %s of a %s restriction in the form words', (code, kind, text) => {

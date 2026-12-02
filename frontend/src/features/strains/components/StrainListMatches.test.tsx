@@ -93,7 +93,14 @@ describe('the official lists on the strain page', () => {
     expect(dialog.getByLabelText('Act Annex I was read in')).toHaveValue('(EU) 2025/2003')
     await user.type(dialog.getByLabelText('Reason'), 'Read in Annex I.')
     await user.click(dialog.getByRole('button', { name: 'Add restriction' }))
-    expect(added[0]?.body).toEqual({ kind: 'dual_use', reference: '1C351.c.99', act: '(EU) 2025/2003', gmo_category: null, reason: 'Read in Annex I.' })
+    expect(added[0]?.body).toEqual({
+      kind: 'dual_use',
+      reference: '1C351.c.99',
+      act: '(EU) 2025/2003',
+      gmo_category: null,
+      diagnostic_culture: false,
+      reason: 'Read in Annex I.',
+    })
   })
 
   it('offers a suggested risk group as the basis of a change', async () => {

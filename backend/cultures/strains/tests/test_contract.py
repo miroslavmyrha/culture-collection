@@ -44,7 +44,7 @@ class TestStrainContract(ViewsetContract):
         ),
         Write(
             "restrictions/",
-            {"kind": "cz_rat", "reference": "Příloha 2, bod 3", "reason": "listed"},
+            {"kind": "cz_rat", "reference": "annex-2 I.II 3", "reason": "listed"},
             changes=StrainRestriction,
             status=200,
         ),

@@ -375,7 +375,7 @@ def test_without_a_valid_permit_of_its_kind_in_its_lab_the_strain_is_refused(
 def test_kinds_without_a_permit_need_none(
     as_curator: AuditContext, curator_access: Access, lab: Lab, exempli: Taxon
 ) -> None:
-    rat = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1")
+    rat = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
     strain = create(curator_access, lab, exempli, restrictions=[rat, DUAL_USE, GMO])
     assert sorted(
         StrainRestriction.objects.filter(strain=strain).values_list("kind", flat=True)

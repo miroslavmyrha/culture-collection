@@ -172,13 +172,15 @@ export const restrictionSchema = z
     reference: required('Enter the list entry').max(100, 'Use at most 100 characters'),
     act: z.string().trim().max(30, 'Use at most 30 characters'),
     gmo_category: z.string(),
+    // #181: a RAT culture from a diagnostic sample, held without a notice for less than 30 days.
+    diagnostic_culture: z.boolean(),
   })
   .superRefine((value, ctx) => {
     if (value.kind === 'dual_use' && !value.act) ctx.addIssue({ code: 'custom', path: ['act'], message: 'Enter the act Annex I was read in' })
     if (value.kind === 'gmo' && !value.gmo_category) ctx.addIssue({ code: 'custom', path: ['gmo_category'], message: 'Choose the category' })
   })
 export type RestrictionForm = z.input<typeof restrictionSchema>
-export const emptyRestriction: RestrictionForm = { kind: 'cz_rat', reference: '', act: '', gmo_category: '' }
+export const emptyRestriction: RestrictionForm = { kind: 'cz_rat', reference: '', act: '', gmo_category: '', diagnostic_culture: false }
 
 const isoDay = z.iso.date('Enter a date as YYYY-MM-DD')
 const RISK_GROUP_OF = { '1': 1, '2': 2, '3': 3, '4': 4 } as const satisfies Record<string, RiskGroup>
@@ -257,6 +259,7 @@ export function restrictionBody(value: RestrictionForm) {
     reference: value.reference.trim(),
     act: value.kind === 'dual_use' ? value.act.trim() : '',
     gmo_category: value.kind === 'gmo' && value.gmo_category ? Number(value.gmo_category) : null,
+    diagnostic_culture: value.kind === 'cz_rat' && value.diagnostic_culture,
   }
 }
 

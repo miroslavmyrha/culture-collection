@@ -3164,6 +3164,104 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/labs/{lab_public_id}/diagnostic-designations/:
+    get:
+      operationId: labs_diagnostic_designations_list
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DiagnosticDesignationOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/diagnostic-designations/{public_id}/:
+    get:
+      operationId: labs_diagnostic_designations_retrieve
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagnosticDesignationOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/labs/{lab_public_id}/documents/{public_id}/:
     get:
       operationId: labs_documents_retrieve
@@ -4613,6 +4711,104 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LabPermitOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/rat-notices/:
+    get:
+      operationId: labs_rat_notices_list
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RatNoticeOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/rat-notices/{public_id}/:
+    get:
+      operationId: labs_rat_notices_retrieve
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RatNoticeOutput'
           description: ''
         '401':
           content:
@@ -14446,6 +14642,41 @@ components:
       required:
       - label
       - public_id
+    DiagnosticDesignationOutput:
+      type: object
+      description: |-
+        A workplace of the lab as a reference or diagnostic laboratory (#181; act 281/2002 Sb.,
+        § 17a(4) b)).
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        workplace:
+          type: string
+          readOnly: true
+        basis:
+          type: string
+          readOnly: true
+        valid_from:
+          type: string
+          format: date
+          readOnly: true
+        ended_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        end_reason:
+          type: string
+          readOnly: true
+      required:
+      - basis
+      - end_reason
+      - ended_on
+      - public_id
+      - valid_from
+      - workplace
     DisagreementEnum:
       enum:
       - restriction_missing
@@ -14988,7 +15219,7 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
         standing:
           allOf:
-          - $ref: '#/components/schemas/StandingEnum'
+          - $ref: '#/components/schemas/Standing'
           readOnly: true
         last_valid_day:
           type: string
@@ -16981,6 +17212,79 @@ components:
         * `subspecies` - Subspecies
         * `variety` - Variety
         * `form` - Form
+    RatNoticeAgentOutput:
+      type: object
+      properties:
+        entry_code:
+          type: string
+          readOnly: true
+        entry_name:
+          type: string
+          readOnly: true
+      required:
+      - entry_code
+      - entry_name
+    RatNoticeOutput:
+      type: object
+      description: |-
+        A lab's notice to SÚJB of the RAT it handles at a workplace (#181), where it stands on
+        the view's Czech day: waiting for its 14 days, in force, or ended.
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        workplace:
+          type: string
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        notified_on:
+          type: string
+          format: date
+          readOnly: true
+        handled_from:
+          type: string
+          format: date
+          readOnly: true
+        standing:
+          allOf:
+          - $ref: '#/components/schemas/RatNoticeStanding'
+          readOnly: true
+        ended_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        end_reason:
+          type: string
+          readOnly: true
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/RatNoticeAgentOutput'
+          readOnly: true
+      required:
+      - agents
+      - end_reason
+      - ended_on
+      - handled_from
+      - notified_on
+      - public_id
+      - reference
+      - standing
+      - workplace
+    RatNoticeStanding:
+      enum:
+      - waiting
+      - in_force
+      - ended
+      type: string
+      description: |-
+        * `waiting` - waiting
+        * `in_force` - in_force
+        * `ended` - ended
     ReasonInputRequest:
       type: object
       properties:
@@ -17639,6 +17943,9 @@ components:
           maximum: 4
           minimum: 1
           nullable: true
+        diagnostic_culture:
+          type: boolean
+          default: false
         reason:
           type: string
           minLength: 1
@@ -17678,6 +17985,9 @@ components:
           maximum: 4
           minimum: 1
           nullable: true
+        diagnostic_culture:
+          type: boolean
+          default: false
       required:
       - kind
       - reference
@@ -18349,7 +18659,7 @@ components:
         * `deposit` - deposit
         * `passage` - passage
         * `vial` - vial
-    StandingEnum:
+    Standing:
       enum:
       - ended
       - expired
@@ -19667,6 +19977,8 @@ components:
       - lab_permit_expiring
       - lab_permit_agents_missing
       - vials_under_ended_permit
+      - rat_without_notice
+      - diagnostic_culture_due
       - vials_to_destroy
       - destruction_to_confirm
       - register_to_sign
@@ -19685,6 +19997,8 @@ components:
         * `lab_permit_expiring` - lab_permit_expiring
         * `lab_permit_agents_missing` - lab_permit_agents_missing
         * `vials_under_ended_permit` - vials_under_ended_permit
+        * `rat_without_notice` - rat_without_notice
+        * `diagnostic_culture_due` - diagnostic_culture_due
         * `vials_to_destroy` - vials_to_destroy
         * `destruction_to_confirm` - destruction_to_confirm
         * `register_to_sign` - register_to_sign

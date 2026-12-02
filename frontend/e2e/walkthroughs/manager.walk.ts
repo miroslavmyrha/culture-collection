@@ -223,6 +223,10 @@ test("M9 check the lab's permits and when they expire", async ({ browser }, info
   // #170: the permit lists the agents it covers and the most of each the lab may hold.
   await expect(w.page.getByRole('list', { name: 'Agents of SÚJB/DEV/0001' }).getByRole('listitem')).toHaveCount(2)
   await expect(w.page.getByText(/permits? expires? soon\./)).toBeVisible()
+  // #181: the lab's notice to SÚJB of the RAT it handles at its workplace, under the permits.
+  const notices = w.page.getByRole('list', { name: 'Notices of RAT to SÚJB' })
+  await w.read(notices)
+  await expect(notices.getByRole('listitem').filter({ hasText: 'SÚJB/RAT/2026/0007' })).toContainText('BSL-3 suite')
   await w.done()
 })
 

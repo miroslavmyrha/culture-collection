@@ -8,11 +8,21 @@ from typing import Any
 import pytest
 import time_machine
 
-from cultures.biosafety.api.views import PermitViewSet
-from cultures.biosafety.models import AuthorisationKind, LabAuthorisation
+from cultures.biosafety.api.views import (
+    DiagnosticDesignationViewSet,
+    PermitViewSet,
+    RatNoticeViewSet,
+)
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    DiagnosticDesignation,
+    LabAuthorisation,
+    RatNotice,
+    RatNoticeAgent,
+)
 from cultures.biosafety.policy import EXPIRES_SOON_DAYS
 from cultures.core.testing import QueryBaseline, ViewsetContract, assert_problem, logged_in
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import LAB_URL
 from cultures.users.models import User
@@ -206,3 +216,78 @@ def test_the_permit_list_query_count_is_exact_and_flat(
         if '"biosafety_labauthorisation"."lab_id" IN (' in q["sql"]
     ]
     assert scoped
+
+
+# #181: the lab's RAT notices and designations, read like the permits.
+
+NOTICES_URL = f"{LAB_URL}rat-notices/"
+DESIGNATIONS_URL = f"{LAB_URL}diagnostic-designations/"
+
+
+class TestRatNoticeContract(ViewsetContract):
+    """Read by managers like the permits; nobody writes them here (staff use the admin)."""
+
+    viewset = RatNoticeViewSet
+    url = NOTICES_URL
+    writes = ()
+
+    @pytest.fixture
+    def obj(self, lab: Lab) -> RatNotice:
+        found = RatNotice.objects.filter(lab=lab).first()
+        assert found is not None  # every test lab notified SÚJB (labs/tests/conftest.py)
+        return found
+
+    @pytest.fixture
+    def reader(self, manager: User) -> User:
+        return manager
+
+    @pytest.fixture
+    def writer(self, manager: User) -> User:
+        return manager
+
+    def test_list_is_scoped(self, obj: RatNotice, reader: User, outsider: User) -> None:
+        assert str(obj.public_id) in [row["public_id"] for row in rows(reader, NOTICES_URL)]
+        assert_problem(logged_in(outsider).get(self.url), 404, "not_found")
+
+
+class TestDiagnosticDesignationContract(ViewsetContract):
+    viewset = DiagnosticDesignationViewSet
+    url = DESIGNATIONS_URL
+    writes = ()
+
+    @pytest.fixture
+    def obj(self, lab: Lab) -> DiagnosticDesignation:
+        made: DiagnosticDesignation = DiagnosticDesignation.objects.create(
+            lab=lab,
+            workplace=Workplace.objects.get(lab=lab),
+            basis="Reference laboratory",
+            valid_from=date(2026, 1, 1),
+        )
+        return made
+
+    @pytest.fixture
+    def reader(self, manager: User) -> User:
+        return manager
+
+    @pytest.fixture
+    def writer(self, manager: User) -> User:
+        return manager
+
+    def test_list_is_scoped(self, obj: DiagnosticDesignation, reader: User, outsider: User) -> None:
+        assert str(obj.public_id) in [row["public_id"] for row in rows(reader, DESIGNATIONS_URL)]
+        assert_problem(logged_in(outsider).get(self.url), 404, "not_found")
+
+
+@pytest.mark.rule("R-RAT-01")
+def test_a_manager_reads_a_notice_with_its_day_of_handling_and_agents(
+    lab: Lab, manager: User, curator: User
+) -> None:
+    [row] = rows(manager, NOTICES_URL)
+    assert (row["workplace"], row["notified_on"], row["handled_from"], row["standing"]) == (
+        "Main workplace",
+        "2020-01-01",
+        "2020-01-14",
+        "in_force",
+    )
+    assert len(row["agents"]) == RatNoticeAgent.objects.filter(notice__lab=lab).count()
+    assert_problem(logged_in(curator).get(NOTICES_URL), 403, "permission_denied")

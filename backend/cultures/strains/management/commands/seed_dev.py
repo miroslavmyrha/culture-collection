@@ -113,7 +113,7 @@ from cultures.distribution.models import LegalForm, PermitKind
 from cultures.growth import seeding as seed_growth
 from cultures.labs import seeding as seed_labs
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.lineage import seeding as seed_lineage
 from cultures.lineage.models import (
@@ -360,6 +360,15 @@ class Command(BaseCommand):
         # the lab's manager.
         for place in row.get("workplaces", []):
             seed_labs.workplace(lab, place["name"], place["location"])
+        # #181: the lab's notices to SÚJB of the RAT it handles, one per workplace.
+        for notice in row.get("rat_notices", []):
+            seed_biosafety.rat_notice(
+                lab,
+                Workplace.objects.get(lab=lab, name=notice["workplace"]),
+                reference=notice["reference"],
+                notified_on=date.fromisoformat(notice["notified_on"]),
+                agents=tuple(notice["agents"]),
+            )
         if "register_keeper" in row:
             seed_labs.register_keeper(
                 lab,

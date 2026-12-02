@@ -346,6 +346,9 @@ SPECTACULAR_SETTINGS = {
         "Role": "cultures.labs.permissions.Role",
         "Pathogenicity": "cultures.strains.models.Pathogenicity",
         "RestrictionKind": "cultures.biosafety.models.RestrictionKind",
+        # The permits' standing keeps its name beside the RAT notices' own (#181).
+        "Standing": "cultures.biosafety.api.serializers.PERMIT_STANDINGS",
+        "RatNoticeStanding": "cultures.biosafety.api.serializers.NOTICE_STANDINGS",
         "StrainStatus": "cultures.strains.models.StrainStatus",
         "TaxonStatus": "cultures.taxonomy.models.TaxonStatus",
         "RiskGroup": "cultures.strains.api.serializers.RISK_GROUPS",
