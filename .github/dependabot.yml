@@ -26,3 +26,18 @@ updates:
     schedule:
       interval: weekly
     labels: ["type: chore", "area: ops"]
+  # Libraries too (#335): Django 6.1.3 and 6.1.4 carried security fixes that pip-audit could not
+  # see yet, and no pull request proposed them. Weekly version updates, security updates as they
+  # come; each goes through the full check like any change.
+  - package-ecosystem: uv
+    directory: /backend
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: ["type: chore", "area: backend"]
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: ["type: chore", "area: frontend"]
