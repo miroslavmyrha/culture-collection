@@ -62,6 +62,7 @@
 "cultures.distribution.services.two_person.x_request_withdraw_shipment__mutmut_31" = "update_fields=None: saves the same values of a row locked in this transaction"
 
 [lineage-destructions]
+"cultures.lineage.services.destructions.x__complete__mutmut_58" = "equivalent: the register reads received only as true or false, None reads as False"
 "cultures.lineage.services.destructions.x__complete__mutmut_29" = "update_fields=None saves every column of the locked row with the same values"
 "cultures.lineage.services.destructions.x__defer_destruction_checks__mutmut_3" = "SQL keywords and unquoted names are case-insensitive in PostgreSQL: the same statement"
 "cultures.lineage.services.destructions.x__defer_destruction_checks__mutmut_4" = "SQL keywords and unquoted names are case-insensitive in PostgreSQL: the same statement"

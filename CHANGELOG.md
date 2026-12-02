@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- A confirmed destruction's register line is tested: an issue with the destruction record as its document (#308).
 - The nightly mutation run reuses the test database between mutants: each had spent about 20 s building it again from the migrations, and the destructions area outgrew its job after #171. A tools test keeps every transactional test of an area marked slow, so none flushes the reused database. The shipment's register line is checked word for word: the recipient's name, seat and IČO, the delivery note and the note (#308).
 - The VRAT and RAT register is kept in the app: a sheet per agent, book and workplace, a numbered line for every movement of its vials written as they move, an opening stock, signatures of the lab's register keepers with a second factor, corrections as new lines, and a CSV export per sheet. Labs record their workplaces and storage units name theirs (#171).
 - The e2e run id takes six random bytes: with three, two specs could name their data alike about once in a thousand runs (#322).
