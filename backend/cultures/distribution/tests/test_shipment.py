@@ -49,6 +49,8 @@ from cultures.lineage.models import (
     BatchStatus,
     Passage,
     Purpose,
+    RegisterLine,
+    RegisterLineKind,
     RemovalReason,
     Vial,
     VialPlacement,
@@ -1502,3 +1504,40 @@ def test_shipping_reads_its_lines_and_vials_in_a_fixed_number_of_queries(
     fresh = DistributionRequest.objects.get(pk=request.pk)
     with as_actor(curator), query_baseline("request_ship"):
         services.request_ship(access=access_for(curator), request=fresh, data=shipment_input())
+
+
+# The register line of a shipment (#171).
+
+
+@pytest.mark.rule("R-REG-01")
+def test_a_shipment_writes_an_issue_line_naming_the_recipient_and_the_delivery_note(
+    *,
+    manager: User,
+    curator: User,
+    requester: Requester,
+    supply: Supply,
+    mockia: Taxon,
+    approved: Any,
+) -> None:
+    """Annex 3 of decree 474/2002 Sb.: Výdej, Dodavatel - Příjemce (název, sídlo, IČO), Druh a
+    číslo dokladu. The RAT strain's sheet gets one issue line for the vials that left."""
+    strain = supply(mockia, restrictions=[RAT])
+    add_permit(curator, requester, PermitKind.SUJB_RAT_NOTICE)
+    request = approved(strain, 2, by=manager, reason="A notified requester.")
+    prepare(manager, request)  # the approver may prepare, another person confirms (#89)
+    confirm(curator, request)
+    request.refresh_from_db()
+    line = RegisterLine.objects.filter(lab_id=strain.lab_id).order_by("pk").last()
+    assert line is not None
+    assert (line.kind, line.received, line.issued, line.vials) == (
+        RegisterLineKind.ISSUE,
+        None,
+        Decimal(2),
+        2,
+    )
+    assert line.counterparty == (
+        "Example Institute of Microbiology, Vzorová 12, 602 00 Brno, IČO 00000001"
+    )
+    assert line.document == f"Delivery note of request {request.label}"
+    assert line.note == f"Shipped with request {request.label}."
+    assert line.sheet.agent_key == "ref:Příloha 2, bod 9"

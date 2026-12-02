@@ -142,3 +142,25 @@ def test_a_source_with_extra_tests_runs_them_and_its_siblings_do_not() -> None:
     assert decisions.deselect == group.deselect + extra.deselect
     assert mutation.AREAS["distribution-policy"].tests == group.tests
     assert set(mutation.EXTRA) <= {p for g in mutation.GROUPS.values() for p in g.sources}
+
+
+def test_a_transactional_test_without_the_slow_mark_is_found() -> None:
+    text = (
+        "@pytest.mark.slow\n@pytest.mark.django_db(transaction=True)\ndef test_a() -> None: ...\n"
+        "@pytest.mark.django_db(transaction=True)\n@pytest.mark.rule('R-1')\n"
+        "def test_b() -> None: ...\n"
+    )
+    assert mutation.transactional_but_not_slow(text) == [4]
+
+
+def test_no_area_runs_a_transactional_test_the_night_does_not_skip() -> None:
+    """--reuse-db keeps the test database across mutants: a committed test in an area would
+    flush the rows of data migrations and every later mutant would read that as a kill."""
+    files = {test for area in mutation.AREAS.values() for test in area.tests}
+    found = {
+        test: lines
+        for test in sorted(files)
+        if (lines := mutation.transactional_but_not_slow((BACKEND / test).read_text("utf-8")))
+    }
+    assert found == {}
+    assert "--reuse-db" in mutation.PYTEST_ARGS
