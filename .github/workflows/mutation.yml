@@ -30,8 +30,11 @@ jobs:
   mutation:
     needs: areas
     runs-on: ubuntu-24.04
-    # Measured 2026-11-25: 18 to 162 min per area (distribution-policy the longest), half as long
-    # again on a slow runner plus room (#280).
+    # Measured 2026-12-01 before --reuse-db: 20 to 229 min per area, about 20 s of each mutant
+    # spent building the test database again; lineage-destructions (928 mutants) passed 250 min
+    # at mutant 700. With the database reused a mutant costs its tests and about 4 s of pytest,
+    # so the longest area should take well under half of that. The limit stays at 250 min with
+    # room for a slow runner (#280) and under GitHub's 360; set it from the next measured run.
     timeout-minutes: 250
     strategy:
       fail-fast: false

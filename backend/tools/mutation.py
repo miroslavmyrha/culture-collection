@@ -17,6 +17,7 @@ are rewritten from the next run's list, each with its reason.
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 import tomllib
@@ -153,7 +154,41 @@ WHOLE = frozenset({"audit"})
 AREAS = _split(GROUPS)
 
 
-PYTEST_ARGS = ("-p", "no:cacheprovider", "--ds=config.settings.test", "-m", "not slow")
+# Each mutant runs its tests in a new pytest session. Without --reuse-db every session built the
+# test database from the migrations again: 20 of the 24 seconds one test took, and the
+# destructions area outgrew its job after #171 added six migrations (700 of 928 mutants in 250
+# minutes, 2026-12-01). With it the first session builds the database and the rest reuse it.
+# Safe while no test of an area commits: a transactional test flushes the tables, data
+# migrations' rows too, and the next session would read the loss as a kill. Those tests are all
+# marked slow and the night skips them; transactional_but_not_slow() keeps it so.
+PYTEST_ARGS = (
+    "-p",
+    "no:cacheprovider",
+    "--ds=config.settings.test",
+    "-m",
+    "not slow",
+    "--reuse-db",
+)
+
+_TRANSACTIONAL = re.compile(r"django_db\([^)]*transaction\s*=\s*True")
+
+
+def transactional_but_not_slow(text: str) -> list[int]:
+    """Line numbers of transactional test marks whose decorators carry no slow mark."""
+    lines = text.splitlines()
+    found = []
+    for number, line in enumerate(lines, start=1):
+        if not _TRANSACTIONAL.search(line):
+            continue
+        start = number - 1
+        while start > 0 and lines[start - 1].lstrip().startswith("@"):
+            start -= 1
+        end = number
+        while end < len(lines) and lines[end].lstrip().startswith("@"):
+            end += 1
+        if not any("mark.slow" in decorator for decorator in lines[start:end]):
+            found.append(number)
+    return found
 
 
 def _deselect(area: Area) -> tuple[str, ...]:

@@ -44,12 +44,13 @@
 "cultures.distribution.policy.xǁ_LineCheckǁterms__mutmut_31" = "the default is never read: mat_uses and abs_scope come from the same terms rows, so a terms in scope has its uses"
 
 [distribution-shipment]
+"cultures.distribution.services.shipment.x__send__mutmut_114" = "update_fields=None: saves the same values of the locked row"
+"cultures.distribution.services.shipment.x__send__mutmut_78" = "equivalent: the register reads received only as true or false, None is false like False (lineage/services/register.py)"
 "cultures.distribution.services.shipment.x__gmo_strains__mutmut_9" = "equivalent: without the strain filter the ids hold every GMO strain, but only the request's own strains are kept from them"
 "cultures.distribution.services.shipment.x__send__mutmut_20" = "more queries, same result: a batch's strain is read only when the batch is exhausted"
 "cultures.distribution.services.shipment.x__send__mutmut_4" = "equivalent: other requests' open reservations are locked too, but none is on a line of this request, so none ends; their batches keep that reserved vial, so none is exhausted"
 "cultures.distribution.services.shipment.x__send__mutmut_5" = "state the app does not create: an approved request has no ended reservation, they end only with the whole request (cancel, deaccession) or its shipment"
 "cultures.distribution.services.shipment.x__send__mutmut_60" = "update_fields=None: saves the same values of a row locked in this transaction"
-"cultures.distribution.services.shipment.x__send__mutmut_96" = "update_fields=None: saves the same values of a row locked in this transaction"
 
 [distribution-two_person]
 "cultures.distribution.services.two_person.x__open_preparation__mutmut_7" = "more queries, same result"
