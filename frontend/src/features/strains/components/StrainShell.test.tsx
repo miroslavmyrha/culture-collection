@@ -455,6 +455,50 @@ describe('StrainShell with the Overview tab', () => {
     expect(kind).toHaveFocus()
   })
 
+  it('adds a RAT as a culture from a diagnostic sample when the box is ticked (#181)', async () => {
+    mockApi('get', DETAIL, strain)
+    terms()
+    const calls = mockApi('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/', strain)
+    await render()
+    const user = userEvent.setup()
+    await action(user, 'Add a restriction')
+    const dialog = await screen.findByRole('dialog', { name: 'Add a restriction to MYC 42' })
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), 'cz_rat')
+    await user.type(within(dialog).getByRole('textbox', { name: 'List entry' }), 'annex-2 I.II 3')
+    await user.click(within(dialog).getByRole('checkbox', { name: /A culture from a diagnostic sample, held without a notice/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'received from a hospital')
+    await user.click(within(dialog).getByRole('button', { name: 'Add restriction' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]?.body).toEqual({
+      kind: 'cz_rat',
+      reference: 'annex-2 I.II 3',
+      act: '',
+      gmo_category: null,
+      diagnostic_culture: true,
+      reason: 'received from a hospital',
+    })
+  })
+
+  it('puts the refusal of an undesignated workplace on the diagnostic culture box (#181)', async () => {
+    mockApi('get', DETAIL, strain)
+    terms()
+    mockApiError('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/', 422, {
+      ...problem(422, { code: 'diagnostic_designation_required', detail: 'server words' }),
+      errors: [{ attr: 'diagnostic_culture', code: 'diagnostic_designation_required', detail: 'server words' }],
+    })
+    await render()
+    const user = userEvent.setup()
+    await action(user, 'Add a restriction')
+    const dialog = await screen.findByRole('dialog', { name: 'Add a restriction to MYC 42' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'List entry' }), 'annex-2 I.II 3')
+    await user.click(within(dialog).getByRole('checkbox', { name: /A culture from a diagnostic sample/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'listed')
+    await user.click(within(dialog).getByRole('button', { name: 'Add restriction' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Only a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice. Untick it, or staff record the designation.',
+    )
+  })
+
   it('puts an agent the lab permit does not cover on the list entry (#170)', async () => {
     mockApi('get', DETAIL, strain)
     terms()

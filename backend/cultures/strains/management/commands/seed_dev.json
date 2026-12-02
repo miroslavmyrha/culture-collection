@@ -97,6 +97,9 @@
      "location": "Example Street 1, rooms 101 to 104 (invented example)"
     }
    ],
+   "rat_notices": [
+     {"workplace": "Bacteriology suite", "reference": "SÚJB/RAT/2026/0011 (invented example)", "notified_on": "2026-01-12", "agents": ["annex-2 I.II 2"]}
+   ],
    "register_keeper": "curator"
   },
   {
@@ -244,6 +247,9 @@
      "name": "BSL-3 suite",
      "location": "Example Street 1, room 210 (invented example)"
     }
+   ],
+   "rat_notices": [
+     {"workplace": "BSL-3 suite", "reference": "SÚJB/RAT/2026/0007 (invented example)", "notified_on": "2026-01-12", "agents": ["annex-2 I.II 3"]}
    ],
    "register_keeper": "curator"
   },

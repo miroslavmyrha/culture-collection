@@ -7,7 +7,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from cultures.biosafety import selectors
-from cultures.biosafety.models import LabAuthorisation
+from cultures.biosafety.models import DiagnosticDesignation, LabAuthorisation, RatNotice
 from cultures.biosafety.policy import permit_today
 from cultures.core.api import ScopedReadOnlyViewSet
 from cultures.labs import selectors as labs
@@ -15,7 +15,11 @@ from cultures.labs.access import access_of
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm
 
-from .serializers import LabPermitOutputSerializer
+from .serializers import (
+    DiagnosticDesignationOutputSerializer,
+    LabPermitOutputSerializer,
+    RatNoticeOutputSerializer,
+)
 
 LAB_PARAMETER = OpenApiParameter("lab_public_id", OpenApiTypes.UUID, OpenApiParameter.PATH)
 
@@ -49,4 +53,30 @@ class PermitViewSet(ScopedReadOnlyViewSet):
 
     def has_perm(self, perm: str, obj: Model | None) -> bool:
         lab_id = obj.lab_id if isinstance(obj, LabAuthorisation) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+
+# The lab's RAT notices to SÚJB (#181), read like the permits: managers, all in one answer.
+@extend_schema(parameters=[LAB_PARAMETER])
+class RatNoticeViewSet(PermitViewSet):
+    serializer_class = RatNoticeOutputSerializer  # type: ignore[assignment]
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.rat_notice_list(access=access_of(self.request), lab=self.lab)
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, RatNotice) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+
+# The lab's designations as a reference or diagnostic laboratory (#181), read like the permits.
+@extend_schema(parameters=[LAB_PARAMETER])
+class DiagnosticDesignationViewSet(PermitViewSet):
+    serializer_class = DiagnosticDesignationOutputSerializer  # type: ignore[assignment]
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.designation_list(access=access_of(self.request), lab=self.lab)
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, DiagnosticDesignation) else self.lab.pk
         return access_of(self.request).can(Perm(perm), lab_id)

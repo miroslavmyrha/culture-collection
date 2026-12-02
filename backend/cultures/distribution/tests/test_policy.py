@@ -62,7 +62,7 @@ from .support import (
 )
 
 pytestmark = pytest.mark.django_db
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 9")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 4")
 
 
 def codes(request: DistributionRequest, day: date | None = None) -> dict[str, Severity]:

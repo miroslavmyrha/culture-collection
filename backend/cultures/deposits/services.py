@@ -625,6 +625,7 @@ def deposit_accept(*, access: Access, deposit: Deposit, facts: StrainFacts) -> D
                 restrictions=facts.restrictions,
                 legacy_seq=facts.legacy_seq,
                 former_number=facts.former_number,
+                received_on=locked.received_on,
             ),
         )
         locked.status, locked.strain, locked.decided_at = (

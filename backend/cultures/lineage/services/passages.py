@@ -64,7 +64,12 @@ from .errors import (
     BatchNumberTaken,
     InvalidVial,
 )
-from .register import Movement, register_movement_locked
+from .register import (
+    Movement,
+    _new_vials_workplace_id,
+    _vial_workplace_id,
+    register_movement_locked,
+)
 
 
 @dataclass(frozen=True)
@@ -138,7 +143,7 @@ def vial_revive(*, access: Access, vial: Vial, growth: Growth | None = None) -> 
         lock_lab(vial.lab_id)
         require_committed(access, vial.lab_id, Perm.HANDLE_VIALS)
         strain = _living_strain(vial.batch.strain_id)
-        require_permit_scope(strain)
+        require_permit_scope(strain, workplace=lambda: _vial_workplace_id(vial))
         locked = _locked_vial(vial)
         number = Passage.objects.get(pk=locked.batch.passage_id).number + 1
         _transition(locked, VialStatus.CONSUMED, f"Revived as passage {number}.", access)
@@ -174,7 +179,10 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
         require_committed(access, passage.lab_id, Perm.HANDLE_VIALS)
         strain = _living_strain(passage.strain_id)
         confirmed = require_permit_scope(
-            strain, adding=data.vial_count, confirmed=data.within_permit
+            strain,
+            adding=data.vial_count,
+            confirmed=data.within_permit,
+            workplace=lambda: _new_vials_workplace_id(passage.lab_id, data.box),
         )
         box = None
         if data.box is not None:

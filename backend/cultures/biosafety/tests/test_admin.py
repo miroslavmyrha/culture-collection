@@ -9,9 +9,9 @@ from django.test import Client
 from django.urls import reverse
 
 from cultures.audit.models import AuditEvent, Channel
-from cultures.biosafety.models import Issuer, LabAuthorisation
+from cultures.biosafety.models import DiagnosticDesignation, Issuer, LabAuthorisation, RatNotice
 from cultures.core.testing import logged_in
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, Workplace
 from cultures.users.models import User
 
 from .support import make_permit
@@ -185,3 +185,89 @@ def test_staff_record_the_agents_of_an_older_permit_once(admin_client: Client, l
     assert list(AuditEvent.objects.values_list("event_type", flat=True)) == [
         "lab_authorisation_agents_recorded"
     ]
+
+
+# #181: staff record a lab's RAT notice to SÚJB and its designation as a diagnostic laboratory.
+
+
+def test_staff_record_a_rat_notice_with_its_agents_and_end_it(
+    admin_client: Client, staff: User, lab: Lab
+) -> None:
+    place = Workplace.objects.get(lab=lab)
+    body = {
+        "lab": lab.pk,
+        "workplace": place.pk,
+        "notified_on": "2026-01-05",
+        "reference": "SÚJB/RAT/77",
+        "agents": "annex-2 I.II 3\n\n annex-2 I.II 2 \n",
+    }
+    response = admin_client.post(reverse("admin:biosafety_ratnotice_add"), body)
+    assert response.status_code == 302, response.content
+    notice = RatNotice.objects.get(reference="SÚJB/RAT/77")
+    assert [a.list_entry.code for a in notice.agents.order_by("pk")] == [
+        "annex-2 I.II 3",
+        "annex-2 I.II 2",
+    ]
+    added = AuditEvent.objects.get(event_type="rat_notice_added")
+    assert (added.channel, added.actor_id) == (Channel.WEB, staff.pk)
+    url = reverse("admin:biosafety_ratnotice_change", args=[notice.pk])
+    page = admin_client.get(url)
+    assert "annex-2 I.II 3, annex-2 I.II 2" in page.content.decode()
+    ended = admin_client.post(url, {"ended_on": "2026-02-01", "end_reason": "Entered in error."})
+    assert ended.status_code == 302, ended.content
+    notice.refresh_from_db()
+    assert (notice.ended_on, notice.end_reason) == (date(2026, 2, 1), "Entered in error.")
+    # Ended, every field is read only: a post changes nothing.
+    assert admin_client.post(url, {"ended_on": "2026-03-01", "end_reason": "x"}).status_code == 302
+    notice.refresh_from_db()
+    assert notice.ended_on == date(2026, 2, 1)
+    assert (
+        admin_client.get(reverse("admin:biosafety_ratnotice_delete", args=[notice.pk])).status_code
+        == 403
+    )
+
+
+def test_a_notice_with_an_agent_that_is_no_rat_is_refused_on_its_field(
+    admin_client: Client, lab: Lab
+) -> None:
+    body = {
+        "lab": lab.pk,
+        "workplace": Workplace.objects.get(lab=lab).pk,
+        "notified_on": "2026-01-05",
+        "reference": "SÚJB/RAT/78",
+        "agents": "annex-1 I.II 2",
+    }
+    response = admin_client.post(reverse("admin:biosafety_ratnotice_add"), body)
+    assert response.status_code == 200
+    assert "annex-1 I.II 2 is no RAT of annex 2 of decree 474/2002 Sb." in response.content.decode()
+    assert not RatNotice.objects.filter(reference="SÚJB/RAT/78").exists()
+
+
+def test_staff_record_a_diagnostic_designation_and_end_it(
+    admin_client: Client, staff: User, lab: Lab
+) -> None:
+    response = admin_client.post(
+        reverse("admin:biosafety_diagnosticdesignation_add"),
+        {
+            "lab": lab.pk,
+            "workplace": Workplace.objects.get(lab=lab).pk,
+            "basis": "National reference laboratory",
+            "valid_from": "2026-01-01",
+        },
+    )
+    assert response.status_code == 302, response.content
+    made = DiagnosticDesignation.objects.get(lab=lab)
+    url = reverse("admin:biosafety_diagnosticdesignation_change", args=[made.pk])
+    assert admin_client.get(url).status_code == 200
+    ended = admin_client.post(url, {"ended_on": "2026-06-01", "end_reason": "Withdrawn."})
+    assert ended.status_code == 302, ended.content
+    made.refresh_from_db()
+    assert (made.ended_on, made.end_reason) == (date(2026, 6, 1), "Withdrawn.")
+    assert admin_client.get(url).status_code == 200
+    assert list(
+        AuditEvent.objects.filter(event_type__startswith="diagnostic_designation")
+        .order_by("pk")
+        .values_list("event_type", "actor")
+    ) == [("diagnostic_designation_added", staff.pk), ("diagnostic_designation_ended", staff.pk)]
+    delete = reverse("admin:biosafety_diagnosticdesignation_delete", args=[made.pk])
+    assert admin_client.get(delete).status_code == 403

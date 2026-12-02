@@ -41,11 +41,20 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce, RowNumber
 
-from cultures.biosafety.models import LabAuthorisation, PermitAgent
+from cultures.biosafety.models import (
+    LabAuthorisation,
+    PermitAgent,
+    RatNoticeAgent,
+    RestrictionKind,
+)
 from cultures.biosafety.policy import (
+    DIAGNOSTIC_DAYS,
+    DIAGNOSTIC_WARN_DAYS,
     EXPIRES_SOON_DAYS,
     NEEDS_PERMIT,
+    NOTICE_HANDLED_FROM_DAY,
     PERMIT_TIME_ZONE,
+    diagnostic_until,
     permit_today,
 )
 from cultures.deposits.models import Condition, Deposit, DepositStatus
@@ -76,6 +85,7 @@ from cultures.lineage.models import (
 from cultures.lineage.selectors import latest_result, loss_reports_of_this_loss, reportable_loss
 from cultures.storage.selectors import free_positions
 from cultures.strains.models import Strain, StrainRestriction
+from cultures.strains.selectors import diagnostic_start
 
 WAITING_LIMIT = 20  # rows per kind; the group's total says how many wait
 # A permit that ends within this many days waits for a manager: the window of the permits screen.
@@ -106,6 +116,8 @@ class Kind(StrEnum):
     LAB_PERMIT_EXPIRING = "lab_permit_expiring"
     LAB_PERMIT_AGENTS_MISSING = "lab_permit_agents_missing"
     VIALS_UNDER_ENDED_PERMIT = "vials_under_ended_permit"
+    RAT_WITHOUT_NOTICE = "rat_without_notice"
+    DIAGNOSTIC_CULTURE_DUE = "diagnostic_culture_due"
     VIALS_TO_DESTROY = "vials_to_destroy"
     DESTRUCTION_TO_CONFIRM = "destruction_to_confirm"
     REGISTER_TO_SIGN = "register_to_sign"
@@ -131,6 +143,10 @@ KIND_PERM: dict[Kind, Perm] = {
     # handed over or destroyed (act 281/2002 Sb., § 13 k)): the managers answer for both.
     Kind.LAB_PERMIT_AGENTS_MISSING: Perm.APPROVE_REGULATED,
     Kind.VIALS_UNDER_ENDED_PERMIT: Perm.APPROVE_REGULATED,
+    # #181: a RAT held with no notice to SÚJB in force, and a diagnostic culture whose 30 days
+    # run out (act 281/2002 Sb., § 17a(1), (4) b)): the managers answer to SÚJB for both.
+    Kind.RAT_WITHOUT_NOTICE: Perm.APPROVE_REGULATED,
+    Kind.DIAGNOSTIC_CULTURE_DUE: Perm.APPROVE_REGULATED,
     Kind.VIALS_TO_DESTROY: Perm.MANAGE_STRAINS,
     # #160, ADR 0009: a manager other than the recorder confirms a regulated strain's record.
     Kind.DESTRUCTION_TO_CONFIRM: Perm.CONFIRM_DESTRUCTION,
@@ -561,6 +577,110 @@ def _vials_under_ended_permits(access: Access, today: date) -> list[tuple[Item, 
     return items
 
 
+def _rat_restrictions(today: date) -> tuple[QuerySet[StrainRestriction], Exists]:
+    """The active RAT restrictions of the outer vial's strain, and the condition that a notice
+    of its lab in force today, made 14 days before, names the agent at any workplace (#181)."""
+    notified = RatNoticeAgent.objects.filter(
+        notice__lab_id=OuterRef("lab_id"),
+        list_entry__list__code=OuterRef("list_entry__list__code"),
+        list_entry__code=OuterRef("list_entry__code"),
+        notice__notified_on__lte=today - timedelta(days=NOTICE_HANDLED_FROM_DAY - 1),
+    ).filter(Q(notice__ended_on__isnull=True) | Q(notice__ended_on__gt=today))
+    rats = StrainRestriction.objects.filter(
+        strain=OuterRef("batch__strain"), ended_at__isnull=True, kind=RestrictionKind.CZ_RAT
+    )
+    return rats, Exists(notified)
+
+
+def _rat_without_notice(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Vials of a RAT the lab holds that no notice to SÚJB in force covers (#181), a culture from
+    a diagnostic sample left out (its own item): nothing new is done with them until staff
+    record the notice. One item per strain."""
+    scoped = _scoped(Vial, access, [Kind.RAT_WITHOUT_NOTICE])
+    if scoped is None:
+        return []
+    rats, notified = _rat_restrictions(today)
+    uncovered = rats.filter(diagnostic_culture=False).exclude(notified)
+    rows = list(
+        scoped.filter(status__in=sorted(HELD))
+        .filter(Exists(uncovered))
+        .values("lab_id", "batch__strain__public_id", "batch__strain__accession_number")
+        .annotate(vials=Count("pk"), since=Min("created_at"))
+        .order_by("since", "batch__strain__accession_number")
+    )
+    items = []
+    for row in rows[:WAITING_LIMIT]:
+        vials = row["vials"]
+        item = Item(
+            Kind.RAT_WITHOUT_NOTICE,
+            row["lab_id"],
+            row["batch__strain__accession_number"] or "A strain without a number",
+            f"{vials} vial{'s' if vials != 1 else ''} of a RAT no notice to SÚJB covers: staff"
+            " record the notice; until then nothing new is done with it (act 281/2002 Sb.,"
+            " § 17a(1))",
+            row["since"],
+            Target.STRAIN,
+            row["batch__strain__public_id"],
+        )
+        items.append((item, len(rows)))
+    return items
+
+
+def _diagnostic_due(row: Any, today: date) -> tuple[date, int, int, UUID, Strain] | None:
+    """One strain's diagnostic culture when its last day without a notice is within
+    DIAGNOSTIC_WARN_DAYS or past: (last day, lab, vials, strain id, strain)."""
+    strain = Strain.objects.get(pk=row["batch__strain_id"])
+    restriction = StrainRestriction.objects.filter(
+        strain=strain, ended_at__isnull=True, diagnostic_culture=True
+    ).first()
+    if restriction is None:
+        return None
+    last = diagnostic_until(diagnostic_start(restriction)) - timedelta(days=1)
+    if last - today >= timedelta(days=DIAGNOSTIC_WARN_DAYS):
+        return None
+    return last, row["lab_id"], row["vials"], row["batch__strain__public_id"], strain
+
+
+def _diagnostic_cultures_due(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Cultures from a diagnostic sample held without a notice whose 30 days, counted from the
+    day the lab received the sample, end within DIAGNOSTIC_WARN_DAYS or have ended (#181;
+    § 17a(4) b)): destroy, ship or notify. One item per strain, the earliest end first; due is
+    the last day held without a notice. The candidates are few (a designated workplace's
+    diagnostic cultures), so the start of each is read per strain."""
+    scoped = _scoped(Vial, access, [Kind.DIAGNOSTIC_CULTURE_DUE])
+    if scoped is None:
+        return []
+    rats, notified = _rat_restrictions(today)
+    diagnostic = rats.filter(diagnostic_culture=True).exclude(notified)
+    rows = list(
+        scoped.filter(status__in=sorted(HELD))
+        .filter(Exists(diagnostic))
+        .values("lab_id", "batch__strain_id", "batch__strain__public_id")
+        .annotate(vials=Count("pk"))
+    )
+    due = sorted(
+        (found for row in rows if (found := _diagnostic_due(row, today)) is not None),
+        key=lambda found: (found[0], found[4].accession_number or ""),
+    )
+    items = []
+    for last, lab_id, vials, strain_id, strain in due[:WAITING_LIMIT]:
+        state = "ran out on" if last < today else "runs out on"
+        item = Item(
+            Kind.DIAGNOSTIC_CULTURE_DUE,
+            lab_id,
+            strain.accession_number or "A strain without a number",
+            f"{vials} vial{'s' if vials != 1 else ''} of a culture from a diagnostic sample: its"
+            f" time without a notice {state} {last.isoformat()}; destroy it, ship it or notify"
+            " SÚJB (act 281/2002 Sb., § 17a(4) b))",
+            last - timedelta(days=DIAGNOSTIC_DAYS - 1),
+            Target.STRAIN,
+            strain_id,
+            due=last,
+        )
+        items.append((item, len(due)))
+    return items
+
+
 def _vials_to_destroy(access: Access) -> list[tuple[Item, int]]:
     """Vials marked to destroy and in no destruction record yet, one item per batch: the label,
     never the place. A vial in a record that waits for its confirmation waits for a manager
@@ -728,6 +848,8 @@ def waiting(*, access: Access) -> list[Group]:
             *_expiring(access, today),
             *_permits_without_agents(access, today),
             *_vials_under_ended_permits(access, today),
+            *_rat_without_notice(access, today),
+            *_diagnostic_cultures_due(access, today),
             *_vials_to_destroy(access),
             *_destructions_to_confirm(access),
             *_losses_to_report(access),

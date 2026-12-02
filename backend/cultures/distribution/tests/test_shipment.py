@@ -85,7 +85,7 @@ from .support import (
 from .test_services import events_since, last_pk, refused
 
 pytestmark = pytest.mark.django_db
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 9")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 4")
 
 
 @pytest.fixture
@@ -1540,4 +1540,4 @@ def test_a_shipment_writes_an_issue_line_naming_the_recipient_and_the_delivery_n
     )
     assert line.document == f"Delivery note of request {request.label}"
     assert line.note == f"Shipped with request {request.label}."
-    assert line.sheet.agent_key == "ref:Příloha 2, bod 9"
+    assert line.sheet.agent_key == "cz-474-2002:annex-2 I.II 4"

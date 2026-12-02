@@ -33,10 +33,13 @@ from cultures.taxonomy.models import Taxon
 from . import lists
 from .models import (
     RISK_GROUP_LIST,
+    DiagnosticDesignation,
     LabAuthorisation,
     ListCode,
     MatchScope,
     PermitAgent,
+    RatNotice,
+    RatNoticeAgent,
     RegulatoryListEntry,
     RestrictionKind,
 )
@@ -123,9 +126,9 @@ LIST_OF_KIND: dict[str, str] = {
 }
 # The kinds whose reference must be an entry of the list: the dual-use entry codes are the
 # annex's own ("1C351.c"), so a reference that is not one of them is a mistake. A RAT is
-# referred to by the words of its annex, which the app does not own, so an entry is attached
-# when the reference matches one and not demanded. A VRAT and a quarantine pest need theirs
-# where a permit must cover them (#170, policy.require_agents asks it with the lab's permits).
+# referred to by its entry too where a notice must cover it (#181, policy.require_notified),
+# as a VRAT and a quarantine pest are where a permit must cover them (#170,
+# policy.require_agents asks it with the lab's permits).
 ENTRY_REQUIRED: frozenset[str] = frozenset({RestrictionKind.DUAL_USE})
 # The Annex I entries of Regulation (EU) 2021/821 that name an organism: 1C351.a (human and
 # zoonotic pathogens), 1C351.c (bacteria), 1C351.e (fungi) and 1C354 (plant pathogens). The
@@ -339,4 +342,26 @@ def states_risk_group(entry: RegulatoryListEntry, risk_group: int) -> bool:
         entry.list.code == RISK_GROUP_LIST
         and entry.list.is_current
         and entry.risk_group == risk_group
+    )
+
+
+def rat_notice_list(*, access: Access, lab: Lab) -> QuerySet[RatNotice]:
+    """Every RAT notice of one lab (#181), ended ones included, the latest first, each with its
+    workplace and agents. Empty unless the user may read the lab's permits."""
+    agents = RatNoticeAgent.objects.select_related("list_entry").order_by("pk")
+    return (
+        RatNotice.objects.for_access(access, Perm.VIEW_LAB_PERMITS)
+        .filter(lab=lab)
+        .select_related("workplace")
+        .prefetch_related(Prefetch("agents", queryset=agents))
+        .order_by("-notified_on", "-pk")
+    )
+
+
+def designation_list(*, access: Access, lab: Lab) -> QuerySet[DiagnosticDesignation]:
+    """The lab's designations as a reference or diagnostic laboratory (#181), the latest first."""
+    return (
+        DiagnosticDesignation.objects.for_access(access, Perm.VIEW_LAB_PERMITS)
+        .filter(lab=lab)
+        .order_by("-valid_from", "-pk")
     )

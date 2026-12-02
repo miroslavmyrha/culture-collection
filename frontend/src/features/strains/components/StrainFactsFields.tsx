@@ -1,6 +1,6 @@
-import { type ReactNode, type Ref, useMemo } from 'react'
+import { type ComponentProps, type ReactNode, type Ref, useMemo } from 'react'
 import type { ControllerRenderProps, FieldErrors, UseFieldArrayReturn, UseFormRegister } from 'react-hook-form'
-import { Box, Button, SelectField, Stack, TextField, Typography } from '@/components/ui'
+import { Box, Button, CheckboxField, SelectField, Stack, TextField, Typography } from '@/components/ui'
 import { countryOptions } from '@/lib/countries'
 import {
   emptyRestriction,
@@ -177,29 +177,56 @@ type RowProps = {
   onRemove: () => void
 }
 
-/** The field only some kinds have: the act a dual-use entry was read in, the category of a GMO. */
-function KindExtras({ index, kind, register, errors }: Omit<RowProps, 'onRemove'>) {
-  if (kind === 'dual_use')
-    return (
-      <TextField
-        label="Act Annex I was read in"
-        hint="The delegated act that replaced Annex I, for example (EU) 2025/2003"
-        autoComplete="off"
-        error={errors?.act?.message}
-        {...register(`restrictions.${index}.act`)}
-      />
-    )
-  if (kind === 'gmo')
-    return (
-      <SelectField
-        label="Contained use category"
-        hint="Act 78/2004 Sb., § 15"
-        options={CATEGORY_OPTIONS}
-        error={errors?.gmo_category?.message}
-        {...register(`restrictions.${index}.gmo_category`)}
-      />
-    )
-  return null
+type ExtraProps = Omit<RowProps, 'onRemove' | 'kind'>
+
+function ActField({ index, register, errors }: ExtraProps) {
+  return (
+    <TextField
+      label="Act Annex I was read in"
+      hint="The delegated act that replaced Annex I, for example (EU) 2025/2003"
+      autoComplete="off"
+      error={errors?.act?.message}
+      {...register(`restrictions.${index}.act`)}
+    />
+  )
+}
+
+function CategoryField({ index, register, errors }: ExtraProps) {
+  return (
+    <SelectField
+      label="Contained use category"
+      hint="Act 78/2004 Sb., § 15"
+      options={CATEGORY_OPTIONS}
+      error={errors?.gmo_category?.message}
+      {...register(`restrictions.${index}.gmo_category`)}
+    />
+  )
+}
+
+function DiagnosticField({ index, register, errors }: ExtraProps) {
+  return <DiagnosticCultureField message={errors?.diagnostic_culture?.message} {...register(`restrictions.${index}.diagnostic_culture`)} />
+}
+
+/** The field only some kinds have: the act a dual-use entry was read in, the category of a GMO, a RAT's diagnostic culture (#181). */
+const KIND_EXTRAS: Partial<Record<string, (props: ExtraProps) => ReactNode>> = { dual_use: ActField, gmo: CategoryField, cz_rat: DiagnosticField }
+
+function KindExtras({ kind, ...props }: Omit<RowProps, 'onRemove'>) {
+  const Extra = KIND_EXTRAS[kind]
+  return Extra ? <Extra {...props} /> : null
+}
+
+/** #181: a RAT culture from a diagnostic sample, held without a notice at a reference or diagnostic workplace for less than 30 days from its receipt. */
+export function DiagnosticCultureField({ message, ...field }: Omit<ComponentProps<typeof CheckboxField>, 'label'> & { message: string | undefined }) {
+  return (
+    <Box>
+      <CheckboxField label="A culture from a diagnostic sample, held without a notice (act 281/2002 Sb., § 17a(4) b))" {...field} />
+      {message ? (
+        <Typography role="alert" color="error" variant="body2">
+          {message}
+        </Typography>
+      ) : null}
+    </Box>
+  )
 }
 
 function RestrictionRow({ index, kind, register, errors: rowErrors, onRemove }: RowProps) {

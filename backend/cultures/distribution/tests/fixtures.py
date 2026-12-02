@@ -65,6 +65,7 @@ def supply(
         vials: int = 5,
         purpose: Purpose = Purpose.DISTRIBUTION,
         release: bool = True,
+        received_on: date = date(2026, 10, 1),
         **terms_changes: Any,
     ) -> Strain:
         access = access_for(curator)
@@ -78,7 +79,7 @@ def supply(
                 lab=lab,
                 data=deposits.NewDeposit(
                     depositor=depositor,
-                    received_on=date(2026, 10, 1),
+                    received_on=received_on,
                     condition=Condition.INTACT,
                     name_as_received=f"{taxon.name} D1",
                     terms=terms(**{"mta": mta, **terms_changes}),

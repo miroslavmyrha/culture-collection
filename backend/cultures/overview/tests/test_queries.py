@@ -27,7 +27,7 @@ from .support import ACTIVITY_URL, OVERVIEW_URL
 
 pytestmark = pytest.mark.django_db
 
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
 
 
 def scoped(queries: list[dict[str, str]], table: str) -> list[str]:

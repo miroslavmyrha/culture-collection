@@ -39,6 +39,8 @@ const SHIPMENT_DOCUMENT = '/api/v1/labs/{lab_public_id}/shipment-documents/{publ
 const REQUESTERS = '/api/v1/labs/{lab_public_id}/requesters/'
 const MEDIA = '/api/v1/labs/{lab_public_id}/media/'
 const PERMITS = '/api/v1/labs/{lab_public_id}/permits/'
+const NOTICES = '/api/v1/labs/{lab_public_id}/rat-notices/'
+const DESIGNATIONS = '/api/v1/labs/{lab_public_id}/diagnostic-designations/'
 const REVEALS = '/api/v1/labs/{public_id}/reveals/'
 const DISAGREEMENTS = '/api/v1/labs/{lab_public_id}/strains/list-disagreements/'
 const VRAT = '/api/v1/labs/{lab_public_id}/vrat-access/'
@@ -173,11 +175,22 @@ describe('page titles (WCAG 2.4.2)', () => {
       'Could not load the document',
       () => (signedIn(), lab({ my_role: 'curator' }), mockApiError('get', SHIPMENT_DOCUMENT, 500)),
     ],
-    [`/labs/${LAB_ID}/permits`, 'Permits of Mycology', () => (signedIn(), lab({ my_role: 'manager' }), mockApi('get', PERMITS, []))],
+    [
+      `/labs/${LAB_ID}/permits`,
+      'Permits of Mycology',
+      () => (signedIn(), lab({ my_role: 'manager' }), mockApi('get', PERMITS, []), mockApi('get', NOTICES, []), mockApi('get', DESIGNATIONS, [])),
+    ],
     [
       `/labs/${LAB_ID}/vrat-access`,
       'VRAT access list of Mycology',
-      () => (signedIn(), lab({ my_role: 'manager' }), mockApi('get', VRAT, []), mockApi('get', PERMITS, [])),
+      () => (
+        signedIn(),
+        lab({ my_role: 'manager' }),
+        mockApi('get', VRAT, []),
+        mockApi('get', PERMITS, []),
+        mockApi('get', NOTICES, []),
+        mockApi('get', DESIGNATIONS, [])
+      ),
     ],
     [`/labs/${LAB_ID}/vrat-access`, 'VRAT access list of Mycology', () => (signedIn(), lab({ my_role: 'curator' }))],
     [`/labs/${LAB_ID}/vrat-access`, 'Lab not found', () => (signedIn(), mockApiError('get', '/api/v1/labs/{public_id}/', 404, problem(404)))],

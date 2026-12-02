@@ -19,10 +19,15 @@ from django.test.utils import CaptureQueriesContext
 
 from cultures.audit.context import AuditContext
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import AuthorisationKind, QuantityUnit
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    DiagnosticDesignation,
+    QuantityUnit,
+    RatNotice,
+)
 from cultures.growth.services import Growth
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import member_of
 from cultures.labs.tests.test_lock_invariant import first, locks, public_services
@@ -209,6 +214,44 @@ def authorisation_end(f: Fixtures) -> Callable[[], object]:
     )
 
 
+def rat_notice_create(f: Fixtures) -> Callable[[], object]:
+    lab = f[0]
+    place = Workplace.objects.get(lab=lab)
+    return lambda: biosafety.rat_notice_create(
+        lab=lab,
+        workplace=place,
+        notified_on=date(2026, 1, 1),
+        reference="RAT/1",
+        agents=["annex-2 I.II 3"],
+    )
+
+
+def rat_notice_end(f: Fixtures) -> Callable[[], object]:
+    notice = RatNotice.objects.filter(lab=f[0]).first()
+    assert notice is not None
+    return lambda: biosafety.rat_notice_end(notice=notice, ended_on=date(2026, 5, 1), reason="r")
+
+
+def diagnostic_designation_create(f: Fixtures) -> Callable[[], object]:
+    lab = f[0]
+    place = Workplace.objects.get(lab=lab)
+    return lambda: biosafety.diagnostic_designation_create(
+        lab=lab, workplace=place, basis="Reference laboratory", valid_from=date(2026, 1, 1)
+    )
+
+
+def diagnostic_designation_end(f: Fixtures) -> Callable[[], object]:
+    made = DiagnosticDesignation.objects.create(
+        lab=f[0],
+        workplace=Workplace.objects.get(lab=f[0]),
+        basis="Reference laboratory",
+        valid_from=date(2026, 1, 1),
+    )
+    return lambda: biosafety.diagnostic_designation_end(
+        designation=made, ended_on=date(2026, 5, 1), reason="r"
+    )
+
+
 def authorisation_agents_record(f: Fixtures) -> Callable[[], object]:
     permit = make_permit(f[0], AuthorisationKind.CZ_VRAT, covers=[])
     return lambda: biosafety.authorisation_agents_record(
@@ -238,6 +281,10 @@ SCENARIOS: dict[str, Scenario] = {
         authorisation_create,
         authorisation_end,
         authorisation_agents_record,
+        rat_notice_create,
+        rat_notice_end,
+        diagnostic_designation_create,
+        diagnostic_designation_end,
     )
 }
 
@@ -245,6 +292,7 @@ EXEMPT: dict[str, str] = {
     "check_partial_date": "a check on the input alone, no query",
     "check_restriction": "a check on the input alone, no query",
     "agents_check": "reads the current list to check the input, writes nothing (#170)",
+    "rat_notice_check": "reads the current list to check the input, writes nothing (#181)",
     "normalised": "text normalisation, no query",
 }
 

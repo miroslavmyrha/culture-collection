@@ -8,6 +8,7 @@
 
 import itertools
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -21,6 +22,12 @@ from cultures.audit.models import ActorKind, Channel
 
 # The production roles inside the test transaction, the same fixtures the audit tests use.
 from cultures.audit.tests.conftest import database_roles, runtime_role  # noqa: F401
+from cultures.biosafety.models import (
+    RatNotice,
+    RatNoticeAgent,
+    RegulatoryListEntry,
+    RestrictionKind,
+)
 from cultures.labs import services
 from cultures.labs.access import Access, access_for
 from cultures.labs.models import Lab, LocationGrant, Membership, Workplace
@@ -40,12 +47,35 @@ _seq = itertools.count(1)
 WORKPLACE = "Main workplace"
 
 
-def make_lab(*, workplace: bool = True, **fields: Any) -> Lab:
+# The notice every test lab made to SÚJB long ago for its workplace (#181), covering every RAT
+# of annex 2 of decree 474/2002 Sb., so a RAT strain is handled as before the notice existed. A
+# test of the notice itself makes its lab with rat_notice=False.
+NOTICE_REFERENCE = "SÚJB notice of the test lab"
+NOTICE_DAY = date(2020, 1, 1)
+
+
+def make_lab(*, workplace: bool = True, rat_notice: bool = True, **fields: Any) -> Lab:
     n = next(_seq)
     lab: Lab = baker.make(Lab, **{"name": f"Lab {n}", "code": f"L{n:03}", **fields})
     if workplace:
-        baker.make(Workplace, lab=lab, name=WORKPLACE, location="Test building, room 1")
+        place = baker.make(Workplace, lab=lab, name=WORKPLACE, location="Test building, room 1")
+        if rat_notice:
+            notify_all_rat(lab, place)
     return lab
+
+
+def notify_all_rat(lab: Lab, place: Workplace, day: date = NOTICE_DAY) -> RatNotice:
+    """A notice of `place` naming every RAT of the current list, made on `day`."""
+    notice = RatNotice.objects.create(
+        lab=lab, workplace=place, notified_on=day, reference=f"{NOTICE_REFERENCE} {place.pk}"
+    )
+    RatNoticeAgent.objects.bulk_create(
+        RatNoticeAgent(notice=notice, list_entry=entry)
+        for entry in RegulatoryListEntry.objects.filter(
+            list__is_current=True, restriction_kind=RestrictionKind.CZ_RAT
+        ).order_by("pk")
+    )
+    return notice
 
 
 def make_user(username: str, **fields: Any) -> User:

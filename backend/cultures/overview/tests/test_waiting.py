@@ -4,9 +4,11 @@ in their labs, and disappears once handled. Everything is made through the servi
 from datetime import timedelta
 
 import pytest
+import time_machine
+from django.utils import timezone
 
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import AuthorisationKind, RestrictionKind
+from cultures.biosafety.models import AuthorisationKind, RatNotice, RestrictionKind
 from cultures.biosafety.policy import permit_today
 from cultures.core.testing import logged_in
 from cultures.deposits import services as deposits
@@ -27,7 +29,7 @@ from cultures.distribution.tests.support import (
     withdraw,
 )
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import make_user, member_of
 from cultures.lineage import services as lineage
@@ -358,7 +360,7 @@ def test_a_destruction_that_waits_for_its_confirmation_waits_for_managers_instea
 
 # Losses of VRAT and RAT vials: managers record that the police were told (#159).
 
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
 
 
 def lose(vial: Vial, actor: User, status: VialStatus = VialStatus.LOST) -> Vial:
@@ -612,3 +614,58 @@ def test_vials_held_after_their_permit_ended_wait_for_managers_until_they_are_go
     assert item["reason"].startswith("2 vials held after the permit ended")
     make_permit(lab, AuthorisationKind.QUARANTINE_PEST, covers=["B.2.2"], permit_reference="new")
     assert "vials_under_ended_permit" not in waiting(manager)
+
+
+# #181: RAT held without a notice to SÚJB, and diagnostic cultures at the end of their 30 days.
+
+
+@pytest.mark.rule("R-RAT-01")
+def test_a_rat_held_without_a_notice_in_force_waits_for_managers(
+    *, supply: Supply, mockia: Taxon, lab: Lab, team: dict[Role, User], manager: User
+) -> None:
+    strain = supply(mockia, restrictions=[RAT], vials=2, release=False)
+    assert "rat_without_notice" not in waiting(manager)
+    with as_actor(manager):
+        for notice in RatNotice.objects.filter(lab=lab):
+            biosafety.rat_notice_end(notice=notice, ended_on=permit_today(), reason="Wrong.")
+    for role, user in team.items():
+        expected = [strain.accession_number] if role == Role.MANAGER else []
+        assert subjects(user, "rat_without_notice") == expected, role
+    [item] = waiting(manager)["rat_without_notice"]
+    assert item["reason"] == (
+        "2 vials of a RAT no notice to SÚJB covers: staff record the notice; until then nothing"
+        " new is done with it (act 281/2002 Sb., § 17a(1))"
+    )
+    assert (item["target"], item["target_id"]) == ("strain", str(strain.public_id))
+
+
+@pytest.mark.rule("R-RAT-03")
+def test_a_diagnostic_culture_waits_for_managers_14_days_before_its_30_days_end(
+    *, supply: Supply, mockia: Taxon, lab: Lab, manager: User
+) -> None:
+    with as_actor(manager):
+        for notice in RatNotice.objects.filter(lab=lab):
+            biosafety.rat_notice_end(notice=notice, ended_on=permit_today(), reason="Wrong.")
+        biosafety.diagnostic_designation_create(
+            lab=lab,
+            workplace=Workplace.objects.get(lab=lab),
+            basis="Reference laboratory (invented example)",
+            valid_from=permit_today() - timedelta(days=30),
+        )
+    diagnostic = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1", diagnostic_culture=True)
+    # Received 15 days ago: its last day without a notice, day 29, is 14 days ahead, so not yet.
+    received = permit_today() - timedelta(days=15)
+    strain = supply(mockia, restrictions=[diagnostic], vials=1, release=False, received_on=received)
+    assert "diagnostic_culture_due" not in waiting(manager)
+    assert "rat_without_notice" not in waiting(manager)
+    with time_machine.travel(timezone.now() + timedelta(days=1), tick=False):
+        [item] = waiting(manager)["diagnostic_culture_due"]
+    last = (received + timedelta(days=29)).isoformat()
+    assert item["reason"] == (
+        "1 vial of a culture from a diagnostic sample: its time without a notice runs out on"
+        f" {last}; destroy it, ship it or notify SÚJB (act 281/2002 Sb., § 17a(4) b))"
+    )
+    assert item["subject"] == strain.accession_number
+    with time_machine.travel(timezone.now() + timedelta(days=16), tick=False):
+        [item] = waiting(manager)["diagnostic_culture_due"]
+    assert f"ran out on {last}" in item["reason"]

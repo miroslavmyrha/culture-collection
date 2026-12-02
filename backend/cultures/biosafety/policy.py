@@ -17,7 +17,7 @@ covered an agent ends, the lab only hands its vials over or destroys them (act 2
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -30,9 +30,11 @@ from cultures.core.exceptions import RuleViolation
 from .models import (
     COUNTED_UNITS,
     AuthorisationKind,
+    DiagnosticDesignation,
     LabAuthorisation,
     PermitAgent,
     QuantityUnit,
+    RatNoticeAgent,
     RegulatoryListEntry,
     RestrictionKind,
 )
@@ -258,3 +260,146 @@ def _totals(agents: Iterable[PermitAgent]) -> list[_Total]:
         quantity, permits = sums.get(agent.unit, (Decimal(0), 0))
         sums[agent.unit] = (quantity + agent.quantity, permits + 1)
     return [_Total(unit, quantity, permits) for unit, (quantity, permits) in sums.items()]
+
+
+# #181: a RAT is handled at a workplace only after the lab notified SÚJB, 14 days before
+# (act 281/2002 Sb., § 17a(1): "... je povinna ohlásit tuto skutečnost Úřadu 14 dnů před
+# uskutečněním tohoto nakládání."). Mirek's decision of 2026-12-02: a notice delivered on day 1
+# lets the workplace handle its agents from day 14 (open question Q-SUJB-10 asks SÚJB how it
+# counts the days).
+NOTICE_HANDLED_FROM_DAY = 14
+# § 17a(4) b): a reference or diagnostic laboratory holds a culture from a diagnostic sample
+# without a notice "po dobu kratší než 30 dnů": on days 0 to 29 counted from the Czech day the
+# lab received the sample (Mirek's decision of 2026-12-02); on day 30 nothing new is done with it.
+DIAGNOSTIC_DAYS = 30
+# Home warns this many days before a diagnostic culture's 30 days run out. Mirek chose more than
+# the first draft's 7; 14 is the coordinator's assumption, for him to change (ADR 0009).
+DIAGNOSTIC_WARN_DAYS = 14
+RAT_ENTRY_EXAMPLE = "annex-2 I.II 3"
+
+
+class NoticeRequired(RuleViolation):
+    """Act 281/2002 Sb., § 17a(1): a RAT is handled only after the notice to SÚJB (#181)."""
+
+    default_code = "rat_notice_required"
+    default_detail = "No notice of the lab to SÚJB covers this agent."
+
+
+class DiagnosticCultureOverdue(RuleViolation):
+    """§ 17a(4) b): a culture from a diagnostic sample is held without a notice for less than
+    30 days; after them it is destroyed, shipped or notified (#181)."""
+
+    default_code = "diagnostic_culture_overdue"
+    default_detail = "The 30 days of this diagnostic culture have run out."
+
+
+class DiagnosticDesignationRequired(RuleViolation):
+    default_code = "diagnostic_designation_required"
+    default_detail = (
+        "Only a reference or diagnostic laboratory holds a culture from a diagnostic sample"
+        " without a notice."
+    )
+
+
+@dataclass(frozen=True)
+class RatAgent:
+    """One RAT restriction as require_notified asks it: its entry (None when its reference names
+    none), the input field for the error, and for a culture from a diagnostic sample the Czech
+    day it was recorded."""
+
+    entry: RegulatoryListEntry | None
+    attr: str | None = None
+    diagnostic_since: date | None = None
+
+
+def handled_from(notified_on: date) -> date:
+    """The first day a notice delivered on `notified_on` covers its agents: day 14 counting the
+    delivery day as day 1 (decision of 2026-12-02, Q-SUJB-10)."""
+    return notified_on + timedelta(days=NOTICE_HANDLED_FROM_DAY - 1)
+
+
+def designated(lab_id: int, day: date, workplace_id: int | None = None) -> bool:
+    """A workplace of the lab, `workplace_id` or any when None, is a reference or diagnostic
+    laboratory on `day` (§ 17a(4) b), decision of 2026-12-02)."""
+    found = DiagnosticDesignation.objects.filter(
+        Q(ended_on__isnull=True) | Q(ended_on__gt=day), lab_id=lab_id, valid_from__lte=day
+    )
+    if workplace_id is not None:
+        found = found.filter(workplace_id=workplace_id)
+    return found.exists()
+
+
+def notice_since(
+    lab_id: int, entry: RegulatoryListEntry, day: date, workplace_id: int | None = None
+) -> date | None:
+    """The earliest day a notice of the lab in force on `day` names this entry (the same list and
+    code), at `workplace_id` or at any workplace of the lab when None; None when none does."""
+    found = (
+        RatNoticeAgent.objects.filter(
+            notice__lab_id=lab_id,
+            list_entry__list__code=entry.list.code,
+            list_entry__code=entry.code,
+            notice__notified_on__lte=day,
+        )
+        .filter(Q(notice__ended_on__isnull=True) | Q(notice__ended_on__gt=day))
+        .filter(**({} if workplace_id is None else {"notice__workplace_id": workplace_id}))
+        .order_by("notice__notified_on")
+        .values_list("notice__notified_on", flat=True)
+        .first()
+    )
+    return found
+
+
+def diagnostic_until(since: date) -> date:
+    """The first Czech day a diagnostic culture recorded on `since` is no longer held without a
+    notice."""
+    return since + timedelta(days=DIAGNOSTIC_DAYS)
+
+
+def require_notified(
+    *, lab_id: int, agents: Iterable[RatAgent], workplace_id: int | None = None
+) -> None:
+    """Refuse the first RAT the lab may not handle today (#181): a notice of the lab names it,
+    made so that today is at least its 14th day, at the workplace `workplace_id` (any workplace
+    of the lab when the use has no place yet: an accession, a restriction, a passage). A culture
+    from a diagnostic sample at a designated workplace passes without a notice for 30 days from
+    the day the sample was received. Caller holds the lab lock."""
+    today = permit_today()
+    where = "at this workplace" if workplace_id is not None else "at any workplace"
+    for agent in agents:
+        entry = agent.entry
+        if entry is None:
+            raise AgentEntryRequired(
+                "A notice covers agents by their entry of the list: enter the entry, for example"
+                f" {RAT_ENTRY_EXAMPLE}.",
+                attr=agent.attr,
+            )
+        since = notice_since(lab_id, entry, today, workplace_id)
+        if since is not None and handled_from(since) <= today:
+            continue
+        if agent.diagnostic_since is not None and designated(lab_id, today, workplace_id):
+            until = diagnostic_until(agent.diagnostic_since)
+            if today < until:
+                continue
+            raise DiagnosticCultureOverdue(
+                f"This culture from a diagnostic sample was held without a notice until"
+                f" {(until - timedelta(days=1)).isoformat()}: destroy it, ship it or notify"
+                " SÚJB.",
+                attr=agent.attr,
+            )
+        if since is not None:
+            raise NoticeRequired(
+                f"The lab notified SÚJB of {entry.code} on {since.isoformat()}: it may handle it"
+                f" from {handled_from(since).isoformat()}.",
+                attr=agent.attr,
+            )
+        raise NoticeRequired(
+            f"No notice of the lab to SÚJB covers {entry.code} {where}.", attr=agent.attr
+        )
+
+
+def require_designated_for(lab_id: int, *, attr: str | None = None) -> None:
+    """A RAT recorded as a culture from a diagnostic sample needs a designated workplace of the
+    lab today; the strain has no place yet, so any of them."""
+    if not designated(lab_id, permit_today()):
+        raise DiagnosticDesignationRequired(attr=attr)

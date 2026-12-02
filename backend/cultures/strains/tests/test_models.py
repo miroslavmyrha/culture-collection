@@ -195,7 +195,7 @@ def test_an_identification_says_how_and_why(
 def restriction(strain: Strain, **fields: Any) -> StrainRestriction:
     values: dict[str, Any] = {
         "kind": RestrictionKind.CZ_RAT,
-        "reference": "Příloha 2, bod 1",
+        "reference": "annex-2 I.II 1",
         **fields,
     }
     # #169: a dual-use row names an entry of the current reading of Annex I. These tests write
@@ -360,7 +360,7 @@ def test_a_restriction_only_ends_once(
 ) -> None:
     row = restriction(make_strain())
     with guarded("a restriction only ends, once"), transaction.atomic():
-        StrainRestriction.objects.filter(pk=row.pk).update(reference="Příloha 2, bod 9")
+        StrainRestriction.objects.filter(pk=row.pk).update(reference="annex-2 I.II 4")
     raw_end(row, curator, manager, "annex changed")
     for change in ({"end_reason": "other"}, {"ended_at": None, "end_reason": ""}):
         with guarded("a restriction only ends, once"), transaction.atomic():

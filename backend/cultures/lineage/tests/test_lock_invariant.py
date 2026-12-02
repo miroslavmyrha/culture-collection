@@ -106,7 +106,7 @@ def _report_loss(access: Access, vial: Vial) -> Callable[[], object]:
     strains.strain_restriction_add(
         access=access_for(curator),
         strain=vial.batch.strain,
-        restriction=RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1"),
+        restriction=RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1"),
         reason="listed",
     )
     lost = services.vial_transition(access=access, vial=vial, status=VialStatus.LOST, reason="r")
@@ -137,7 +137,7 @@ def _confirm_destruction(access: Access, vial: Vial) -> Callable[[], object]:
     strains.strain_restriction_add(
         access=access_for(curator),
         strain=vial.batch.strain,
-        restriction=RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1"),
+        restriction=RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1"),
         reason="listed",
     )
     services.vial_transition(access=access, vial=vial, status=VialStatus.TO_DESTROY, reason="r")

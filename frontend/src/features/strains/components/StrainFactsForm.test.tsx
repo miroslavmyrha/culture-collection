@@ -63,6 +63,22 @@ async function fillRequired(user: UserEvent) {
 const submit = (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Accept' }))
 
 describe('StrainFactsForm', () => {
+  it('sends a RAT as a culture from a diagnostic sample when the box is ticked (#181)', async () => {
+    const calls = mockApi('post', PATH, makeDeposit({ status: 'accepted' }))
+    const { user, onDone } = await setup()
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Add a restriction' }))
+    const first = screen.getByRole('group', { name: 'Restriction 1' })
+    await user.selectOptions(within(first).getByRole('combobox', { name: 'Kind' }), 'cz_rat')
+    await user.type(within(first).getByRole('textbox', { name: 'List entry' }), 'annex-2 I.II 3')
+    await user.click(within(first).getByRole('checkbox', { name: /A culture from a diagnostic sample, held without a notice/ }))
+    await submit(user)
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
+    expect(calls[0]?.body).toMatchObject({
+      restrictions: [{ kind: 'cz_rat', reference: 'annex-2 I.II 3', act: '', gmo_category: null, diagnostic_culture: true }],
+    })
+  })
+
   it('sends the facts with their restrictions and the CSRF token, never a name', async () => {
     const calls = mockApi('post', PATH, makeDeposit({ status: 'accepted' }))
     const { user, onDone } = await setup()
@@ -100,8 +116,8 @@ describe('StrainFactsForm', () => {
       country_of_origin: 'CZ',
       isolation_date: '2019-05',
       restrictions: [
-        { kind: 'dual_use', reference: '1C351.c', act: '(EU) 2025/2003', gmo_category: null },
-        { kind: 'gmo', reference: 'MŽP 2026/12', act: '', gmo_category: 2 },
+        { kind: 'dual_use', reference: '1C351.c', act: '(EU) 2025/2003', gmo_category: null, diagnostic_culture: false },
+        { kind: 'gmo', reference: 'MŽP 2026/12', act: '', gmo_category: 2, diagnostic_culture: false },
       ],
     })
   })

@@ -51,6 +51,17 @@ const EXPECTED: [string, string, string][] = [
     'agent_entry_required',
     'A restriction of this strain names no entry of the list, so no permit can cover it. A curator records the restriction again with its entry.',
   ],
+  // #181: a RAT only from the 14th day after the lab's notice to SÚJB, a diagnostic culture for 30 days.
+  [
+    '422',
+    'rat_notice_required',
+    "No notice of the lab to SÚJB, made at least 14 days ago, covers this strain's RAT at this workplace: nothing new is grown or preserved from it until staff record one (act 281/2002 Sb., § 17a(1)).",
+  ],
+  [
+    '422',
+    'diagnostic_culture_overdue',
+    'The 30 days this culture from a diagnostic sample may be held without a notice are over: destroy it, ship it or notify SÚJB (act 281/2002 Sb., § 17a(4) b)).',
+  ],
   [
     '422',
     'over_permit_quantity',

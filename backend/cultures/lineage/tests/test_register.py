@@ -8,18 +8,25 @@ second factor, and corrects a line by a new one that names it. The lines never c
 that signature (a trigger).
 """
 
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
+import time_machine
 from django.conf import settings
 from django.db import IntegrityError, InternalError, connection, transaction
 
 from cultures.audit.context import AuditContext, audit_context
 from cultures.audit.models import AuditEvent, Channel
-from cultures.biosafety.models import AuthorisationKind, QuantityUnit
-from cultures.biosafety.policy import permit_today
+from cultures.biosafety import services as biosafety
+from cultures.biosafety.models import AuthorisationKind, QuantityUnit, RatNotice, RestrictionKind
+from cultures.biosafety.policy import (
+    PERMIT_TIME_ZONE,
+    DiagnosticCultureOverdue,
+    NoticeRequired,
+    permit_today,
+)
 from cultures.core.testing import ViewsetContract, assert_problem, logged_in
 from cultures.deposits import services as deposits
 from cultures.deposits.tests.support import VRAT, MakeDeposit, as_actor, facts
@@ -43,6 +50,7 @@ from cultures.storage import services as storage
 from cultures.storage.models import StorageUnit, UnitKind
 from cultures.storage.tests.conftest import MakeUnit
 from cultures.strains.models import Strain
+from cultures.strains.services import RestrictionInput
 from cultures.strains.tests.conftest import LAB_ID, cover, make_permit
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
@@ -835,3 +843,124 @@ def test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit
         cursor.execute(
             "UPDATE lineage_registersheet SET closed_at = NULL WHERE id = %s", [first.pk]
         )
+
+
+# --- #181: a RAT needs the notice of its workplace ----------------------------------------------
+
+RAT_ENTRY = "annex-2 I.II 3"
+
+
+def rat_strain(
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    *,
+    diagnostic: bool = False,
+    received_on: date | None = None,
+) -> Strain:
+    """A RAT strain (as Clostridium tetani's entry) accepted in the lab: the test lab's notice
+    covers every RAT at its main workplace (labs/tests/conftest.py)."""
+    deposit = make_deposit(
+        "checking",
+        name_as_received="Mockia vulgaris R1",
+        received_on=received_on or permit_today(),
+    )
+    rat = RestrictionInput(RestrictionKind.CZ_RAT, RAT_ENTRY, diagnostic_culture=diagnostic)
+    with as_actor(curator):
+        accepted = deposits.deposit_accept(
+            access=access_for(curator), deposit=deposit, facts=facts(mockia, restrictions=[rat])
+        )
+    assert accepted.strain is not None
+    return accepted.strain
+
+
+@pytest.mark.rule("R-RAT-02")
+def test_a_rat_is_preserved_only_into_a_workplace_whose_notice_names_it(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    box: StorageUnit,
+    curator: User,
+    technician: User,
+    as_technician: AuditContext,
+) -> None:
+    strain = rat_strain(make_deposit, mockia, curator)
+    freezer = StorageUnit.objects.get(pk=box.path[0])
+    with as_actor(curator):
+        second = labs.workplace_create(lab=lab, name="Second suite", location="Room 2")
+        storage.unit_set_workplace(access=access_for(curator), unit=freezer, workplace=second)
+    with pytest.raises(NoticeRequired) as refused:
+        preserve(technician, passage0(strain), vial_count=1, box=box)
+    assert refused.value.detail == (
+        f"No notice of the lab to SÚJB covers {RAT_ENTRY} at this workplace."
+    )
+    assert not Vial.objects.filter(batch__strain=strain).exists()
+    with as_actor(curator):
+        biosafety.rat_notice_create(
+            lab=lab,
+            workplace=second,
+            notified_on=permit_today() - timedelta(days=14),
+            reference="SÚJB/RAT/second",
+            agents=[RAT_ENTRY],
+        )
+    assert preserve(technician, passage0(strain), vial_count=1, box=box).vial_count_created == 1
+
+
+@pytest.mark.rule("R-RAT-01")
+def test_a_rat_held_after_its_notice_ended_takes_no_new_work(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    technician: User,
+    as_technician: AuditContext,
+) -> None:
+    strain = rat_strain(make_deposit, mockia, curator)
+    with as_actor(curator):
+        for notice in RatNotice.objects.filter(lab=lab):
+            biosafety.rat_notice_end(notice=notice, ended_on=permit_today(), reason="Wrong.")
+    with pytest.raises(NoticeRequired):
+        services.passage_subculture(access=access_for(technician), parent=passage0(strain))
+    with pytest.raises(NoticeRequired):
+        preserve(technician, passage0(strain), vial_count=1)
+
+
+@pytest.mark.rule("R-RAT-03")
+def test_a_diagnostic_culture_is_grown_without_a_notice_for_30_days(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    technician: User,
+    as_technician: AuditContext,
+) -> None:
+    with as_actor(curator):
+        for notice in RatNotice.objects.filter(lab=lab):
+            biosafety.rat_notice_end(notice=notice, ended_on=permit_today(), reason="Wrong.")
+        biosafety.diagnostic_designation_create(
+            lab=lab,
+            workplace=Workplace.objects.get(lab=lab),
+            basis="Reference laboratory (invented example)",
+            valid_from=permit_today() - timedelta(days=30),
+        )
+    # Received ten days ago (Mirek's decision of 2026-12-02: the 30 days count from receipt).
+    received = permit_today() - timedelta(days=10)
+    strain = rat_strain(make_deposit, mockia, curator, diagnostic=True, received_on=received)
+    day_29 = datetime.combine(received + timedelta(days=29), time(0, 30), tzinfo=PERMIT_TIME_ZONE)
+    with time_machine.travel(day_29, tick=False):
+        services.passage_subculture(access=access_for(technician), parent=passage0(strain))
+    # 23:30 UTC the day before is 00:30 on day 30 in Prague: over by the Czech day.
+    day_30 = datetime.combine(received + timedelta(days=30), time(0, 30), tzinfo=PERMIT_TIME_ZONE)
+    with (
+        time_machine.travel(day_30, tick=False),
+        pytest.raises(DiagnosticCultureOverdue) as refused,
+    ):
+        services.passage_subculture(access=access_for(technician), parent=passage0(strain))
+    last = (received + timedelta(days=29)).isoformat()
+    assert refused.value.detail == (
+        f"This culture from a diagnostic sample was held without a notice until {last}:"
+        " destroy it, ship it or notify SÚJB."
+    )

@@ -1,18 +1,25 @@
 from datetime import date
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from cultures.biosafety.models import (
     COUNTED_UNITS,
     AuthorisationKind,
     DestructionMethod,
+    DiagnosticDesignation,
     Issuer,
     LabAuthorisation,
     PermitAgent,
     QuantityUnit,
+    RatNotice,
+    RatNoticeAgent,
 )
-from cultures.biosafety.policy import written
+from cultures.biosafety.policy import handled_from, written
 from cultures.biosafety.selectors import Standing
+
+# Where a permit stands on the view's day (selectors.Standing).
+PERMIT_STANDINGS = [(s.value, s.value) for s in Standing]
 
 
 class PermitAgentOutputSerializer(serializers.ModelSerializer[PermitAgent]):
@@ -52,9 +59,7 @@ class LabPermitOutputSerializer(serializers.ModelSerializer[LabAuthorisation]):
         choices=DestructionMethod.choices, allow_blank=True, read_only=True
     )
     # Annotated by selectors.permit_list for the same Czech day.
-    standing = serializers.ChoiceField(
-        choices=[(s.value, s.value) for s in Standing], read_only=True
-    )
+    standing = serializers.ChoiceField(choices=PERMIT_STANDINGS, read_only=True)
     last_valid_day = serializers.DateField(allow_null=True, read_only=True)
     days_left = serializers.SerializerMethodField()
     # #170: what the permit covers. Empty: it covers no agent until staff record them.
@@ -92,3 +97,67 @@ class LabPermitOutputSerializer(serializers.ModelSerializer[LabAuthorisation]):
 
 
 _IN_FORCE = frozenset({Standing.VALID.value, Standing.EXPIRES_SOON.value})
+
+
+# Where a RAT notice stands on the view's day (#181).
+NOTICE_STANDINGS = [("waiting", "waiting"), ("in_force", "in_force"), ("ended", "ended")]
+
+
+class RatNoticeAgentOutputSerializer(serializers.ModelSerializer[RatNoticeAgent]):
+    entry_code = serializers.CharField(source="list_entry.code", read_only=True)
+    entry_name = serializers.CharField(source="list_entry.name", read_only=True)
+
+    class Meta:
+        model = RatNoticeAgent
+        fields = ("entry_code", "entry_name")
+        read_only_fields = fields
+
+
+class RatNoticeOutputSerializer(serializers.ModelSerializer[RatNotice]):
+    """A lab's notice to SÚJB of the RAT it handles at a workplace (#181), where it stands on
+    the view's Czech day: waiting for its 14 days, in force, or ended."""
+
+    workplace = serializers.CharField(source="workplace.name", read_only=True)
+    # The first day its agents are handled: day 14 counting the delivery day as day 1 (act
+    # 281/2002 Sb., § 17a(1); decision of 2026-12-02).
+    handled_from = serializers.SerializerMethodField()
+    standing = serializers.SerializerMethodField()
+    agents = RatNoticeAgentOutputSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = RatNotice
+        fields = (
+            "public_id",
+            "workplace",
+            "reference",
+            "notified_on",
+            "handled_from",
+            "standing",
+            "ended_on",
+            "end_reason",
+            "agents",
+        )
+        read_only_fields = fields
+
+    @extend_schema_field(serializers.DateField())
+    def get_handled_from(self, obj: RatNotice) -> date:
+        return handled_from(obj.notified_on)
+
+    @extend_schema_field(serializers.ChoiceField(choices=NOTICE_STANDINGS))
+    def get_standing(self, obj: RatNotice) -> str:
+        today: date = self.context["today"]
+        if obj.ended_on is not None and obj.ended_on <= today:
+            return "ended"
+        return "in_force" if self.get_handled_from(obj) <= today else "waiting"
+
+
+class DiagnosticDesignationOutputSerializer(serializers.ModelSerializer[DiagnosticDesignation]):
+    """A workplace of the lab as a reference or diagnostic laboratory (#181; act 281/2002 Sb.,
+    § 17a(4) b))."""
+
+    workplace = serializers.CharField(source="workplace.name", read_only=True)
+
+    class Meta:
+        model = DiagnosticDesignation
+        fields = ("public_id", "workplace", "basis", "valid_from", "ended_on", "end_reason")
+        read_only_fields = fields

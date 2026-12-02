@@ -176,6 +176,22 @@ LAB_AUTHORISATION_AGENTS_RECORDED = register(
 LAB_AUTHORISATION_ENDED = register(
     EventType("lab_authorisation_ended", "{actor} ended a permit", reason_required=True)
 )
+# #181: a lab's notice to SÚJB that it will first handle a RAT, for a workplace, and its end;
+# a lab designated a reference or diagnostic laboratory (act 281/2002 Sb., § 17a(4) b)).
+RAT_NOTICE_ADDED = register(EventType("rat_notice_added", "{actor} recorded a RAT notice"))
+RAT_NOTICE_ENDED = register(
+    EventType("rat_notice_ended", "{actor} ended a RAT notice", reason_required=True)
+)
+DIAGNOSTIC_DESIGNATION_ADDED = register(
+    EventType("diagnostic_designation_added", "{actor} recorded a diagnostic designation")
+)
+DIAGNOSTIC_DESIGNATION_ENDED = register(
+    EventType(
+        "diagnostic_designation_ended",
+        "{actor} ended a diagnostic designation",
+        reason_required=True,
+    )
+)
 
 # Strains (#11). Every event names its strain in strain_id (ADR 0008, D13).
 STRAIN_CREATED = register(EventType("strain_created", "{actor} accessioned {accession_number}"))
@@ -682,6 +698,8 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "gmo_category",
             "ended_at",
             "end_reason",
+            # #181: a RAT culture from a diagnostic sample, held without a notice.
+            "diagnostic_culture",
         ),
     ),
     # #105. The reasons are free text that names nobody; the people are user ids.
@@ -810,6 +828,41 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "list_entry_id",
             "quantity",
             "unit",
+        ),
+    ),
+    # #181: RAT notices, their agents and diagnostic designations. Reasons name nobody.
+    "biosafety_ratnotice": RowAudit(
+        label="biosafety.ratnotice",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "workplace_id",
+            "notified_on",
+            "reference",
+            "ended_on",
+            "end_reason",
+        ),
+    ),
+    "biosafety_ratnoticeagent": RowAudit(
+        label="biosafety.ratnoticeagent",
+        audited=("id", "public_id", "created_at", "updated_at", "notice_id", "list_entry_id"),
+    ),
+    "biosafety_diagnosticdesignation": RowAudit(
+        label="biosafety.diagnosticdesignation",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "workplace_id",
+            "basis",
+            "valid_from",
+            "ended_on",
+            "end_reason",
         ),
     ),
     # Deposits (#10, #12). The depositor holds ids and its institution, an organisation; the

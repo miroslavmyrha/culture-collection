@@ -673,6 +673,26 @@ def _held_agents(
 # --- transfers between workplaces ------------------------------------------------------------
 
 
+def _vial_workplace_id(vial: Vial) -> int | None:
+    """The workplace a vial counts in now, or None when it counts nowhere (#181: a revived RAT
+    needs the notice of that workplace)."""
+    workplace = _resolve(vial)[0]
+    return None if workplace is None else workplace.pk
+
+
+def _new_vials_workplace_id(lab_id: int, box: StorageUnit | None) -> int | None:
+    """The workplace new vials will count in: the box's, or the lab's only workplace (#181: a
+    preserved RAT needs the notice of that workplace)."""
+    if box is not None:
+        found = _unit_workplace(box)
+        if found is not None:
+            return found.pk
+    places = list(
+        Workplace.objects.filter(lab_id=lab_id).order_by("pk").values_list("pk", flat=True)[:2]
+    )
+    return places[0] if len(places) == 1 else None
+
+
 def register_workplaces_locked(vials: Sequence[Vial]) -> dict[int, Workplace | None]:
     """Where each vial of a VRAT or RAT strain counts now, read before a move (the caller holds
     the lab lock); None for one that counted nowhere yet. Vials of other strains are left out

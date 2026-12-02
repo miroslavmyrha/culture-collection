@@ -74,7 +74,7 @@ class Call:
             "growth": {"temperature_low_c": 30, "atmosphere": "aerobic", "reason": "sheet"},
             "add_restriction": {
                 "kind": "cz_rat",
-                "reference": "Příloha 2, bod 3",
+                "reference": "annex-2 I.II 3",
                 "reason": "listed",
             },
             "propose_risk_group": {

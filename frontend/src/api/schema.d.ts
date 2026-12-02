@@ -882,6 +882,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/diagnostic-designations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_diagnostic_designations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/diagnostic-designations/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_diagnostic_designations_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/documents/{public_id}/": {
         parameters: {
             query?: never;
@@ -1142,6 +1174,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["labs_permits_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/rat-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_rat_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/rat-notices/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_rat_notices_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3433,6 +3497,21 @@ export interface components {
             readonly label: string;
         };
         /**
+         * @description A workplace of the lab as a reference or diagnostic laboratory (#181; act 281/2002 Sb.,
+         *     § 17a(4) b)).
+         */
+        DiagnosticDesignationOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly basis: string;
+            /** Format: date */
+            readonly valid_from: string;
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+        };
+        /**
          * @description * `restriction_missing` - restriction_missing
          *     * `restriction_unlisted` - restriction_unlisted
          *     * `risk_group_differs` - risk_group_differs
@@ -3672,7 +3751,7 @@ export interface components {
             readonly ended_on: string | null;
             readonly end_reason: string;
             readonly destruction_method: components["schemas"]["DestructionMethod"] | components["schemas"]["BlankEnum"];
-            readonly standing: components["schemas"]["StandingEnum"];
+            readonly standing: components["schemas"]["Standing"];
             /** Format: date */
             readonly last_valid_day: string | null;
             /**
@@ -4585,6 +4664,36 @@ export interface components {
          * @enum {string}
          */
         RankEnum: "domain" | "kingdom" | "phylum" | "class" | "order" | "family" | "genus" | "species" | "subspecies" | "variety" | "form";
+        RatNoticeAgentOutput: {
+            readonly entry_code: string;
+            readonly entry_name: string;
+        };
+        /**
+         * @description A lab's notice to SÚJB of the RAT it handles at a workplace (#181), where it stands on
+         *     the view's Czech day: waiting for its 14 days, in force, or ended.
+         */
+        RatNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly reference: string;
+            /** Format: date */
+            readonly notified_on: string;
+            /** Format: date */
+            readonly handled_from: string;
+            readonly standing: components["schemas"]["RatNoticeStanding"];
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+            readonly agents: components["schemas"]["RatNoticeAgentOutput"][];
+        };
+        /**
+         * @description * `waiting` - waiting
+         *     * `in_force` - in_force
+         *     * `ended` - ended
+         * @enum {string}
+         */
+        RatNoticeStanding: "waiting" | "in_force" | "ended";
         ReasonInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
@@ -4808,6 +4917,8 @@ export interface components {
             /** @default  */
             act: string;
             gmo_category?: number | null;
+            /** @default false */
+            diagnostic_culture: boolean;
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
@@ -4821,6 +4932,8 @@ export interface components {
             /** @default  */
             act: string;
             gmo_category?: number | null;
+            /** @default false */
+            diagnostic_culture: boolean;
         };
         /**
          * @description * `cz_vrat` - Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1
@@ -5121,7 +5234,7 @@ export interface components {
          *     * `valid` - valid
          * @enum {string}
          */
-        StandingEnum: "ended" | "expired" | "not_yet_valid" | "expires_soon" | "valid";
+        Standing: "ended" | "expired" | "not_yet_valid" | "expires_soon" | "valid";
         /**
          * @description * `second_factor` - second_factor
          *     * `enrol` - enrol
@@ -5602,12 +5715,14 @@ export interface components {
          *     * `lab_permit_expiring` - lab_permit_expiring
          *     * `lab_permit_agents_missing` - lab_permit_agents_missing
          *     * `vials_under_ended_permit` - vials_under_ended_permit
+         *     * `rat_without_notice` - rat_without_notice
+         *     * `diagnostic_culture_due` - diagnostic_culture_due
          *     * `vials_to_destroy` - vials_to_destroy
          *     * `destruction_to_confirm` - destruction_to_confirm
          *     * `register_to_sign` - register_to_sign
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign";
+        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -9227,6 +9342,113 @@ export interface operations {
             };
         };
     };
+    labs_diagnostic_designations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticDesignationOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_diagnostic_designations_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticDesignationOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_documents_retrieve: {
         parameters: {
             query?: never;
@@ -10806,6 +11028,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabPermitOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_rat_notices_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatNoticeOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_rat_notices_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatNoticeOutput"];
                 };
             };
             401: {

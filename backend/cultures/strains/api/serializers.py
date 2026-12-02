@@ -407,6 +407,9 @@ class RestrictionInputSerializer(serializers.Serializer[None]):
     gmo_category = serializers.IntegerField(
         min_value=1, max_value=4, required=False, allow_null=True, default=None
     )
+    # #181: a RAT culture from a diagnostic sample held without a notice, in a reference or
+    # diagnostic laboratory, for less than 30 days (act 281/2002 Sb., § 17a(4) b)).
+    diagnostic_culture = serializers.BooleanField(required=False, default=False)
 
 
 class StrainFactsInputSerializer(serializers.Serializer[None]):

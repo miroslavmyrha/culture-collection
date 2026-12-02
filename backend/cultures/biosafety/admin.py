@@ -29,9 +29,11 @@ from .models import (
     ISSUER_OF,
     AuthorisationKind,
     DestructionMethod,
+    DiagnosticDesignation,
     LabAuthorisation,
     PermitAgent,
     QuantityUnit,
+    RatNotice,
 )
 
 if TYPE_CHECKING:
@@ -40,12 +42,20 @@ if TYPE_CHECKING:
     AgentFormBase = forms.ModelForm[PermitAgent]
     AgentInlineBase = admin.TabularInline[PermitAgent, LabAuthorisation]
     AgentFormSetBase = BaseInlineFormSet[PermitAgent, LabAuthorisation, Any]
+    NoticeFormBase = forms.ModelForm[RatNotice]
+    NoticeAdminBase = admin.ModelAdmin[RatNotice]
+    DesignationFormBase = forms.ModelForm[DiagnosticDesignation]
+    DesignationAdminBase = admin.ModelAdmin[DiagnosticDesignation]
 else:
     AuthorisationFormBase = forms.ModelForm
     AuthorisationAdminBase = admin.ModelAdmin
     AgentFormBase = forms.ModelForm
     AgentInlineBase = admin.TabularInline
     AgentFormSetBase = BaseInlineFormSet
+    NoticeFormBase = forms.ModelForm
+    NoticeAdminBase = admin.ModelAdmin
+    DesignationFormBase = forms.ModelForm
+    DesignationAdminBase = admin.ModelAdmin
 
 REASON_HELP = (
     "Why the permit ended, for example 'revoked by decision 2026-114'. Stored for good:"
@@ -272,3 +282,148 @@ class LabAuthorisationAdmin(AuthorisationAdminBase):
         agents = new_agents(formset)
         if agents:
             services.authorisation_agents_record(authorisation=form.instance, agents=agents)
+
+
+def _in_audit(request: HttpRequest) -> Any:
+    actor = request.user if isinstance(request.user, User) else None
+    return audit_context(channel=Channel.WEB, actor=actor)
+
+
+def _codes(text: str) -> list[str]:
+    """One entry code a line, blank lines left out."""
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+class NoticeForm(NoticeFormBase):
+    """A RAT notice (#181): the agents are entered with it, one entry code a line; afterwards
+    only its end."""
+
+    agents = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 4}),
+        required=False,
+        help_text=(
+            "The RAT the notice names, one entry of annex 2 of decree 474/2002 Sb. a line, as"
+            " the app writes it: 'annex-2 I.II 3'."
+        ),
+    )
+
+    class Meta:
+        model = RatNotice
+        fields = ("lab", "workplace", "notified_on", "reference", "ended_on", "end_reason")
+        help_texts = {
+            "notified_on": "The day the notice reached SÚJB. Its agents are handled from the"
+            " 14th day after it.",
+            "reference": "SÚJB's reference of the notice.",
+            "end_reason": "Why the notice ended, for example 'entered in error'. Name no person.",
+        }
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean() or {}
+        if self.instance.pk is None:
+            try:
+                services.rat_notice_check(_codes(data.get("agents") or ""))
+            except services.InvalidNotice as refused:
+                self.add_error("agents", str(refused.detail))
+        return data
+
+
+@admin.register(RatNotice)
+class RatNoticeAdmin(NoticeAdminBase):
+    form = NoticeForm
+    list_display = ("lab", "workplace", "reference", "notified_on", "ended_on")
+    search_fields = ("reference", "lab__name", "lab__code")
+    ordering = ("lab__name", "-notified_on")
+
+    def get_fields(self, request: HttpRequest, obj: RatNotice | None = None) -> tuple[str, ...]:
+        if obj is None:
+            return ("lab", "workplace", "notified_on", "reference", "agents")
+        return ("lab", "workplace", "notified_on", "reference", "covers", "ended_on", "end_reason")
+
+    def get_readonly_fields(self, request: HttpRequest, obj: RatNotice | None = None) -> list[str]:
+        if obj is None:
+            return []
+        fixed = ["lab", "workplace", "notified_on", "reference", "covers"]
+        return [*fixed, "ended_on", "end_reason"] if obj.ended_on is not None else fixed
+
+    @admin.display(description="agents the notice covers")
+    def covers(self, obj: RatNotice) -> str:
+        agents = obj.agents.select_related("list_entry").order_by("pk")
+        return ", ".join(a.list_entry.code for a in agents)
+
+    def has_delete_permission(self, request: HttpRequest, obj: RatNotice | None = None) -> bool:
+        return False
+
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        with _in_audit(request):
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(self, request: HttpRequest, obj: RatNotice, form: Any, change: bool) -> None:
+        data = form.cleaned_data
+        if not change:
+            created = services.rat_notice_create(
+                lab=data["lab"],
+                workplace=data["workplace"],
+                notified_on=data["notified_on"],
+                reference=data["reference"],
+                agents=_codes(data.get("agents") or ""),
+            )
+            obj.pk, obj.public_id = created.pk, created.public_id
+            return
+        if data.get("ended_on") and "ended_on" in form.changed_data:
+            services.rat_notice_end(
+                notice=obj, ended_on=data["ended_on"], reason=data.get("end_reason") or ""
+            )
+
+
+@admin.register(DiagnosticDesignation)
+class DiagnosticDesignationAdmin(DesignationAdminBase):
+    list_display = ("lab", "workplace", "basis", "valid_from", "ended_on")
+    ordering = ("lab__name", "-valid_from")
+    fields = ("lab", "workplace", "basis", "valid_from", "ended_on", "end_reason")
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: DiagnosticDesignation | None = None
+    ) -> list[str]:
+        if obj is None:
+            return ["ended_on", "end_reason"]
+        fixed = ["lab", "workplace", "basis", "valid_from"]
+        return [*fixed, "ended_on", "end_reason"] if obj.ended_on is not None else fixed
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: DiagnosticDesignation | None = None
+    ) -> bool:
+        return False
+
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        with _in_audit(request):
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(
+        self, request: HttpRequest, obj: DiagnosticDesignation, form: Any, change: bool
+    ) -> None:
+        data = form.cleaned_data
+        if not change:
+            created = services.diagnostic_designation_create(
+                lab=data["lab"],
+                workplace=data["workplace"],
+                basis=data["basis"],
+                valid_from=data["valid_from"],
+            )
+            obj.pk, obj.public_id = created.pk, created.public_id
+            return
+        if data.get("ended_on") and "ended_on" in form.changed_data:
+            services.diagnostic_designation_end(
+                designation=obj, ended_on=data["ended_on"], reason=data.get("end_reason") or ""
+            )

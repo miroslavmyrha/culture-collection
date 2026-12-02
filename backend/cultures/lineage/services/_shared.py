@@ -1,7 +1,7 @@
 """Shared by the lineage services: entity names, input checks, locks, the vial's edge."""
 
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -12,14 +12,22 @@ from cultures.audit.events import Change, record_event
 from cultures.audit.registry import (
     VIAL_STATUS_CHANGED,
 )
-from cultures.biosafety.models import RegulatoryListEntry
-from cultures.biosafety.policy import NEEDS_PERMIT, Within, require_agents, require_within
+from cultures.biosafety.models import RegulatoryListEntry, RestrictionKind
+from cultures.biosafety.policy import (
+    NEEDS_PERMIT,
+    RatAgent,
+    Within,
+    require_agents,
+    require_notified,
+    require_within,
+)
 from cultures.core.constraints import arbitrated
 from cultures.core.exceptions import DomainError, NotFound, RuleViolation
 from cultures.labs.access import Access
 from cultures.storage.models import StorageUnit
 from cultures.storage.policy import may_store
 from cultures.strains.models import Strain, StrainRestriction, StrainStatus
+from cultures.strains.selectors import diagnostic_start
 
 from ..models import (
     EDGES,
@@ -222,17 +230,24 @@ def _register_line(
 HELD_FOR_PERMIT: frozenset[VialStatus] = HELD | {VialStatus.TO_DESTROY}
 
 
-def permit_entries(strain: Strain) -> list[tuple[str, RegulatoryListEntry | None]]:
-    """The strain's active restrictions of a kind a permit covers, each with its list entry.
-    Caller holds the strain."""
-    return [
-        (r.kind, r.list_entry)
-        for r in StrainRestriction.objects.filter(
-            strain=strain, ended_at__isnull=True, kind__in=sorted(NEEDS_PERMIT)
+def _gated_restrictions(strain: Strain) -> list[StrainRestriction]:
+    """The strain's active restrictions a permit (#170) or a RAT notice (#181) gates, each with
+    its list entry: one query for both. Caller holds the strain."""
+    return list(
+        StrainRestriction.objects.filter(
+            strain=strain,
+            ended_at__isnull=True,
+            kind__in=sorted({*NEEDS_PERMIT, RestrictionKind.CZ_RAT}),
         )
         .select_related("list_entry__list")
         .order_by("pk")
-    ]
+    )
+
+
+def permit_entries(strain: Strain) -> list[tuple[str, RegulatoryListEntry | None]]:
+    """The strain's active restrictions of a kind a permit covers, each with its list entry.
+    Caller holds the strain."""
+    return [(r.kind, r.list_entry) for r in _gated_restrictions(strain) if r.kind in NEEDS_PERMIT]
 
 
 def held_of_agent(lab_id: int, entry: RegulatoryListEntry) -> int:
@@ -251,16 +266,43 @@ def held_of_agent(lab_id: int, entry: RegulatoryListEntry) -> int:
     )
 
 
+def _rat_agent(r: StrainRestriction) -> RatAgent:
+    """A RAT restriction as policy.require_notified asks it (#181): a culture from a diagnostic
+    sample counts its 30 days from the day the lab received the sample."""
+    return RatAgent(r.list_entry, None, diagnostic_start(r) if r.diagnostic_culture else None)
+
+
+def _require_rat_notices(
+    lab_id: int,
+    gated: list[StrainRestriction],
+    workplace: Callable[[], int | None] | None,
+) -> None:
+    """The RAT among `gated` need the lab's notice (#181); the workplace is asked only then."""
+    rats = [_rat_agent(r) for r in gated if r.kind == RestrictionKind.CZ_RAT]
+    if not rats:
+        return
+    where = None if workplace is None else workplace()
+    require_notified(lab_id=lab_id, agents=rats, workplace_id=where)
+
+
 def require_permit_scope(
-    strain: Strain, *, adding: int = 0, confirmed: bool = False
+    strain: Strain,
+    *,
+    adding: int = 0,
+    confirmed: bool = False,
+    workplace: Callable[[], int | None] | None = None,
 ) -> list[Within]:
     """A new use of a strain's material stays within the lab's permits (#170): each agent covered
     by a permit valid today, and a batch of `adding` vials within each agent's quantity. After
     the permit ends nothing new is grown or preserved: the vials are handed over or destroyed
-    (act 281/2002 Sb., § 13 k)). Returns what a person confirmed, for the event. Caller holds
-    the lab lock."""
-    entries = permit_entries(strain)
+    (act 281/2002 Sb., § 13 k)). A RAT needs the lab's notice to SÚJB made 14 days before (#181),
+    at the workplace `workplace` gives when the use has a place (asked only for a RAT), or a
+    diagnostic culture within its 30 days. Returns what a person confirmed, for the event.
+    Caller holds the lab lock."""
+    gated = _gated_restrictions(strain)
+    entries = [(r.kind, r.list_entry) for r in gated if r.kind in NEEDS_PERMIT]
     require_agents(lab_id=strain.lab_id, agents=[(kind, entry, None) for kind, entry in entries])
+    _require_rat_notices(strain.lab_id, gated, workplace)
     if adding == 0:
         return []
     return require_within(

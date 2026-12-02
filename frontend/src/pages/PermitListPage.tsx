@@ -2,6 +2,7 @@ import { getRouteApi } from '@tanstack/react-router'
 import { PageTitle, Typography } from '@/components/ui'
 import { LabGate } from '@/features/labs/components/LabGate'
 import { PermitList } from '@/features/permits/components/PermitList'
+import { Designations, RatNotices } from '@/features/permits/components/RatNotices'
 import { canSeePermits } from '@/lib/roles'
 
 const route = getRouteApi('/_authenticated/labs/$labId/permits')
@@ -24,6 +25,22 @@ export function PermitListPage() {
                   the lab holds a valid permit of its kind. This list is read only: staff record a permit and its end in the Django admin.
                 </Typography>
                 <PermitList labId={labId} />
+                <Typography component="h2" variant="h5" sx={{ mt: 4, mb: 1 }}>
+                  Notices of RAT to SÚJB
+                </Typography>
+                <Typography sx={{ mb: 2 }}>
+                  A lab notifies SÚJB 14 days before it first handles a risky agent (RAT), for the workplace where it handles it. A RAT is accepted, grown and
+                  preserved only from day 14 of the notice that names it, the day it reached SÚJB being day 1.
+                </Typography>
+                <RatNotices labId={labId} />
+                <Typography component="h2" variant="h5" sx={{ mt: 4, mb: 1 }}>
+                  Reference or diagnostic workplaces
+                </Typography>
+                <Typography sx={{ mb: 2 }}>
+                  A workplace designated a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice for less than 30 days
+                  from its receipt; after them it is destroyed, shipped or notified.
+                </Typography>
+                <Designations labId={labId} />
               </>
             ) : (
               <Typography>Only managers see the lab&apos;s permits.</Typography>

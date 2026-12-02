@@ -8,10 +8,16 @@ by the run that finds a permit in force without them.
 from dataclasses import dataclass
 from datetime import date
 
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, Workplace
 
 from . import services
-from .models import AuthorisationKind, DestructionMethod, LabAuthorisation, PermitAgent
+from .models import (
+    AuthorisationKind,
+    DestructionMethod,
+    LabAuthorisation,
+    PermitAgent,
+    RatNotice,
+)
 from .services import NewAgent
 
 __all__ = ["NewAgent", "SeedAuthorisation", "authorisation"]
@@ -53,3 +59,13 @@ def authorisation(lab: Lab, data: SeedAuthorisation) -> LabAuthorisation:
             authorisation=found, ended_on=data.ended_on, reason=data.end_reason
         )
     return found
+
+
+def rat_notice(
+    lab: Lab, place: Workplace, *, reference: str, notified_on: date, agents: tuple[str, ...]
+) -> RatNotice:
+    """The lab's notice to SÚJB for `place` (#181), recorded once, with its event."""
+    found = RatNotice.objects.filter(lab=lab, reference=reference).first()
+    return found or services.rat_notice_create(
+        lab=lab, workplace=place, notified_on=notified_on, reference=reference, agents=agents
+    )

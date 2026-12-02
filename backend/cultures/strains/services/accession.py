@@ -17,7 +17,13 @@ from cultures.audit.registry import (
     STRAIN_RECLASSIFIED,
 )
 from cultures.biosafety.models import RegulatoryListEntry
-from cultures.biosafety.policy import require_agents, require_authorisation
+from cultures.biosafety.policy import (
+    permit_today,
+    require_agents,
+    require_authorisation,
+    require_designated_for,
+    require_notified,
+)
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict
 from cultures.growth.services import Growth, growth_fields, growth_of, growth_values, locked_growth
@@ -52,6 +58,7 @@ from ._shared import (
     _entry_code,
     _entry_of,
     _locked_strain,
+    _rat_agents,
     _require_cz_agent,
     _restriction_values,
     check_partial_date,
@@ -89,6 +96,9 @@ class NewStrain:
     # kept as former_number and the strain takes the next number.
     legacy_seq: int | None = None
     former_number: str = ""
+    # #181: the day the lab received the sample, from its deposit: a culture from a diagnostic
+    # sample counts its 30 days without a notice from it. Today for a direct accession.
+    received_on: date | None = None
 
 
 def _checked(data: NewStrain) -> NewStrain:
@@ -163,6 +173,21 @@ def _taken_seq(lab: Lab, seq: int) -> int:
     return seq
 
 
+def _require_rat_notices(
+    lab_id: int,
+    restrictions: Sequence[RestrictionInput],
+    entries: Sequence[RegulatoryListEntry | None],
+    received_on: date,
+) -> None:
+    """#181: a RAT only after the lab's notice to SÚJB, or as a diagnostic culture of a
+    designated lab (act 281/2002 Sb., § 17a(1), (4) b)). Caller holds the lab lock."""
+    for i, r in enumerate(restrictions):
+        if r.diagnostic_culture:
+            require_designated_for(lab_id, attr=f"restrictions.{i}.diagnostic_culture")
+    pairs = list(zip(restrictions, entries, strict=True))
+    require_notified(lab_id=lab_id, agents=_rat_agents(pairs, "restrictions.", received_on))
+
+
 def strain_create(*, access: Access, lab: Lab, data: NewStrain) -> Strain:
     """A curator's direct accession (ADR 0008, D8, until deposit intake exists): the strain
     is active at once and gets its number, "<lab code> <seq>", which never changes."""
@@ -218,6 +243,9 @@ def strain_create(*, access: Access, lab: Lab, data: NewStrain) -> Strain:
                 (r.kind, entry, f"restrictions.{i}.reference")
                 for i, (r, entry) in enumerate(zip(data.restrictions, entries, strict=True))
             ],
+        )
+        _require_rat_notices(
+            locked_lab.pk, data.restrictions, entries, data.received_on or permit_today()
         )
         for r, entry in zip(data.restrictions, entries, strict=True):
             StrainRestriction.objects.create(
