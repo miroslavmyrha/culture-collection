@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { components } from '@/api/schema'
+import { day as czechDay } from '@/lib/dates'
 import { pageDefaults } from '@/lib/paging'
 
 export type Reveal = components['schemas']['RevealLogEntry']
@@ -33,12 +34,11 @@ export function personName(person: RevealPerson | null): string {
   return name === '' ? person.username : `${name} (${person.username})`
 }
 
-/** The first and the last day of the month of `today`, as YYYY-MM-DD in the browser's calendar. */
+/** The first and the last day of the month of `today`, as YYYY-MM-DD of the Czech day (#337). */
 const pad = (n: number) => String(n).padStart(2, '0')
 
 export function monthOf(today: Date): { since: string; until: string } {
-  const year = today.getFullYear()
-  const month = today.getMonth() + 1
-  const last = new Date(year, month, 0).getDate()
+  const [year = 0, month = 0] = czechDay(today.toISOString()).split('-').map(Number)
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
   return { since: `${year}-${pad(month)}-01`, until: `${year}-${pad(month)}-${pad(last)}` }
 }

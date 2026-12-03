@@ -49,9 +49,9 @@ describe('StrainHistory', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      '2026-10-23 12:05You asked for vials in request 2026/3',
-      '2026-10-22 08:00user 0b9a4c7e placed vial MYC 42 / 1 / 1',
-      '2026-10-01 08:00command:seed_dev accessioned MYC 42',
+      '2026-10-23 14:05You asked for vials in request 2026/3',
+      '2026-10-22 10:00user 0b9a4c7e placed vial MYC 42 / 1 / 1',
+      '2026-10-01 10:00command:seed_dev accessioned MYC 42',
     ])
     expect(within(list).getByRole('link', { name: 'asked for vials in request 2026/3' })).toHaveAttribute('href', `/labs/${LAB_ID}/requests/${REQUEST_ID}`)
     // A line about the strain itself links nowhere: the reader is on its page.
