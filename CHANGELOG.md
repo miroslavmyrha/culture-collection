@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- Moments show in Prague time and the reveal log's month follows the Czech day whatever the browser's zone: a VRAT access list printed after midnight on a UTC machine showed the day before (#337).
 - Django 6.1.4, with the security fixes of 6.1.3 and 6.1.4 (multipart memory, admin changelist lookups, SQL injection in range and in lookups among them); Dependabot now proposes Python and npm package updates too (#335).
 - A confirmed destruction's register line is tested: an issue with the destruction record as its document (#308).
 - A RAT is accepted, grown and preserved only from day 14 of the lab's notice to SÚJB that names it, at the workplace it is handled; a workplace designated a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice for less than 30 days from its receipt. Ending a notice or a designation takes a reason. Notices and designations show on the permits page; Home lists RAT held without a notice and diagnostic cultures 14 days before their 30 days end (R-RAT-01 to R-RAT-04) (#181).

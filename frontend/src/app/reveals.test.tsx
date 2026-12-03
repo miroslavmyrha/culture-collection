@@ -42,10 +42,7 @@ describe('the reveal log', () => {
     const [first] = rows
     if (first === undefined) throw new Error('no row')
     expect(within(first).getByRole('link', { name: 'MYC 42 / 1 / 2' })).toHaveAttribute('href', expect.stringContaining('/material?vial='))
-    expect(within(first).getByText(new Date('2026-10-20T08:05:00Z').toLocaleString('sv', { dateStyle: 'short', timeStyle: 'short' }))).toHaveAttribute(
-      'datetime',
-      '2026-10-20T08:05:00Z',
-    )
+    expect(within(first).getByText('2026-10-20 10:05')).toHaveAttribute('datetime', '2026-10-20T08:05:00Z')
   })
 
   it('renders no location, even if an answer carried one', async () => {
