@@ -3314,6 +3314,202 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/labs/{lab_public_id}/gmo-authorisations/:
+    get:
+      operationId: labs_gmo_authorisations_list
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GmoAuthorisationOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/:
+    get:
+      operationId: labs_gmo_authorisations_retrieve
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GmoAuthorisationOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/gmos/:
+    get:
+      operationId: labs_gmos_list
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LabGmoOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/gmos/{public_id}/:
+    get:
+      operationId: labs_gmos_retrieve
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabGmoOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/labs/{lab_public_id}/location-grants/:
     get:
       operationId: labs_location_grants_list
@@ -14978,6 +15174,160 @@ components:
       - line
       - sentence
       - severity
+    GmoAuthorisationOutput:
+      type: object
+      description: |-
+        A lab's authorisation for contained use of GMOs at a workplace (#182; act 78/2004 Sb.),
+        where it stands on the view's Czech day.
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        workplace:
+          type: string
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/GmoAuthorisationOutputKindEnum'
+          readOnly: true
+        category:
+          type: integer
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        filed_on:
+          type: string
+          format: date
+          readOnly: true
+        consent_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        effective_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        expires_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        covers_from:
+          type: string
+          format: date
+          readOnly: true
+        last_day:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
+        standing:
+          allOf:
+          - $ref: '#/components/schemas/GmoAuthorisationStanding'
+          readOnly: true
+        ended_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        end_reason:
+          type: string
+          readOnly: true
+        organisms:
+          type: array
+          items:
+            $ref: '#/components/schemas/GmoOrganismOutput'
+          readOnly: true
+        renewals:
+          type: array
+          items:
+            $ref: '#/components/schemas/GmoPermitRenewalOutput'
+          readOnly: true
+      required:
+      - category
+      - consent_on
+      - covers_from
+      - effective_on
+      - end_reason
+      - ended_on
+      - expires_on
+      - filed_on
+      - kind
+      - last_day
+      - organisms
+      - public_id
+      - reference
+      - renewals
+      - standing
+      - workplace
+    GmoAuthorisationOutputKindEnum:
+      enum:
+      - notification
+      - permit
+      type: string
+      description: |-
+        * `notification` - Notification (risk categories 1 and 2)
+        * `permit` - Permit (risk categories 3 and 4)
+    GmoAuthorisationStanding:
+      enum:
+      - waiting
+      - in_force
+      - renewal_pending
+      - ran_out
+      - ended
+      type: string
+      description: |-
+        * `waiting` - waiting
+        * `in_force` - in_force
+        * `renewal_pending` - renewal_pending
+        * `ran_out` - ran_out
+        * `ended` - ended
+    GmoOrganismOutput:
+      type: object
+      properties:
+        name:
+          type: string
+          readOnly: true
+        category:
+          type: integer
+          readOnly: true
+        added_on:
+          type: string
+          format: date
+          readOnly: true
+        risk_assessment:
+          type: string
+          readOnly: true
+      required:
+      - added_on
+      - category
+      - name
+      - risk_assessment
+    GmoPermitRenewalOutput:
+      type: object
+      properties:
+        requested_on:
+          type: string
+          format: date
+          readOnly: true
+        decided_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        renewed_until:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+      required:
+      - decided_on
+      - renewed_until
+      - requested_on
     GrowthInputRequest:
       type: object
       properties:
@@ -15145,6 +15495,20 @@ components:
           maxLength: 60
       required:
       - credential
+    LabGmoOutput:
+      type: object
+      description: One GMO of the lab's list (#182).
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - name
+      - public_id
     LabOutput:
       type: object
       description: A lab and the caller's role in it (annotated by the selector, never
@@ -17932,8 +18296,12 @@ components:
           $ref: '#/components/schemas/RestrictionKind'
         reference:
           type: string
-          minLength: 1
+          default: ''
           maxLength: 100
+        gmo:
+          type: string
+          format: uuid
+          nullable: true
         act:
           type: string
           default: ''
@@ -17953,7 +18321,6 @@ components:
       required:
       - kind
       - reason
-      - reference
     RestrictionBrief:
       type: object
       properties:
@@ -17974,8 +18341,12 @@ components:
           $ref: '#/components/schemas/RestrictionKind'
         reference:
           type: string
-          minLength: 1
+          default: ''
           maxLength: 100
+        gmo:
+          type: string
+          format: uuid
+          nullable: true
         act:
           type: string
           default: ''
@@ -17990,7 +18361,6 @@ components:
           default: false
       required:
       - kind
-      - reference
     RestrictionKind:
       enum:
       - cz_vrat
@@ -19978,6 +20348,8 @@ components:
       - lab_permit_agents_missing
       - vials_under_ended_permit
       - rat_without_notice
+      - gmo_without_authorisation
+      - gmo_permit_expiring
       - diagnostic_culture_due
       - vials_to_destroy
       - destruction_to_confirm
@@ -19998,6 +20370,8 @@ components:
         * `lab_permit_agents_missing` - lab_permit_agents_missing
         * `vials_under_ended_permit` - vials_under_ended_permit
         * `rat_without_notice` - rat_without_notice
+        * `gmo_without_authorisation` - gmo_without_authorisation
+        * `gmo_permit_expiring` - gmo_permit_expiring
         * `diagnostic_culture_due` - diagnostic_culture_due
         * `vials_to_destroy` - vials_to_destroy
         * `destruction_to_confirm` - destruction_to_confirm

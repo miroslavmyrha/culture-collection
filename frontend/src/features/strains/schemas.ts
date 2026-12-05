@@ -99,8 +99,15 @@ export const REFERENCE_HINTS: Record<RestrictionKind, string> = {
   cz_rat: 'The entry in Annex 2 of decree 474/2002 Sb.',
   dual_use: 'The Annex I entry of Regulation (EU) 2021/821, for example 1C351.c',
   quarantine_pest: 'The entry in Annex II of Implementing Regulation (EU) 2019/2072, for example B.2.2',
-  gmo: 'The notification or permit reference under act 78/2004 Sb.',
+  // #182: a GMO is on no list: it is picked from the lab's list of GMOs instead.
+  gmo: "Pick the GMO from the lab's list (act 78/2004 Sb.)",
 }
+
+/** The lab's list of GMOs a GMO restriction picks from (#182). */
+export type LabGmo = Schemas['LabGmoOutput']
+
+/** The options of the GMO select: the lab's GMOs by name, after a prompt. */
+export const gmoOptions = (gmos: readonly LabGmo[]) => [{ value: '', label: 'Choose' }, ...gmos.map((g) => ({ value: g.public_id, label: g.name }))]
 export type StrainDisagreement = Schemas['ListDisagreementOutput']
 export type Disagreement = StrainDisagreement['findings'][number]['disagreement']
 /** What each disagreement with the official lists means, in a few words (#169). */
@@ -169,7 +176,9 @@ const choice = <T extends string>(values: readonly [T, ...T[]], message: string)
 export const restrictionSchema = z
   .object({
     kind: choice(['cz_vrat', 'cz_rat', 'dual_use', 'quarantine_pest', 'gmo'], 'Choose a kind'),
-    reference: required('Enter the list entry').max(100, 'Use at most 100 characters'),
+    reference: z.string().trim().max(100, 'Use at most 100 characters'),
+    // #182: a GMO restriction picks the GMO of the lab's list.
+    gmo: z.string(),
     act: z.string().trim().max(30, 'Use at most 30 characters'),
     gmo_category: z.string(),
     // #181: a RAT culture from a diagnostic sample, held without a notice for less than 30 days.
@@ -178,9 +187,11 @@ export const restrictionSchema = z
   .superRefine((value, ctx) => {
     if (value.kind === 'dual_use' && !value.act) ctx.addIssue({ code: 'custom', path: ['act'], message: 'Enter the act Annex I was read in' })
     if (value.kind === 'gmo' && !value.gmo_category) ctx.addIssue({ code: 'custom', path: ['gmo_category'], message: 'Choose the category' })
+    if (value.kind === 'gmo' && !value.gmo) ctx.addIssue({ code: 'custom', path: ['gmo'], message: "Choose the GMO from the lab's list" })
+    if (value.kind !== 'gmo' && !value.reference) ctx.addIssue({ code: 'custom', path: ['reference'], message: 'Enter the list entry' })
   })
 export type RestrictionForm = z.input<typeof restrictionSchema>
-export const emptyRestriction: RestrictionForm = { kind: 'cz_rat', reference: '', act: '', gmo_category: '', diagnostic_culture: false }
+export const emptyRestriction: RestrictionForm = { kind: 'cz_rat', reference: '', act: '', gmo_category: '', diagnostic_culture: false, gmo: '' }
 
 const isoDay = z.iso.date('Enter a date as YYYY-MM-DD')
 const RISK_GROUP_OF = { '1': 1, '2': 2, '3': 3, '4': 4 } as const satisfies Record<string, RiskGroup>
@@ -256,8 +267,10 @@ export type DeaccessionForm = z.input<ReturnType<typeof deaccessionSchema>>
 export function restrictionBody(value: RestrictionForm) {
   return {
     kind: value.kind,
-    reference: value.reference.trim(),
+    reference: value.kind === 'gmo' ? '' : value.reference.trim(),
     act: value.kind === 'dual_use' ? value.act.trim() : '',
+    // #182: only a GMO picks one of the lab's list.
+    ...(value.kind === 'gmo' ? { gmo: value.gmo } : {}),
     gmo_category: value.kind === 'gmo' && value.gmo_category ? Number(value.gmo_category) : null,
     diagnostic_culture: value.kind === 'cz_rat' && value.diagnostic_culture,
   }

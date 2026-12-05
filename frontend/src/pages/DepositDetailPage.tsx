@@ -47,6 +47,7 @@ function AcceptStep({ labId, deposit }: { labId: string; deposit: Deposit }) {
       submitLabel="Accept and add the strain"
       nameAsReceived={deposit.name_as_received}
       country={isCountry(country) ? country : ''}
+      labId={labId}
       // The mutation also refreshes the lab's strain lists, which show the new strain.
       submit={accept}
     />

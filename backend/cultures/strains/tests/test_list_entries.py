@@ -147,7 +147,7 @@ def test_the_database_refuses_an_entry_on_a_gmo(make_strain: MakeStrain) -> None
         row(
             make_strain(),
             kind=RestrictionKind.GMO,
-            reference="notification 1",
+            reference="S. cerevisiae BY4741 (test GMO)",
             gmo_category=1,
             list_entry=dual_use,
         )

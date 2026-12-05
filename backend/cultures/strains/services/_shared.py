@@ -4,14 +4,15 @@ the locks of a row. The workflows are the modules beside this one.
 
 import re
 import unicodedata
+import uuid
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
 from cultures.biosafety import selectors as biosafety_lists
-from cultures.biosafety.models import RegulatoryListEntry, RestrictionKind
-from cultures.biosafety.policy import RatAgent, permit_today
+from cultures.biosafety.models import LabGmo, RegulatoryListEntry, RestrictionKind
+from cultures.biosafety.policy import GmoAgent, RatAgent, permit_today
 from cultures.core.exceptions import Conflict, DomainError, NotFound, RuleViolation
 
 from ..models import (
@@ -117,6 +118,11 @@ class RestrictionInput:
     gmo_category: int | None = None
     # cz_rat only: a culture from a diagnostic sample held without a notice (#181).
     diagnostic_culture: bool = False
+    # gmo only (#182): the GMO of the lab's list, picked by its public id; a catalogue row or a
+    # seed names it by its name in `reference` instead. Resolved by _resolve_gmos, which fills
+    # `gmo_pk` and writes the GMO's own name into `reference`.
+    gmo: uuid.UUID | None = None
+    gmo_pk: int | None = None
 
 
 def normalised(text: str) -> str:
@@ -163,34 +169,50 @@ def _check_diagnostic(restriction: RestrictionInput, prefix: str) -> None:
         )
 
 
-def check_restriction(restriction: RestrictionInput, prefix: str = "") -> RestrictionInput:
-    """The fields a kind needs, and only those. Returns it normalised."""
-    reference = normalised(restriction.reference)
-    act = normalised(restriction.act)
-    if not reference:
+def _check_reference(restriction: RestrictionInput, reference: str, prefix: str) -> None:
+    if reference:
+        return
+    # #182: a GMO is named as its authorisation names it, it is on no list.
+    if restriction.kind != RestrictionKind.GMO:
         raise InvalidStrain("Enter the list entry.", attr=f"{prefix}reference")
-    if restriction.kind == RestrictionKind.DUAL_USE:
-        if not re.fullmatch(DUAL_USE_ENTRY, reference):
-            raise InvalidStrain(
-                "Enter an Annex I entry of 1C351, 1C353 or 1C354, for example 1C351.c.",
-                attr=f"{prefix}reference",
-            )
-        if not re.fullmatch(EU_ACT, act):
-            raise InvalidStrain(
-                "Enter the act Annex I was read in, for example (EU) 2025/2003.",
-                attr=f"{prefix}act",
-            )
-    elif act:
-        raise InvalidStrain("Only a dual-use item names an act.", attr=f"{prefix}act")
+    if restriction.gmo is None:
+        raise InvalidStrain("Choose the GMO from the lab's list.", attr=f"{prefix}gmo")
+
+
+def _check_act(restriction: RestrictionInput, reference: str, act: str, prefix: str) -> None:
+    if restriction.kind != RestrictionKind.DUAL_USE:
+        if act:
+            raise InvalidStrain("Only a dual-use item names an act.", attr=f"{prefix}act")
+        return
+    if not re.fullmatch(DUAL_USE_ENTRY, reference):
+        raise InvalidStrain(
+            "Enter an Annex I entry of 1C351, 1C353 or 1C354, for example 1C351.c.",
+            attr=f"{prefix}reference",
+        )
+    if not re.fullmatch(EU_ACT, act):
+        raise InvalidStrain(
+            "Enter the act Annex I was read in, for example (EU) 2025/2003.",
+            attr=f"{prefix}act",
+        )
+
+
+def _check_gmo_category(restriction: RestrictionInput, prefix: str) -> None:
     if restriction.kind == RestrictionKind.GMO:
         if restriction.gmo_category not in (1, 2, 3, 4):
             raise InvalidStrain("Choose the category, I to IV.", attr=f"{prefix}gmo_category")
     elif restriction.gmo_category is not None:
         raise InvalidStrain("Only a GMO has a category.", attr=f"{prefix}gmo_category")
+
+
+def check_restriction(restriction: RestrictionInput, prefix: str = "") -> RestrictionInput:
+    """The fields a kind needs, and only those. Returns it normalised."""
+    reference = normalised(restriction.reference)
+    act = normalised(restriction.act)
+    _check_reference(restriction, reference, prefix)
+    _check_act(restriction, reference, act, prefix)
+    _check_gmo_category(restriction, prefix)
     _check_diagnostic(restriction, prefix)
-    return RestrictionInput(
-        restriction.kind, reference, act, restriction.gmo_category, restriction.diagnostic_culture
-    )
+    return replace(restriction, reference=reference, act=act)
 
 
 def _check_reason(reason: str) -> str:
@@ -241,7 +263,42 @@ def _restriction_values(r: StrainRestriction | RestrictionInput) -> dict[str, An
     # #181: named only when set, so every other restriction reads as before.
     if r.diagnostic_culture:
         values["diagnostic_culture"] = True
+
     return values
+
+
+def _gmo_agents(restrictions: Sequence[RestrictionInput], prefix: str) -> list[GmoAgent]:
+    """The GMOs among new restrictions, resolved (_resolve_gmos), as policy.require_contained asks
+    them (#182); `prefix` + the index names the input field."""
+    return [
+        GmoAgent(r.gmo_pk, r.reference, r.gmo_category, f"{prefix}{i}.gmo")
+        for i, r in enumerate(restrictions)
+        if r.kind == RestrictionKind.GMO
+    ]
+
+
+def _resolve_gmos(
+    lab_id: int, restrictions: Sequence[RestrictionInput], prefix: str = ""
+) -> list[RestrictionInput]:
+    """Each GMO restriction with the GMO of the lab's list it names (#182, decision of
+    2026-12-03): by its public id, or by its name for a catalogue row or a seed. A GMO the list
+    does not hold is refused: staff record the lab's GMOs with its authorisations."""
+    resolved = []
+    for i, r in enumerate(restrictions):
+        if r.kind != RestrictionKind.GMO:
+            resolved.append(r)
+            continue
+        found = LabGmo.objects.filter(lab_id=lab_id)
+        found = found.filter(public_id=r.gmo) if r.gmo else found.filter(name__iexact=r.reference)
+        gmo = found.first()
+        if gmo is None:
+            raise InvalidStrain(
+                "Choose a GMO of the lab's list: staff record the lab's GMOs with its"
+                " authorisations.",
+                attr=f"{prefix}{i}.gmo",
+            )
+        resolved.append(replace(r, reference=gmo.name, gmo=gmo.public_id, gmo_pk=gmo.pk))
+    return resolved
 
 
 def _rat_agents(

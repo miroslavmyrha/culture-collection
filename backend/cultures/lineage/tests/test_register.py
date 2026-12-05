@@ -20,10 +20,17 @@ from django.db import IntegrityError, InternalError, connection, transaction
 from cultures.audit.context import AuditContext, audit_context
 from cultures.audit.models import AuditEvent, Channel
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import AuthorisationKind, QuantityUnit, RatNotice, RestrictionKind
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    GmoAuthorisation,
+    QuantityUnit,
+    RatNotice,
+    RestrictionKind,
+)
 from cultures.biosafety.policy import (
     PERMIT_TIME_ZONE,
     DiagnosticCultureOverdue,
+    GmoAuthorisationRequired,
     NoticeRequired,
     permit_today,
 )
@@ -56,7 +63,7 @@ from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 from cultures.users.signin import VERIFIED_AT
 
-from .support import LAB_URL, preserve
+from .support import LAB_URL, mark_to_destroy, preserve
 from .test_contract import Readers
 
 pytestmark = pytest.mark.django_db
@@ -964,3 +971,86 @@ def test_a_diagnostic_culture_is_grown_without_a_notice_for_30_days(
         f"This culture from a diagnostic sample was held without a notice until {last}:"
         " destroy it, ship it or notify SÚJB."
     )
+
+
+# #182: a GMO is grown and preserved only under the lab's authorisation for its contained use, at
+# the workplace the vials count in.
+TEST_GMO = "E. coli K-12 pUC19 (test GMO)"
+
+
+def gmo_strain(make_deposit: MakeDeposit, mockia: Taxon, curator: User) -> Strain:
+    """A GMO strain accepted in the lab: the test lab's permit names TEST_GMO at its main
+    workplace (labs/tests/conftest.py)."""
+    deposit = make_deposit("checking", name_as_received="Mockia vulgaris G1")
+    gmo = RestrictionInput(RestrictionKind.GMO, TEST_GMO, gmo_category=1)
+    with as_actor(curator):
+        accepted = deposits.deposit_accept(
+            access=access_for(curator), deposit=deposit, facts=facts(mockia, restrictions=[gmo])
+        )
+    assert accepted.strain is not None
+    return accepted.strain
+
+
+@pytest.mark.rule("R-GMO-02")
+def test_a_gmo_is_preserved_only_into_a_workplace_whose_authorisation_names_it(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    box: StorageUnit,
+    curator: User,
+    technician: User,
+    as_technician: AuditContext,
+) -> None:
+    strain = gmo_strain(make_deposit, mockia, curator)
+    freezer = StorageUnit.objects.get(pk=box.path[0])
+    with as_actor(curator):
+        second = labs.workplace_create(lab=lab, name="Second suite", location="Room 2")
+        storage.unit_set_workplace(access=access_for(curator), unit=freezer, workplace=second)
+    with pytest.raises(GmoAuthorisationRequired) as refused:
+        preserve(technician, passage0(strain), vial_count=1, box=box)
+    assert refused.value.detail == (
+        f"No GMO authorisation of the lab names {TEST_GMO} at this workplace."
+    )
+    with as_actor(curator):
+        biosafety.gmo_authorisation_create(
+            lab=lab,
+            workplace=second,
+            data=biosafety.NewGmoAuthorisation(
+                kind="notification",
+                category=1,
+                reference="MŽP/GMO/second",
+                filed_on=permit_today(),
+                organisms=[biosafety.NewGmo(TEST_GMO, 1)],
+            ),
+        )
+    assert preserve(technician, passage0(strain), vial_count=1, box=box).vial_count_created == 1
+
+
+@pytest.mark.rule("R-GMO-07")
+def test_a_gmo_held_after_its_authorisation_ended_takes_no_new_work_but_leaves(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    technician: User,
+    as_technician: AuditContext,
+) -> None:
+    """Act 78/2004 Sb., § 4(2): no contained use without the authorisation; the vials the lab
+    holds are still shipped or destroyed."""
+    strain = gmo_strain(make_deposit, mockia, curator)
+    preserve(technician, passage0(strain), vial_count=1)
+    with as_actor(curator):
+        for made in GmoAuthorisation.objects.filter(lab=lab):
+            biosafety.gmo_authorisation_end(
+                authorisation=made, ended_on=permit_today(), reason="Wrong."
+            )
+    with pytest.raises(GmoAuthorisationRequired):
+        services.passage_subculture(access=access_for(technician), parent=passage0(strain))
+    with pytest.raises(GmoAuthorisationRequired):
+        preserve(technician, passage0(strain), vial_count=1)
+    vial = Vial.objects.filter(batch__strain=strain).first()
+    assert vial is not None
+    [marked] = mark_to_destroy(technician, [vial])
+    assert marked.status == VialStatus.TO_DESTROY

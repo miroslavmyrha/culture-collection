@@ -39,6 +39,8 @@ export const VIAL_ERRORS: ErrorTable = {
     'A restriction of this strain names no entry of the list, so no permit can cover it. A curator records the restriction again with its entry.',
   '422:rat_notice_required':
     "No notice of the lab to SÚJB, made at least 14 days ago, covers this strain's RAT at this workplace: nothing new is grown or preserved from it until staff record one (act 281/2002 Sb., § 17a(1)).",
+  '422:gmo_authorisation_required':
+    "No authorisation of the lab for contained use covers this strain's GMO at this workplace: nothing new is grown or preserved from it until staff record one (act 78/2004 Sb., § 4(2)).",
   '422:diagnostic_culture_overdue':
     'The 30 days this culture from a diagnostic sample may be held without a notice are over: destroy it, ship it or notify SÚJB (act 281/2002 Sb., § 17a(4) b)).',
   '422:over_permit_quantity':

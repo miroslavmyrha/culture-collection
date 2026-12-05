@@ -31,6 +31,10 @@ from .models import (
     COUNTED_UNITS,
     AuthorisationKind,
     DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoAuthorisationKind,
+    GmoOrganism,
+    GmoPermitRenewal,
     LabAuthorisation,
     PermitAgent,
     QuantityUnit,
@@ -403,3 +407,180 @@ def require_designated_for(lab_id: int, *, attr: str | None = None) -> None:
     lab today; the strain has no place yet, so any of them."""
     if not designated(lab_id, permit_today()):
         raise DiagnosticDesignationRequired(attr=attr)
+
+
+# #182: contained use of a GMO needs the lab's authorisation at the workplace (act 78/2004 Sb.,
+# § 4(2): "Oprávnění k uzavřenému nakládání vzniká na základě povolení k uzavřenému nakládání,
+# popřípadě oznámení."). § 16a(3): "Uzavřené nakládání první kategorie rizika může být zahájeno
+# ihned po podání oznámení. Uzavřené nakládání druhé kategorie rizika může být zahájeno po
+# uplynutí 45 dnů ode dne podání oznámení, ... Se souhlasem ministerstva lze uzavřené nakládání
+# druhé kategorie rizika zahájit i před uplynutím této lhůty". Mirek's decision of 2026-12-03: the
+# 45 days are counted by the administrative code (act 500/2004 Sb., § 40(1) a): a period starts on
+# the day after the event), so they end on the 45th day after filing and the use starts the day
+# after: filed on 1 October, used from 16 November. Open question Q-MZP-1 asks the ministry.
+GMO_CATEGORY_2_DAYS = 45
+# § 16c(4): a renewal asked for "nejpozději do 60 dnů přede dnem uplynutí platnosti povolení"
+# keeps the permit covering until the decision.
+GMO_RENEWAL_DAYS = 60
+# Home warns managers this many days before a GMO permit's last day, so the 60 days of a renewal
+# request are met (decision of 2026-12-02).
+GMO_EXPIRY_WARN_DAYS = 90
+OPEN_END = date.max
+
+
+class GmoAuthorisationRequired(RuleViolation):
+    """Act 78/2004 Sb., § 4(2): contained use of a GMO only under the lab's authorisation (#182)."""
+
+    default_code = "gmo_authorisation_required"
+    default_detail = "No GMO authorisation of the lab covers this GMO."
+
+
+@dataclass(frozen=True)
+class GmoAgent:
+    """One GMO restriction as require_contained asks it: the GMO of the lab's list it points to
+    (None for a restriction recorded before #182), its name for the sentence, its risk category,
+    and the input field for the error."""
+
+    gmo_id: int | None
+    name: str
+    category: int | None
+    attr: str | None = None
+
+
+def gmo_name(text: str) -> str:
+    """A GMO's name as it is stored: one space between words. Two names of one lab that differ
+    only in case are one GMO (models.LabGmo's unique index on Lower(name))."""
+    return " ".join(text.split())
+
+
+def gmo_start(authorisation: GmoAuthorisation) -> date:
+    """The first day an authorisation covers the GMOs it names (§ 16(2), § 16a(3)): a permit from
+    its legal effect, a category 1 notification from its filing, a category 2 one from the day
+    after its 45 days or the ministry's earlier consent."""
+    if authorisation.kind == GmoAuthorisationKind.PERMIT:
+        assert authorisation.effective_on is not None  # noqa: S101 (a permit has it, a CHECK)
+        return authorisation.effective_on
+    if authorisation.category == 1:
+        return authorisation.filed_on
+    day = authorisation.filed_on + timedelta(days=GMO_CATEGORY_2_DAYS + 1)
+    consent = authorisation.consent_on
+    return day if consent is None else min(day, consent)
+
+
+def gmo_last_day(authorisation: GmoAuthorisation, renewals: Iterable[GmoPermitRenewal]) -> date:
+    """The last day an authorisation covers, its end aside: OPEN_END for a notification; for a
+    permit its expiry, moved by every renewal asked for in time (§ 16c(4)): a granted one to its
+    new last day, a refused one to the day before the decision, one not decided yet to OPEN_END."""
+    if authorisation.kind != GmoAuthorisationKind.PERMIT:
+        return OPEN_END
+    assert authorisation.expires_on is not None  # noqa: S101 (a permit has it, a CHECK)
+    last = authorisation.expires_on
+    for renewal in sorted(renewals, key=lambda r: (r.requested_on, r.pk)):
+        if renewal.requested_on > last - timedelta(days=GMO_RENEWAL_DAYS):
+            continue  # asked too late: it keeps nothing
+        if renewal.decided_on is None:
+            return OPEN_END
+        if renewal.renewed_until is not None:
+            last = max(last, renewal.renewed_until)
+        else:
+            last = max(last, renewal.decided_on - timedelta(days=1))
+    return last
+
+
+def gmo_ended(authorisation: GmoAuthorisation, day: date) -> bool:
+    return authorisation.ended_on is not None and authorisation.ended_on <= day
+
+
+def _organism_start(organism: GmoOrganism) -> date:
+    """A GMO a risk assessment added is usable from that day (§ 16a(4)), and never before its
+    authorisation."""
+    return max(gmo_start(organism.authorisation), organism.added_on)
+
+
+def _gmo_refusal(agent: GmoAgent, found: list[GmoOrganism], today: date, where: str) -> str:
+    """Why none of the GMOs found by its name covers the agent today, the most useful reason."""
+    if agent.gmo_id is None:
+        return (
+            f"The restriction names {agent.name} as text, not a GMO of the lab's list: a curator"
+            " records it again with the GMO picked from the list."
+        )
+    if not found:
+        return f"No GMO authorisation of the lab names {agent.name} {where}."
+    category = agent.category or 1
+    fit = [o for o in found if o.category >= category]
+    if not fit:
+        highest = max(o.category for o in found)
+        return (
+            f"{agent.name} is of risk category {category}: the lab's authorisation names it of"
+            f" category {highest}."
+        )
+    return _time_refusal(agent, fit, today)
+
+
+def _time_refusal(agent: GmoAgent, fit: list[GmoOrganism], today: date) -> str:
+    """Why the GMOs that name the agent at its category do not cover it today: not yet, ran out,
+    or ended."""
+    live = [o for o in fit if not gmo_ended(o.authorisation, today)]
+    waiting = sorted((o for o in live if _organism_start(o) > today), key=_organism_start)
+    if waiting:
+        return (
+            f"The authorisation {waiting[0].authorisation.reference} covers {agent.name} from"
+            f" {_organism_start(waiting[0]).isoformat()}."
+        )
+    if live:
+        organism = live[0]
+        last = gmo_last_day(organism.authorisation, organism.authorisation.renewals.all())
+        return (
+            f"The permit {organism.authorisation.reference} for {agent.name} ran out on"
+            f" {last.isoformat()}."
+        )
+    ended = fit[0].authorisation
+    assert ended.ended_on is not None  # noqa: S101 (none live: every one ended)
+    return (
+        f"The authorisation {ended.reference} for {agent.name} ended on"
+        f" {ended.ended_on.isoformat()}."
+    )
+
+
+def gmo_covers(organism: GmoOrganism, category: int | None, day: date) -> bool:
+    """The GMO of an authorisation covers a restriction of `category` on `day`."""
+    authorisation = organism.authorisation
+    return (
+        organism.category >= (category or 1)
+        and not gmo_ended(authorisation, day)
+        and _organism_start(organism)
+        <= day
+        <= gmo_last_day(authorisation, authorisation.renewals.all())
+    )
+
+
+def require_contained(
+    *, lab_id: int, agents: Iterable[GmoAgent], workplace_id: int | None = None
+) -> None:
+    """Refuse the first GMO the lab may not use today (#182): an authorisation of the lab at the
+    workplace `workplace_id` (any workplace of the lab when the use has no place yet: an
+    accession, a restriction, a passage) names it, of its risk category or higher (§ 15(2)), and
+    covers it today. Caller holds the lab lock."""
+    today = permit_today()
+    where = "at this workplace" if workplace_id is not None else "at any workplace"
+    for agent in agents:
+        found = (
+            list(
+                GmoOrganism.objects.filter(authorisation__lab_id=lab_id, gmo_id=agent.gmo_id)
+                .filter(
+                    **(
+                        {}
+                        if workplace_id is None
+                        else {"authorisation__workplace_id": workplace_id}
+                    )
+                )
+                .select_related("authorisation")
+                .prefetch_related("authorisation__renewals")
+                .order_by("pk")
+            )
+            if agent.gmo_id is not None
+            else []
+        )
+        if any(gmo_covers(organism, agent.category, today) for organism in found):
+            continue
+        raise GmoAuthorisationRequired(_gmo_refusal(agent, found, today, where), attr=agent.attr)

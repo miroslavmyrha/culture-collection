@@ -1,6 +1,12 @@
 from rest_framework.routers import SimpleRouter
 
-from .views import DiagnosticDesignationViewSet, PermitViewSet, RatNoticeViewSet
+from .views import (
+    DiagnosticDesignationViewSet,
+    GmoAuthorisationViewSet,
+    LabGmoViewSet,
+    PermitViewSet,
+    RatNoticeViewSet,
+)
 
 # Nested one level under the lab, like the members.
 router = SimpleRouter()
@@ -13,4 +19,10 @@ router.register(
     DiagnosticDesignationViewSet,
     basename="lab-diagnostic-designation",
 )
+router.register(
+    r"labs/(?P<lab_public_id>[0-9a-f-]+)/gmo-authorisations",
+    GmoAuthorisationViewSet,
+    basename="lab-gmo-authorisation",
+)
+router.register(r"labs/(?P<lab_public_id>[0-9a-f-]+)/gmos", LabGmoViewSet, basename="lab-gmo")
 urlpatterns = router.urls

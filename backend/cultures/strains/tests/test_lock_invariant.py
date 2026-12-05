@@ -22,6 +22,8 @@ from cultures.biosafety import services as biosafety
 from cultures.biosafety.models import (
     AuthorisationKind,
     DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoPermitRenewal,
     QuantityUnit,
     RatNotice,
 )
@@ -252,6 +254,60 @@ def diagnostic_designation_end(f: Fixtures) -> Callable[[], object]:
     )
 
 
+def _gmo_notification(lab: Lab, category: int = 1) -> GmoAuthorisation:
+    return biosafety.gmo_authorisation_create(
+        lab=lab,
+        workplace=Workplace.objects.get(lab=lab),
+        data=biosafety.NewGmoAuthorisation(
+            kind="notification",
+            category=category,
+            reference=f"MŽP/{category}",
+            filed_on=date(2026, 1, 1),
+            organisms=[biosafety.NewGmo("Lock GMO", category)],
+        ),
+    )
+
+
+def gmo_authorisation_create(f: Fixtures) -> Callable[[], object]:
+    return lambda: _gmo_notification(f[0])
+
+
+def gmo_authorisation_end(f: Fixtures) -> Callable[[], object]:
+    made = _gmo_notification(f[0])
+    return lambda: biosafety.gmo_authorisation_end(
+        authorisation=made, ended_on=date(2026, 5, 1), reason="r"
+    )
+
+
+def gmo_organism_add(f: Fixtures) -> Callable[[], object]:
+    made = _gmo_notification(f[0])
+    return lambda: biosafety.gmo_organism_add(
+        authorisation=made, name="Added GMO", risk_assessment="RA/1", added_on=date(2026, 2, 1)
+    )
+
+
+def _gmo_permit(lab: Lab) -> GmoAuthorisation:
+    permit = GmoAuthorisation.objects.filter(lab=lab, kind="permit").first()
+    assert permit is not None  # the test lab's (labs.tests.conftest.authorise_test_gmos)
+    return permit
+
+
+def gmo_permit_renewal_request(f: Fixtures) -> Callable[[], object]:
+    permit = _gmo_permit(f[0])
+    return lambda: biosafety.gmo_permit_renewal_request(
+        authorisation=permit, requested_on=date(2026, 1, 1)
+    )
+
+
+def gmo_permit_renewal_decide(f: Fixtures) -> Callable[[], object]:
+    renewal = GmoPermitRenewal.objects.create(
+        authorisation=_gmo_permit(f[0]), requested_on=date(2026, 1, 1)
+    )
+    return lambda: biosafety.gmo_permit_renewal_decide(
+        renewal=renewal, decided_on=date(2026, 2, 1), renewed_until=None
+    )
+
+
 def authorisation_agents_record(f: Fixtures) -> Callable[[], object]:
     permit = make_permit(f[0], AuthorisationKind.CZ_VRAT, covers=[])
     return lambda: biosafety.authorisation_agents_record(
@@ -285,6 +341,11 @@ SCENARIOS: dict[str, Scenario] = {
         rat_notice_end,
         diagnostic_designation_create,
         diagnostic_designation_end,
+        gmo_authorisation_create,
+        gmo_authorisation_end,
+        gmo_organism_add,
+        gmo_permit_renewal_request,
+        gmo_permit_renewal_decide,
     )
 }
 
@@ -293,6 +354,7 @@ EXEMPT: dict[str, str] = {
     "check_restriction": "a check on the input alone, no query",
     "agents_check": "reads the current list to check the input, writes nothing (#170)",
     "rat_notice_check": "reads the current list to check the input, writes nothing (#181)",
+    "gmo_authorisation_check": "a check on the input alone, no query (#182)",
     "normalised": "text normalisation, no query",
 }
 

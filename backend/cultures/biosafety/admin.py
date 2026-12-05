@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from django import forms
 from django.contrib import admin
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpRequest, HttpResponse
 
@@ -30,7 +30,11 @@ from .models import (
     AuthorisationKind,
     DestructionMethod,
     DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoOrganism,
+    GmoPermitRenewal,
     LabAuthorisation,
+    LabGmo,
     PermitAgent,
     QuantityUnit,
     RatNotice,
@@ -46,6 +50,12 @@ if TYPE_CHECKING:
     NoticeAdminBase = admin.ModelAdmin[RatNotice]
     DesignationFormBase = forms.ModelForm[DiagnosticDesignation]
     DesignationAdminBase = admin.ModelAdmin[DiagnosticDesignation]
+    GmoFormBase = forms.ModelForm[GmoAuthorisation]
+    GmoAdminBase = admin.ModelAdmin[GmoAuthorisation]
+    GmoOrganismAdminBase = admin.ModelAdmin[GmoOrganism]
+    GmoOrganismFormBase = forms.ModelForm[GmoOrganism]
+    LabGmoAdminBase = admin.ModelAdmin[LabGmo]
+    RenewalAdminBase = admin.ModelAdmin[GmoPermitRenewal]
 else:
     AuthorisationFormBase = forms.ModelForm
     AuthorisationAdminBase = admin.ModelAdmin
@@ -56,6 +66,12 @@ else:
     NoticeAdminBase = admin.ModelAdmin
     DesignationFormBase = forms.ModelForm
     DesignationAdminBase = admin.ModelAdmin
+    GmoFormBase = forms.ModelForm
+    GmoAdminBase = admin.ModelAdmin
+    GmoOrganismAdminBase = admin.ModelAdmin
+    GmoOrganismFormBase = forms.ModelForm
+    LabGmoAdminBase = admin.ModelAdmin
+    RenewalAdminBase = admin.ModelAdmin
 
 REASON_HELP = (
     "Why the permit ended, for example 'revoked by decision 2026-114'. Stored for good:"
@@ -426,4 +442,288 @@ class DiagnosticDesignationAdmin(DesignationAdminBase):
         if data.get("ended_on") and "ended_on" in form.changed_data:
             services.diagnostic_designation_end(
                 designation=obj, ended_on=data["ended_on"], reason=data.get("end_reason") or ""
+            )
+
+
+# --- #182: GMO authorisations ------------------------------------------------------------------
+
+
+def _gmos(text: str) -> list[services.NewGmo]:
+    """One GMO a line, "name | category"; blank lines left out. A line without a category reads
+    as category 0, which the service refuses with its sentence."""
+    found = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        name, _, category = line.rpartition("|") if "|" in line else (line, "", "")
+        found.append(
+            services.NewGmo(name.strip(), int(category) if category.strip().isdigit() else 0)
+        )
+    return found
+
+
+def _new_gmo_authorisation(data: dict[str, Any]) -> services.NewGmoAuthorisation:
+    return services.NewGmoAuthorisation(
+        kind=data.get("kind") or "",
+        category=data.get("category") or 0,
+        reference=data.get("reference") or "",
+        filed_on=data["filed_on"],
+        organisms=_gmos(data.get("organisms") or ""),
+        consent_on=data.get("consent_on"),
+        effective_on=data.get("effective_on"),
+        expires_on=data.get("expires_on"),
+    )
+
+
+class GmoAuthorisationForm(GmoFormBase):
+    """A GMO authorisation (#182): its GMOs are entered with it, one "name | category" a line,
+    each one of the lab's list (written there when new), and a category 2 notification's
+    consent with it; afterwards only its end (decision of 2026-12-03)."""
+
+    organisms = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 4}),
+        required=False,
+        help_text=(
+            "The GMOs it covers, one a line as the notification or permit names them, with the"
+            " risk category from the risk assessment: 'E. coli K-12 pUC19-gfp | 1'."
+        ),
+    )
+
+    class Meta:
+        model = GmoAuthorisation
+        fields = (
+            "lab",
+            "workplace",
+            "kind",
+            "category",
+            "reference",
+            "filed_on",
+            "consent_on",
+            "effective_on",
+            "expires_on",
+            "ended_on",
+            "end_reason",
+        )
+        help_texts = {
+            "category": "1 or 2 for a notification, 3 or 4 for a permit (act 78/2004 Sb.,"
+            " § 16(2)).",
+            "filed_on": "The day the notification or the permit application was filed with the"
+            " ministry. A category 2 notification covers its GMOs from its 45th day, the filing"
+            " day being day 1.",
+            "consent_on": "Category 2 only: the day the ministry consented to an earlier start,"
+            " entered with the notification.",
+            "effective_on": "A permit only: the day it took legal effect.",
+            "expires_on": "A permit only: its last day.",
+            "end_reason": "Why it ended, for example 'entered in error'. Name no person.",
+        }
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean() or {}
+        if self.instance.pk is None and data.get("filed_on"):
+            try:
+                services.gmo_authorisation_check(_new_gmo_authorisation(data))
+            except services.InvalidGmoAuthorisation as refused:
+                field = (refused.attr or "").split(".")[0] or None
+                self.add_error(field if field in self.fields else None, str(refused.detail))
+        return data
+
+
+@admin.register(GmoAuthorisation)
+class GmoAuthorisationAdmin(GmoAdminBase):
+    form = GmoAuthorisationForm
+    list_display = ("lab", "workplace", "kind", "category", "reference", "filed_on", "ended_on")
+    search_fields = ("reference", "lab__name", "lab__code")
+    ordering = ("lab__name", "-filed_on")
+    FIXED = (
+        "lab",
+        "workplace",
+        "kind",
+        "category",
+        "reference",
+        "filed_on",
+        "effective_on",
+        "expires_on",
+        "covers",
+    )
+
+    def get_fields(
+        self, request: HttpRequest, obj: GmoAuthorisation | None = None
+    ) -> tuple[str, ...]:
+        if obj is None:
+            return (*self.FIXED[:6], "consent_on", "effective_on", "expires_on", "organisms")
+        return (*self.FIXED, "consent_on", "ended_on", "end_reason")
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: GmoAuthorisation | None = None
+    ) -> list[str]:
+        if obj is None:
+            return []
+        fixed = [*self.FIXED, "consent_on"]
+        return [*fixed, "ended_on", "end_reason"] if obj.ended_on is not None else fixed
+
+    @admin.display(description="GMOs it covers")
+    def covers(self, obj: GmoAuthorisation) -> str:
+        organisms = obj.organisms.select_related("gmo").order_by("pk")
+        return ", ".join(f"{o.gmo.name} ({o.category})" for o in organisms)
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: GmoAuthorisation | None = None
+    ) -> bool:
+        return False
+
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        with _in_audit(request):
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(
+        self, request: HttpRequest, obj: GmoAuthorisation, form: Any, change: bool
+    ) -> None:
+        data = form.cleaned_data
+        if not change:
+            created = services.gmo_authorisation_create(
+                lab=data["lab"], workplace=data["workplace"], data=_new_gmo_authorisation(data)
+            )
+            obj.pk, obj.public_id = created.pk, created.public_id
+            return
+        if data.get("ended_on") and "ended_on" in form.changed_data:
+            services.gmo_authorisation_end(
+                authorisation=obj, ended_on=data["ended_on"], reason=data.get("end_reason") or ""
+            )
+
+
+class GmoOrganismForm(GmoOrganismFormBase):
+    """A GMO a notified workplace takes by its risk assessment: named as the assessment names
+    it, one of the lab's list (written there when new)."""
+
+    name = forms.CharField(
+        max_length=200, required=False, help_text="As the risk assessment names it."
+    )
+
+    class Meta:
+        model = GmoOrganism
+        fields = ("authorisation", "risk_assessment", "added_on")
+
+
+@admin.register(GmoOrganism)
+class GmoOrganismAdmin(GmoOrganismAdminBase):
+    """A GMO of category 1 a notified workplace takes by a risk assessment (§ 16a(4)); the GMOs an
+    authorisation itself names come with it. Never changed."""
+
+    form = GmoOrganismForm
+    list_display = ("gmo", "category", "authorisation", "added_on", "risk_assessment")
+    search_fields = ("gmo__name", "authorisation__reference")
+
+    def get_fields(self, request: HttpRequest, obj: GmoOrganism | None = None) -> tuple[str, ...]:
+        if obj is None:
+            return ("authorisation", "name", "risk_assessment", "added_on")
+        return ("authorisation", "gmo", "category", "risk_assessment", "added_on")
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: GmoOrganism | None = None
+    ) -> list[str]:
+        return (
+            []
+            if obj is None
+            else ["authorisation", "gmo", "category", "risk_assessment", "added_on"]
+        )
+
+    def has_delete_permission(self, request: HttpRequest, obj: GmoOrganism | None = None) -> bool:
+        return False
+
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        with _in_audit(request):
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(self, request: HttpRequest, obj: GmoOrganism, form: Any, change: bool) -> None:
+        if change:
+            return
+        data = form.cleaned_data
+        created = services.gmo_organism_add(
+            authorisation=data["authorisation"],
+            name=data.get("name") or "",
+            risk_assessment=data.get("risk_assessment") or "",
+            added_on=data["added_on"],
+        )
+        obj.pk, obj.public_id = created.pk, created.public_id
+
+
+@admin.register(LabGmo)
+class LabGmoAdmin(LabGmoAdminBase):
+    """The lab's list of GMOs (#182), read only: a GMO joins it with an authorisation or a risk
+    assessment, and is never renamed or deleted."""
+
+    list_display = ("name", "lab")
+    search_fields = ("name", "lab__name", "lab__code")
+    ordering = ("lab__name", "name")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: LabGmo | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: LabGmo | None = None) -> bool:
+        return False
+
+    def save_model(self, request: HttpRequest, obj: LabGmo, form: Any, change: bool) -> None:
+        """Never reached: the admin neither adds nor changes. A GMO joins the list through
+        services.gmo_authorisation_create or gmo_organism_add, with their events."""
+        raise PermissionDenied
+
+
+@admin.register(GmoPermitRenewal)
+class GmoPermitRenewalAdmin(RenewalAdminBase):
+    """A GMO permit's renewal request, then the ministry's decision on it, once (§ 16c(4))."""
+
+    list_display = ("authorisation", "requested_on", "decided_on", "renewed_until")
+    fields = ("authorisation", "requested_on", "decided_on", "renewed_until")
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: GmoPermitRenewal | None = None
+    ) -> list[str]:
+        if obj is None:
+            return ["decided_on", "renewed_until"]
+        fixed = ["authorisation", "requested_on"]
+        return [*fixed, "decided_on", "renewed_until"] if obj.decided_on is not None else fixed
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: GmoPermitRenewal | None = None
+    ) -> bool:
+        return False
+
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        with _in_audit(request):
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(
+        self, request: HttpRequest, obj: GmoPermitRenewal, form: Any, change: bool
+    ) -> None:
+        data = form.cleaned_data
+        if not change:
+            created = services.gmo_permit_renewal_request(
+                authorisation=data["authorisation"], requested_on=data["requested_on"]
+            )
+            obj.pk, obj.public_id = created.pk, created.public_id
+            return
+        if data.get("decided_on") and "decided_on" in form.changed_data:
+            services.gmo_permit_renewal_decide(
+                renewal=obj, decided_on=data["decided_on"], renewed_until=data.get("renewed_until")
             )

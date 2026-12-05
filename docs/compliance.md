@@ -521,10 +521,10 @@ and the rules and duties it decides are changed in the same commit.
 - Source: ADR 0009, Lab authorisation: VRAT and quarantine pests need a permit of the lab. A RAT
   needs a notice of the lab to SÚJB (act 281/2002 Sb., § 17a(1)), its own gate since #181
   (R-RAT-01), and a GMO a notification or permit of contained use (act 78/2004 Sb., § 4(2)),
-  which the app does not record.
+  its own gate since #182 (R-GMO-01).
 - Code: `backend/cultures/biosafety/policy.py::NEEDS_PERMIT`, `backend/cultures/biosafety/models.py::AuthorisationKind`
 - Tests: `backend/cultures/biosafety/tests/test_policy.py::test_kinds_without_a_permit_need_none`, `backend/cultures/strains/tests/test_services.py::test_kinds_without_a_permit_need_none`
-- Limits: a GMO strain enters any lab. See D-04.
+- Limits: none for a GMO, which has its own gate (R-GMO-01 to R-GMO-07).
 
 #### R-PERMIT-04 A VRAT permit is issued by SÚJB and a quarantine authorisation by ÚKZÚZ
 
@@ -695,6 +695,117 @@ and the rules and duties it decides are changed in the same commit.
   reason the audit catalogue demands (rat_notice_ended, diagnostic_designation_ended, audit 0049;
   Mirek's decision of 2026-12-02); a notice's agents never change, another scope is another
   notice; the database refuses an agent that is no RAT and a workplace of another lab.
+
+### GMO authorisations for contained use
+
+#### R-GMO-01 A GMO is used only under an authorisation that names it, of its category or higher
+
+- Kind: law
+- Source: act 78/2004 Sb., § 4(2), § 15(2), § 16(4) b)
+- Quote: „Oprávnění k uzavřenému nakládání vzniká na základě povolení k uzavřenému nakládání, popřípadě oznámení.“ and „Uzavřeně nakládat lze pouze v takovém uzavřeném prostoru, který splňuje požadavky na uzavření a ochranná opatření stanovená pro příslušnou nebo vyšší kategorii rizika.“ and „... musí ... vždy obsahovat ... b) informace o geneticky modifikovaných organismech“
+- English: the authorisation for contained use arises from a permit, or a notification; contained
+  use is only in a space that meets the requirements of its risk category or a higher one; the
+  notification or application names the GMOs.
+- Code: `backend/cultures/biosafety/policy.py::require_contained`, `backend/cultures/biosafety/policy.py::gmo_covers`, `backend/cultures/strains/services/accession.py::strain_create`, `backend/cultures/strains/services/restrictions.py::_require_notice_or_authorisation`, `backend/cultures/lineage/services/_shared.py::require_permit_scope`
+- Tests: `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_no_authorisation_refuses_the_gmo_with_its_code_on_the_field`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_an_authorisation_covers_only_the_gmos_it_names`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_gmo_above_the_category_it_is_named_with_is_refused`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_restriction_without_a_gmo_of_the_list_is_refused`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_two_authorisations_name_one_gmo_of_the_list`, `backend/cultures/strains/tests/test_services.py::test_a_gmo_restriction_points_to_the_gmo_picked_from_the_lab_list`, `backend/cultures/biosafety/tests/test_api.py::test_a_member_reads_the_lab_gmo_list_by_name`
+- How: the lab keeps a list of its GMOs (biosafety.LabGmo). An authorisation
+  (biosafety.GmoAuthorisation) names GMOs of that list (GmoOrganism), each with its risk
+  category; it covers a named GMO, never a whole category (Mirek's decision of 2026-12-02). A
+  strain's GMO restriction points to a GMO of the list, picked from it, not typed (Mirek's
+  decision of 2026-12-03), with its category. Accession, a new restriction, a passage, a revival
+  and a preservation of a GMO are refused, with the reason on the field, unless an authorisation
+  of the lab names that record with a category at least the restriction's and covers it today. A
+  GMO restriction recorded before #182 points to no record and is covered by nothing.
+- Limits: a GMO joins the list with the authorisation or risk assessment that first names it;
+  two names of one lab that differ only in case are one GMO. The authorisation is recorded by
+  staff in the admin (#320 brings a manager form). The app does not file the notification; it
+  records the one the lab filed.
+
+#### R-GMO-02 An authorisation belongs to a workplace, and a GMO with a place needs the one of its workplace
+
+- Kind: law
+- Source: act 78/2004 Sb., § 16(3), § 16(4) d)
+- Quote: „Oznámení nebo žádost o povolení pro uzavřené nakládání musí být ministerstvu podány před prvním uzavřeným nakládáním v uzavřeném prostoru podle § 15 odst. 2.“
+- English: the notification or the permit application is filed before the first contained use in
+  the contained space.
+- Code: `backend/cultures/biosafety/models.py::GmoAuthorisation`, `backend/cultures/lineage/services/_shared.py::_require_gmo_authorisations`, `backend/cultures/lineage/services/passages.py::batch_preserve`, `backend/cultures/lineage/services/passages.py::vial_revive`
+- Tests: `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_with_a_place_only_the_authorisation_of_that_workplace_counts`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_another_labs_authorisation_covers_nothing`, `backend/cultures/lineage/tests/test_register.py::test_a_gmo_is_preserved_only_into_a_workplace_whose_authorisation_names_it`
+- How: Mirek's decision of 2026-12-02 ties an authorisation to one workplace of the lab (#171),
+  the contained space. A preservation asks the authorisation of the workplace its vials go to, a
+  revival the workplace its vial counts in; an accession, a new restriction and a passage have no
+  place yet and ask one at any workplace of the lab.
+
+#### R-GMO-03 An authorisation covers its GMOs from the day the act lets the use start
+
+- Kind: law
+- Source: act 78/2004 Sb., § 16(2), § 16a(3)
+- Quote: „Uzavřené nakládání první kategorie rizika může být zahájeno ihned po podání oznámení. Uzavřené nakládání druhé kategorie rizika může být zahájeno po uplynutí 45 dnů ode dne podání oznámení, ... Se souhlasem ministerstva lze uzavřené nakládání druhé kategorie rizika zahájit i před uplynutím této lhůty“ and „Oprávnění k uzavřenému nakládání, které bylo ... zařazeno do třetí nebo čtvrté kategorie rizika, vzniká dnem nabytí právní moci povolení pro uzavřené nakládání.“
+- English: category 1 starts at once after the notification; category 2 after 45 days from the
+  day of the notification, or earlier with the ministry's consent; categories 3 and 4 on the day
+  the permit takes legal effect.
+- Code: `backend/cultures/biosafety/policy.py::gmo_start`, `backend/cultures/biosafety/services.py::gmo_authorisation_check`
+- Tests: `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_category_1_starts_on_its_filing_day`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_category_2_starts_the_day_after_its_45_days`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_the_45_days_count_in_czech_days`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_the_ministrys_consent_starts_category_2_earlier`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_permit_covers_from_its_legal_effect`
+- How: Mirek's decision of 2026-12-03 counts the 45 days by the administrative code (act
+  500/2004 Sb., § 40(1) a): a period starts on the day after the event): they end on the 45th
+  day after filing and a category 2 notification covers its GMOs from the day after (filed on 1
+  October: from 16 November), or from the ministry's consent when earlier. The consent is entered
+  with the notification and never later (decision of 2026-12-03). Czech days.
+- Limits: the ministry's own count is Q-MZP-1, open for confirmation.
+
+#### R-GMO-04 A permit covers to its last day, and after it while a renewal asked in time waits
+
+- Kind: law
+- Source: act 78/2004 Sb., § 16c(4)
+- Quote: „Platnost povolení pro uzavřené nakládání musí být časově omezena. Ministerstvo může na základě žádosti oprávněného, podané nejpozději do 60 dnů přede dnem uplynutí platnosti povolení, ... dobu platnosti povolení prodloužit. Oprávněná osoba může pokračovat v uzavřeném nakládání v rozsahu a v souladu s podmínkami stanovenými v povolení až do vydání rozhodnutí o žádosti o jeho prodloužení.“
+- English: a permit is always limited in time; a renewal asked at least 60 days before its expiry
+  lets the use go on until the decision.
+- Code: `backend/cultures/biosafety/policy.py::gmo_last_day`, `backend/cultures/biosafety/services.py::gmo_permit_renewal_request`, `backend/cultures/biosafety/services.py::gmo_permit_renewal_decide`, `backend/cultures/overview/selectors.py::_gmo_permits_expiring`
+- Tests: `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_permit_covers_to_its_last_day`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_renewal_asked_in_time_keeps_the_permit_until_the_decision`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_renewal_asked_late_keeps_nothing`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_decision_moves_the_last_day_or_ends_the_wait`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_permit_takes_one_renewal_request`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_wrong_renewal_request_or_decision_is_refused`, `backend/cultures/overview/tests/test_waiting.py::test_a_gmo_permit_waits_for_managers_90_days_before_its_last_day`, `backend/cultures/biosafety/tests/test_api.py::test_a_manager_reads_an_authorisation_with_its_days_gmos_and_renewals`
+- How: a permit states its last day. A renewal request (GmoPermitRenewal) filed at least 60 days
+  before it keeps the permit covering after it until the decision is recorded: granted, the last
+  day moves to the new one; refused, the permit covers to the day before the decision. A request
+  filed later keeps nothing. One request a permit, waiting or decided (Mirek's decision of
+  2026-12-03): another scope or term is a new permit. Home shows the managers a permit 90 days before its last day, while
+  no renewal asked in time waits (Mirek's decision of 2026-12-02).
+
+#### R-GMO-05 A notified workplace takes a new category 1 GMO by its risk assessment, nothing more
+
+- Kind: law
+- Source: act 78/2004 Sb., § 16a(4), (5), § 16c(1)
+- Quote: „Jestliže se má následně v uzavřeném prostoru oznámeném podle odstavce 1 nakládat s geneticky modifikovanými organismy, které v tomto oznámení nebyly uvedeny, a výsledkem hodnocení rizika ... je jeho zařazení do první kategorie rizika, předloží oznamovatel ministerstvu pouze příslušné hodnocení rizika s odkazem na předchozí oznámení ... Uzavřené nakládání s těmito organismy může být zahájeno ihned po předložení hodnocení rizika.“ and „... je jeho zařazení do druhé kategorie rizika, je oznamovatel povinen podat ministerstvu nové oznámení.“
+- English: a new GMO of category 1 in a notified space needs only its risk assessment, referring
+  to the notification, and may be used at once; a new one of category 2 needs a new notification.
+- Code: `backend/cultures/biosafety/services.py::gmo_organism_add`, `backend/cultures/biosafety/migrations/0012_gmo_authorisation_audit_and_guards.py::"biosafety_gmoorganism_guard"`
+- Tests: `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_risk_assessment_adds_a_category_1_gmo_usable_at_once`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_gmo_added_later_is_not_used_before_its_risk_assessment`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_a_permit_takes_no_gmo_by_a_risk_assessment`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_the_database_adds_by_a_risk_assessment_only_category_1_to_a_notification`
+- How: staff add the GMO with its risk assessment's reference and day; it is category 1 and
+  usable from that day. A permit covers only the GMOs it names (§ 16c(1)): a new GMO needs a
+  new permit, and a new category 2 GMO a new notification.
+
+#### R-GMO-06 An authorisation, its GMOs and its renewals are kept as recorded
+
+- Kind: own control
+- Source: ADR 0005 and ADR 0009: regulated records are append-only, with their audit.
+- Code: `backend/cultures/biosafety/migrations/0012_gmo_authorisation_audit_and_guards.py::"biosafety_gmoauthorisation_guard"`, `backend/cultures/biosafety/migrations/0012_gmo_authorisation_audit_and_guards.py::"biosafety_gmopermitrenewal_guard"`, `backend/cultures/biosafety/services.py::gmo_authorisation_end`
+- Tests: `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_an_authorisation_ends_once_with_its_reason`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_the_database_keeps_an_authorisation_its_gmos_and_renewals`, `backend/cultures/biosafety/tests/test_gmo_authorisation.py::test_the_database_keeps_the_lab_gmo_list`
+- How: an authorisation is never deleted; it gets only its end, once, with a reason the audit
+  catalogue demands (gmo_authorisation_ended, audit 0051; Mirek's decision of 2026-12-02). Its
+  GMOs never change and are of its own lab's list; a GMO of the list is never renamed or deleted;
+  a renewal gets its decision once; the database refuses a workplace of another lab.
+
+#### R-GMO-07 A GMO held without an authorisation takes no new work and is shown to the managers
+
+- Kind: law
+- Source: act 78/2004 Sb., § 4(2)
+- Quote: „Oprávnění k uzavřenému nakládání vzniká na základě povolení k uzavřenému nakládání, popřípadě oznámení.“
+- English: no contained use without the authorisation.
+- Code: `backend/cultures/lineage/services/_shared.py::require_permit_scope`, `backend/cultures/overview/selectors.py::_gmo_without_authorisation`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_a_gmo_held_after_its_authorisation_ended_takes_no_new_work_but_leaves`, `backend/cultures/overview/tests/test_waiting.py::test_a_gmo_held_without_an_authorisation_in_force_waits_for_managers`
+- How: a GMO the lab holds that no authorisation covers today (none recorded, ended, ran out)
+  takes no passage, revival or preservation; marking it to destroy, destruction and shipment stay
+  open (Mirek's decision of 2026-12-02, as for a permit's agent in #170 and a RAT in #181). Home
+  shows the managers each strain. A GMO strain recorded before #182 points to no GMO of the list,
+  so it stops until a curator ends its restriction and records it again with the GMO picked from
+  the list (kept by Mirek on 2026-12-03).
 
 ### Where regulated material is stored
 
@@ -1119,8 +1230,8 @@ listed here so that the test can tell them from a regulated gate without a rule.
 - Tests: `backend/cultures/distribution/tests/test_documents.py::test_only_a_gmo_line_carries_the_words_of_section_11_1`, `backend/cultures/distribution/tests/test_documents.py::test_the_gmo_notice_holds_the_words_of_the_act`, `backend/cultures/distribution/tests/test_documents.py::test_an_ended_gmo_restriction_prints_no_notice`
 - Limits: the words go on the delivery note, the accompanying document; the app prints no vial
   label, so „na štítku“ is the lab's to do. The same sentence also asks for whatever else the
-  permit for contained use requires on the labelling, and no contained-use authorisation of this
-  lab is recorded (D-04), so nothing else is printed.
+  permit for contained use requires on the labelling (§ 16c(3) g)); the lab's authorisation
+  (R-GMO-01) records no such requirement, so nothing else is printed.
 
 #### R-SHIP-10 The number a GMO shipment travels under follows the strains' own records, and an unknown pathogenicity leaves the class to the shipper
 
@@ -1475,15 +1586,6 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 Each duty is the law's. Until its issue is built it is the lab's to keep outside the app.
 
-### D-04 The lab holds an authorisation for contained use of GMOs, by notification or permit
-
-- Source: act 78/2004 Sb., § 4(2), § 16
-- Quote: „Oprávnění k uzavřenému nakládání vzniká na základě povolení k uzavřenému nakládání, popřípadě oznámení.“
-- English: the authorisation for contained use arises from a permit for contained use, or a
-  notification.
-- Today: not recorded and not gated. The GMO restriction's reference is free text.
-- Issue: none
-
 ### D-06 A yearly declaration to SÚJB by 31 January
 
 - Source: act 281/2002 Sb., § 16(4), (5), § 17(2), (3)
@@ -1644,6 +1746,13 @@ reference, and change what it decides.
   person to confirm the rest (R-PERMIT-09, decision of 2026-11-30).
 - Q-SUJB-6 Does the notice of § 14(5) and § 17b(1) reach a RAT sent to another member state of
   the EU, as for a VRAT? Waits: D-07 (#172).
+
+### MŽP
+
+- Q-MZP-1 Does the ministry count „po uplynutí 45 dnů ode dne podání oznámení" (act 78/2004 Sb.,
+  § 16a(3)) as the administrative code does (act 500/2004 Sb., § 40(1) a)): the 45 days from the
+  day after filing, the use from the day after the 45th (filed on 1 October: from 16 November)?
+  Waits: nothing in the app; it counts so (R-GMO-03, decision of 2026-12-03), for confirmation.
 
 ### ÚKZÚZ
 

@@ -510,7 +510,7 @@ def test_a_gmo_needs_a_contained_use_authorisation_of_its_category_or_higher(
     category: int | None,
     blocked: bool,
 ) -> None:
-    gmo = RestrictionInput(RestrictionKind.GMO, "MŽP DEV/2 (invented example)", gmo_category=2)
+    gmo = RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=2)
     if category is not None:
         add_permit(curator, requester, PermitKind.GMO_CONTAINED_USE, gmo_category=category)
     found = codes(ask(supply(mockia, restrictions=[gmo])))

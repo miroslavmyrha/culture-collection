@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { riskGroupBasis, runId, signedInAs, username } from './support.js'
+import { e2eGmo, riskGroupBasis, runId, signedInAs, username } from './support.js'
 
 // A write in one part of the app refreshes what another part shows (#64), against the real API.
 // The strain, its restriction, storage and vial are this run's own, made through the API with
@@ -21,7 +21,7 @@ test("ending a restriction shows the vial's place on the strain page without a r
   await expect(page.getByRole('heading', { level: 1, name: 'E2E lab' })).toBeVisible()
 
   const made = await page.evaluate(
-    async ({ run, basis }) => {
+    async ({ run, basis, gmo }) => {
       await fetch('/api/v1/auth/csrf/')
       const token = decodeURIComponent(/(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? '')
       const lab = location.pathname.split('/')[2] ?? ''
@@ -55,8 +55,11 @@ test("ending a restriction shows the vial's place on the strain page without a r
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})
+      // #182: the GMO is picked from the lab's list, by its id.
+      const gmos = await read<{ public_id: string; name: string }[]>(`/api/v1/labs/${lab}/gmos/`)
+      const gmoId = gmos.find((g) => g.name === gmo)?.public_id
       const taxa = await read<{ results: { public_id: string; name: string }[] }>('/api/v1/taxa/?search=coli')
-      const reference = `MŽP/DEV/${run} (invented example)`
+      const reference = gmo
       const accepted = await send(`deposits/${deposit.public_id}/accept/`, {
         taxon: taxa.results.find((t) => t.name === 'Escherichia coli')?.public_id,
         identified_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
@@ -68,7 +71,7 @@ test("ending a restriction shows the vial's place on the strain page without a r
         isolation_source: '',
         country_of_origin: '',
         isolation_date: '',
-        restrictions: [{ kind: 'gmo', reference, act: '', gmo_category: 1 }],
+        restrictions: [{ kind: 'gmo', reference: '', gmo: gmoId, act: '', gmo_category: 1 }],
       })
       const strain = accepted.strain?.public_id ?? ''
       const freezer = await send('storage-units/', { kind: 'freezer', name: `Freezer r${run}`, max_risk_group: 2 })
@@ -92,7 +95,7 @@ test("ending a restriction shows the vial's place on the strain page without a r
       })
       return { lab, strain, reference }
     },
-    { run: RUN, basis: riskGroupBasis },
+    { run: RUN, basis: riskGroupBasis, gmo: e2eGmo },
   )
 
   // A restriction ends by two people (#105): e2e-curator proposes it, the e2e user (a manager)

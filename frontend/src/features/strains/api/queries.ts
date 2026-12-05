@@ -142,3 +142,15 @@ export function useTaxonSearch(text: string, enabled: boolean) {
 export function useTaxon(taxonId: string | undefined) {
   return useQuery({ ...taxonOptions(taxonId ?? ''), enabled: taxonId !== undefined })
 }
+
+/** The lab's list of GMOs (#182): a GMO restriction picks one; staff keep the list with the authorisations. */
+export const labGmoListOptions = (labId: string) =>
+  queryOptions({
+    queryKey: strainKeys.gmos(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/gmos/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+/** Fetched only while a form has a GMO row: other restrictions need no list. */
+export function useLabGmoList(labId: string, enabled: boolean) {
+  return useQuery({ ...labGmoListOptions(labId), enabled })
+}

@@ -35,3 +35,14 @@ export function useRatNoticeList(labId: string) {
 export function useDesignationList(labId: string) {
   return useQuery(designationListOptions(labId))
 }
+
+/** The lab's authorisations for contained use of GMOs (#182), read by managers like the permits. */
+export const gmoAuthorisationListOptions = (labId: string) =>
+  queryOptions({
+    queryKey: permitKeys.gmoAuthorisations(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/gmo-authorisations/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+export function useGmoAuthorisationList(labId: string) {
+  return useQuery(gmoAuthorisationListOptions(labId))
+}

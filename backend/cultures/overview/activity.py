@@ -108,6 +108,22 @@ SHOWN: dict[str, Shown] = {
     "diagnostic_designation_ended": Shown(
         Perm.APPROVE_REGULATED, "ended the lab's designation as a diagnostic laboratory", LAB
     ),
+    # #182: the lab's authorisations for contained use of GMOs, recorded by staff.
+    "gmo_authorisation_added": Shown(
+        Perm.APPROVE_REGULATED, "recorded an authorisation for contained use of GMOs", LAB
+    ),
+    "gmo_authorisation_ended": Shown(
+        Perm.APPROVE_REGULATED, "ended an authorisation for contained use of GMOs", LAB
+    ),
+    "gmo_organism_added": Shown(
+        Perm.APPROVE_REGULATED, "added a GMO to an authorisation by its risk assessment", LAB
+    ),
+    "gmo_permit_renewal_requested": Shown(
+        Perm.APPROVE_REGULATED, "recorded a GMO permit's renewal request", LAB
+    ),
+    "gmo_permit_renewal_decided": Shown(
+        Perm.APPROVE_REGULATED, "recorded the decision on a GMO permit's renewal", LAB
+    ),
     "strain_created": Shown(S, "accessioned {subject}", STRAIN),
     "strain_reclassified": Shown(S, "identified {subject} anew", STRAIN),
     "strain_risk_group_changed": Shown(S, "changed the risk group of {subject}", STRAIN),

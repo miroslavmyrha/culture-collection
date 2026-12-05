@@ -2,6 +2,7 @@ import { getRouteApi } from '@tanstack/react-router'
 import { PageTitle, Typography } from '@/components/ui'
 import { LabGate } from '@/features/labs/components/LabGate'
 import { PermitList } from '@/features/permits/components/PermitList'
+import { GmoAuthorisations } from '@/features/permits/components/GmoAuthorisations'
 import { Designations, RatNotices } from '@/features/permits/components/RatNotices'
 import { canSeePermits } from '@/lib/roles'
 
@@ -41,6 +42,15 @@ export function PermitListPage() {
                   from its receipt; after them it is destroyed, shipped or notified.
                 </Typography>
                 <Designations labId={labId} />
+                <Typography component="h2" variant="h5" sx={{ mt: 4, mb: 1 }}>
+                  Contained use of GMOs
+                </Typography>
+                <Typography sx={{ mb: 2 }}>
+                  A lab uses a GMO only under its authorisation for the workplace: a notification for risk categories 1 and 2, a permit for 3 and 4 (act 78/2004
+                  Sb.). It covers the GMOs it names, each up to its category. Category 1 starts on the day of the notification, category 2 on its 45th day or
+                  the ministry&apos;s earlier consent, a permit on the day it takes effect.
+                </Typography>
+                <GmoAuthorisations labId={labId} />
               </>
             ) : (
               <Typography>Only managers see the lab&apos;s permits.</Typography>

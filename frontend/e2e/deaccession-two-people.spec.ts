@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { riskGroupBasis, runId, signedInAs, username } from './support.js'
+import { e2eGmo, riskGroupBasis, runId, signedInAs, username } from './support.js'
 
 // A regulated strain leaves the collection by two people (#20, ADR 0009): e2e-curator proposes
 // it on the strain page, and the e2e user, a manager, confirms it there. The strain, its storage
@@ -20,7 +20,7 @@ test('a curator proposes the deaccession of a regulated strain and a manager con
   await expect(page.getByRole('heading', { level: 1, name: 'E2E lab' })).toBeVisible()
 
   const made = await page.evaluate(
-    async ({ run, name, basis }) => {
+    async ({ run, name, basis, gmo }) => {
       await fetch('/api/v1/auth/csrf/')
       const token = decodeURIComponent(/(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? '')
       const lab = location.pathname.split('/')[2] ?? ''
@@ -55,6 +55,9 @@ test('a curator proposes the deaccession of a regulated strain and a manager con
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})
+      // #182: the GMO is picked from the lab's list, by its id.
+      const gmos = await read<{ public_id: string; name: string }[]>(`/api/v1/labs/${lab}/gmos/`)
+      const gmoId = gmos.find((g) => g.name === gmo)?.public_id
       const taxa = await read<{ results: { public_id: string; name: string }[] }>('/api/v1/taxa/?search=coli')
       const accepted = await send(`deposits/${deposit.public_id}/accept/`, {
         taxon: taxa.results.find((t) => t.name === 'Escherichia coli')?.public_id,
@@ -67,7 +70,7 @@ test('a curator proposes the deaccession of a regulated strain and a manager con
         isolation_source: '',
         country_of_origin: '',
         isolation_date: '',
-        restrictions: [{ kind: 'gmo', reference: `MŽP/DEV/${run} (invented example)`, act: '', gmo_category: 1 }],
+        restrictions: [{ kind: 'gmo', reference: '', gmo: gmoId, act: '', gmo_category: 1 }],
       })
       const strain = accepted.strain?.public_id ?? ''
       const freezer = await send('storage-units/', { kind: 'freezer', name: `Freezer t${run}`, max_risk_group: 2 })
@@ -91,7 +94,7 @@ test('a curator proposes the deaccession of a regulated strain and a manager con
       })
       return { lab, strain, number: accepted.strain?.accession_number ?? '' }
     },
-    { run: RUN, name: NAME, basis: riskGroupBasis },
+    { run: RUN, name: NAME, basis: riskGroupBasis, gmo: e2eGmo },
   )
 
   // The curator: one person cannot take a regulated strain out, so the menu proposes it.

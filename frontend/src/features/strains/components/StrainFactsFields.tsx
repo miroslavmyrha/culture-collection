@@ -10,6 +10,8 @@ import {
   options,
   PATHOGENICITY_LABELS,
   REFERENCE_HINTS,
+  gmoOptions,
+  type LabGmo,
   RESTRICTION_KINDS,
   RESTRICTION_LABELS,
   type RestrictionKind,
@@ -131,10 +133,12 @@ type RestrictionsProps = {
   onRemoved: () => void
   register: Register
   errors: Errors
+  /** #182: the lab's list of GMOs a GMO restriction picks from. */
+  gmos: readonly LabGmo[]
 }
 
 /** Every regulatory list the agent is on, a fieldset for each, and the button that adds one. */
-export function RestrictionFields({ rows, kinds, addButton, onRemoved, register, errors }: RestrictionsProps) {
+export function RestrictionFields({ rows, kinds, addButton, onRemoved, register, errors, gmos }: RestrictionsProps) {
   return (
     <>
       <Heading id="restrictions-heading">Restrictions</Heading>
@@ -144,6 +148,7 @@ export function RestrictionFields({ rows, kinds, addButton, onRemoved, register,
           key={row.id}
           index={index}
           kind={kinds?.[index]?.kind ?? row.kind}
+          gmos={gmos}
           register={register}
           errors={errors.restrictions?.[index]}
           onRemove={() => {
@@ -229,7 +234,7 @@ export function DiagnosticCultureField({ message, ...field }: Omit<ComponentProp
   )
 }
 
-function RestrictionRow({ index, kind, register, errors: rowErrors, onRemove }: RowProps) {
+function RestrictionRow({ index, kind, gmos, register, errors: rowErrors, onRemove }: RowProps & { gmos: readonly LabGmo[] }) {
   const number = index + 1
   return (
     <Box component="fieldset" sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 2, m: 0, minWidth: 0 }}>
@@ -238,13 +243,23 @@ function RestrictionRow({ index, kind, register, errors: rowErrors, onRemove }: 
       </Typography>
       <Stack spacing={2}>
         <SelectField label="Kind" options={KIND_OPTIONS} error={rowErrors?.kind?.message} {...register(`restrictions.${index}.kind`)} />
-        <TextField
-          label="List entry"
-          hint={REFERENCE_HINTS[kind]}
-          autoComplete="off"
-          error={rowErrors?.reference?.message}
-          {...register(`restrictions.${index}.reference`)}
-        />
+        {kind === 'gmo' ? (
+          <SelectField
+            label="GMO"
+            hint={REFERENCE_HINTS.gmo}
+            options={gmoOptions(gmos)}
+            error={rowErrors?.gmo?.message}
+            {...register(`restrictions.${index}.gmo`)}
+          />
+        ) : (
+          <TextField
+            label="List entry"
+            hint={REFERENCE_HINTS[kind]}
+            autoComplete="off"
+            error={rowErrors?.reference?.message}
+            {...register(`restrictions.${index}.reference`)}
+          />
+        )}
         <KindExtras index={index} kind={kind} register={register} errors={rowErrors} />
         <Box>
           <Button onClick={onRemove}>Remove restriction {number}</Button>

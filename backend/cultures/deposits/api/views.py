@@ -340,6 +340,7 @@ class DepositViewSet(LabNested):
                         act=item["act"],
                         gmo_category=item["gmo_category"],
                         diagnostic_culture=item["diagnostic_culture"],
+                        gmo=item["gmo"],
                     )
                     for item in values["restrictions"]
                 ],

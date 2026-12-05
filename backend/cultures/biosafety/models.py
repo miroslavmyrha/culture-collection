@@ -19,7 +19,7 @@ reason, so "which permit did the lab hold on that day" stays a query.
 
 from django.db import models
 from django.db.models import F, Q
-from django.db.models.functions import Floor
+from django.db.models.functions import Floor, Lower
 
 from cultures.core.models import PublicModel
 from cultures.labs.models import Lab
@@ -29,6 +29,10 @@ AUTHORISATION_UNIQUE = "biosafety_labauthorisation_lab_kind_reference_uniq"
 PERMIT_AGENT_UNIQUE = "biosafety_permitagent_authorisation_entry_uniq"
 RAT_NOTICE_UNIQUE = "biosafety_ratnotice_lab_reference_uniq"
 RAT_NOTICE_AGENT_UNIQUE = "biosafety_ratnoticeagent_notice_entry_uniq"
+GMO_AUTHORISATION_UNIQUE = "biosafety_gmoauthorisation_lab_reference_uniq"
+GMO_ORGANISM_UNIQUE = "biosafety_gmoorganism_authorisation_gmo_uniq"
+LAB_GMO_UNIQUE = "biosafety_labgmo_lab_name_uniq"
+GMO_RENEWAL_UNIQUE = "biosafety_gmopermitrenewal_authorisation_uniq"
 LIST_VERSION_UNIQUE = "biosafety_regulatorylist_code_file_sha256_uniq"
 LIST_ONE_CURRENT = "biosafety_regulatorylist_one_current"
 LIST_ENTRY_UNIQUE = "biosafety_regulatorylistentry_list_code_uniq"
@@ -341,6 +345,212 @@ class DiagnosticDesignation(PublicModel):
 
     def __str__(self) -> str:
         return self.basis
+
+
+class LabGmo(PublicModel):
+    """One GMO of the lab's list (#182): what a strain's GMO restriction points to, picked from the
+    list, and what an authorisation names (GmoOrganism). Mirek's decision of 2026-12-03: a GMO is
+    a record, not a name typed into a restriction, so an authorisation covers it by the record.
+    Written with the authorisation that first names it, or with a risk assessment; never renamed
+    or deleted (migration 0012)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="gmos", db_index=False)
+    # As the notification, the permit or the risk assessment names it.
+    name = models.CharField(max_length=200)
+
+    objects = LabScopedQuerySet["LabGmo"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(Lower("name"), "lab", name=LAB_GMO_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(name__regex=r"^\S(.*\S)?$"), name="biosafety_labgmo_name_trimmed"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GmoAuthorisationKind(models.TextChoices):
+    """How a lab's authorisation for contained use of GMOs arises (#182; act 78/2004 Sb., § 4(2):
+    "Oprávnění k uzavřenému nakládání vzniká na základě povolení k uzavřenému nakládání,
+    popřípadě oznámení."): a notification for risk categories 1 and 2, a permit for 3 and 4
+    (§ 16(2))."""
+
+    NOTIFICATION = "notification", "Notification (risk categories 1 and 2)"
+    PERMIT = "permit", "Permit (risk categories 3 and 4)"
+
+
+class GmoAuthorisation(PublicModel):
+    """A lab's authorisation for contained use of GMOs at one workplace (#182). The act ties it
+    to the contained space (§ 16(3): "Oznámení nebo žádost o povolení pro uzavřené nakládání musí
+    být ministerstvu podány před prvním uzavřeným nakládáním v uzavřeném prostoru"): Mirek's
+    decision of 2026-12-02 gives it to a workplace of the lab (labs.Workplace, #171).
+
+    It covers the GMOs it names (GmoOrganism), never a whole category (decision of 2026-12-02),
+    each up to its risk category (§ 15(2)). When it covers them (policy.gmo_covered):
+    - a notification of category 1 from the day it was filed (§ 16a(3));
+    - a notification of category 2 from the day after its 45 days, counted by the administrative
+      code from the day after filing (filed on 1 October: from 16 November), or from the
+      ministry's consent when earlier (§ 16a(3); Mirek's decision of 2026-12-03, Q-MZP-1);
+    - a permit of category 3 or 4 from the day it took legal effect to its expiry (§ 16(2),
+      § 16c(4)), and after it while a renewal asked for in time waits (GmoPermitRenewal).
+    Never deleted; once written it only gets its end, with the reason (migration 0012)."""
+
+    lab = models.ForeignKey(
+        Lab, on_delete=models.PROTECT, related_name="gmo_authorisations", db_index=False
+    )
+    workplace = models.ForeignKey("labs.Workplace", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=20, choices=GmoAuthorisationKind.choices)
+    # The risk category it was filed or granted for (§ 16c(3) e), annex 3 of the act).
+    category = models.PositiveSmallIntegerField()
+    # The ministry's reference (or the lab's own, when the ministry gave none).
+    reference = models.CharField(max_length=100)
+    # The day the notification or the permit application was filed with the ministry.
+    filed_on = models.DateField()
+    # Category 2 only: the day the ministry consented to an earlier start (§ 16a(3)), recorded
+    # with the notification and never later (Mirek's decision of 2026-12-03).
+    consent_on = models.DateField(null=True, blank=True)
+    # A permit only: the day it took legal effect (§ 16(2)) and its last day (§ 16c(4): "Platnost
+    # povolení pro uzavřené nakládání musí být časově omezena.").
+    effective_on = models.DateField(null=True, blank=True)
+    expires_on = models.DateField(null=True, blank=True)
+    ended_on = models.DateField(null=True, blank=True)
+    end_reason = models.TextField(blank=True)
+
+    objects = LabScopedQuerySet["GmoAuthorisation"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["lab", "reference"], name=GMO_AUTHORISATION_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(reference__regex=r"^\S(.*\S)?$"),
+                name="biosafety_gmoauthorisation_reference_trimmed",
+            ),
+            # A notification for categories 1 and 2, with no permit dates; a permit for 3 and 4,
+            # with both (isnull=False spelled out: a CHECK passes when its condition is NULL).
+            models.CheckConstraint(
+                condition=Q(
+                    kind=GmoAuthorisationKind.NOTIFICATION,
+                    category__in=[1, 2],
+                    effective_on__isnull=True,
+                    expires_on__isnull=True,
+                )
+                | Q(
+                    kind=GmoAuthorisationKind.PERMIT,
+                    category__in=[3, 4],
+                    effective_on__isnull=False,
+                    expires_on__isnull=False,
+                    consent_on__isnull=True,
+                ),
+                name="biosafety_gmoauthorisation_kind_category",
+            ),
+            models.CheckConstraint(
+                condition=Q(consent_on__isnull=True) | Q(category=2, consent_on__gte=F("filed_on")),
+                name="biosafety_gmoauthorisation_consent_of_category_2",
+            ),
+            models.CheckConstraint(
+                condition=Q(effective_on__isnull=True)
+                | Q(effective_on__gte=F("filed_on"), expires_on__gte=F("effective_on")),
+                name="biosafety_gmoauthorisation_permit_dates_in_order",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True) | Q(ended_on__gte=F("filed_on")),
+                name="biosafety_gmoauthorisation_ends_after_filing",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True, end_reason="")
+                | Q(ended_on__isnull=False, end_reason__regex=r"\S"),
+                name="biosafety_gmoauthorisation_end_has_reason",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"MŽP {self.reference}"
+
+
+class GmoOrganism(PublicModel):
+    """One GMO of the lab's list an authorisation covers, with its risk category as the
+    notification, the permit or the risk assessment states it (#182; § 16(4) b) "informace o
+    geneticky modifikovaných organismech"). A strain's GMO restriction is covered through the
+    same record (LabGmo).
+
+    The GMOs come with the authorisation. A notified workplace takes a new GMO of category 1 by
+    the risk assessment the lab submits, referring to the notification, usable at once (§ 16a(4));
+    `risk_assessment` is that submission's reference and `added_on` its day. A new GMO of
+    category 2 needs a new notification (§ 16a(5)), a new one of a permit a new permit. Never
+    changed or deleted (migration 0012)."""
+
+    # No index of its own: the unique (authorisation, gmo) below leads with it.
+    authorisation = models.ForeignKey(
+        GmoAuthorisation, on_delete=models.PROTECT, related_name="organisms", db_index=False
+    )
+    # No index: reads go from the lab's authorisations to their GMOs (policy.require_contained
+    # filters by the authorisation's lab), and the table holds a few rows a lab.
+    gmo = models.ForeignKey(
+        LabGmo, on_delete=models.PROTECT, related_name="covered_by", db_index=False
+    )
+    category = models.PositiveSmallIntegerField()
+    # The day it joined: the authorisation's filing day, or the risk assessment's.
+    added_on = models.DateField()
+    # Empty for a GMO the authorisation itself names.
+    risk_assessment = models.CharField(max_length=100, blank=True, db_default="")
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["authorisation", "gmo"], name=GMO_ORGANISM_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(category__gte=1, category__lte=4),
+                name="biosafety_gmoorganism_category_1_to_4",
+            ),
+            models.CheckConstraint(
+                condition=Q(risk_assessment="") | Q(risk_assessment__regex=r"^\S(.*\S)?$"),
+                name="biosafety_gmoorganism_risk_assessment_trimmed",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.gmo_id} {self.category}"
+
+
+class GmoPermitRenewal(PublicModel):
+    """A request to renew a GMO permit, and the ministry's decision on it (#182; § 16c(4):
+    "Ministerstvo může na základě žádosti oprávněného, podané nejpozději do 60 dnů přede dnem
+    uplynutí platnosti povolení, ... dobu platnosti povolení prodloužit. Oprávněná osoba může
+    pokračovat v uzavřeném nakládání ... až do vydání rozhodnutí o žádosti o jeho prodloužení.").
+    A request filed at least 60 days before the permit's last day keeps it covering after that
+    day until the decision is recorded; a granted one moves its last day to `renewed_until`. One
+    request per permit (Mirek's decision of 2026-12-03). Never deleted; once written it only gets
+    its decision, once (migration 0012)."""
+
+    # No index of its own: the unique constraint below is one.
+    authorisation = models.ForeignKey(
+        GmoAuthorisation, on_delete=models.PROTECT, related_name="renewals", db_index=False
+    )
+    requested_on = models.DateField()
+    decided_on = models.DateField(null=True, blank=True)
+    # The new last day when granted; empty when refused or not decided.
+    renewed_until = models.DateField(null=True, blank=True)
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            # One renewal request per permit (Mirek's decision of 2026-12-03): another scope or
+            # term is a new permit.
+            models.UniqueConstraint(fields=["authorisation"], name=GMO_RENEWAL_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(decided_on__isnull=True, renewed_until__isnull=True)
+                | Q(decided_on__isnull=False, decided_on__gte=F("requested_on")),
+                name="biosafety_gmopermitrenewal_decision_after_request",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.authorisation_id} {self.requested_on}"
 
 
 class ListCode(models.TextChoices):

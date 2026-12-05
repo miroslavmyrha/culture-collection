@@ -29,16 +29,32 @@ export const DIAGNOSTIC_CULTURE_OVERDUE = 'The 30 days a culture from a diagnost
 export const DIAGNOSTIC_DESIGNATION_REQUIRED =
   'Only a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice. Untick it, or staff record the designation.'
 export const AGENT_REFUSED = 'No valid permit of this lab covers this agent.'
+/** #182: a GMO only under the lab's authorisation for its contained use that names it, of its category, in force today. */
+export const GMO_AUTHORISATION_REQUIRED =
+  'No authorisation of this lab for contained use names this GMO of its category and covers it today. Staff record the notification or permit; a category 2 notification covers its GMOs from its 45th day.'
+
+/** Refusals whose words depend on the restriction's kind, each with its words for an unknown kind. */
+const BY_KIND: Record<string, [Record<string, string>, string]> = {
+  lab_authorisation_required: [PERMIT_REFUSED_BY_KIND, PERMIT_REFUSED],
+  agent_not_covered: [AGENT_NOT_COVERED_BY_KIND, AGENT_REFUSED],
+  agent_entry_required: [AGENT_ENTRY_REQUIRED_BY_KIND, AGENT_REFUSED],
+}
+
+/** Refusals with the same words for any kind (#181, #182). */
+const ANY_KIND: Record<string, string> = {
+  rat_notice_required: RAT_NOTICE_REQUIRED,
+  diagnostic_culture_overdue: DIAGNOSTIC_CULTURE_OVERDUE,
+  diagnostic_designation_required: DIAGNOSTIC_DESIGNATION_REQUIRED,
+  gmo_authorisation_required: GMO_AUTHORISATION_REQUIRED,
+}
 
 /** The words for a refusal of the lab's permit, by its code and the restriction's kind; undefined for any other failure. */
 export function permitRefusalText(code: string | undefined, kind: string): string | undefined {
-  if (code === 'lab_authorisation_required') return PERMIT_REFUSED_BY_KIND[kind] ?? PERMIT_REFUSED
-  if (code === 'agent_not_covered') return AGENT_NOT_COVERED_BY_KIND[kind] ?? AGENT_REFUSED
-  if (code === 'agent_entry_required') return AGENT_ENTRY_REQUIRED_BY_KIND[kind] ?? AGENT_REFUSED
-  if (code === 'rat_notice_required') return RAT_NOTICE_REQUIRED
-  if (code === 'diagnostic_culture_overdue') return DIAGNOSTIC_CULTURE_OVERDUE
-  if (code === 'diagnostic_designation_required') return DIAGNOSTIC_DESIGNATION_REQUIRED
-  return undefined
+  if (code === undefined) return undefined
+  // Own keys only: a code such as "toString" names nothing here.
+  const byKind = Object.hasOwn(BY_KIND, code) ? BY_KIND[code] : undefined
+  if (byKind) return Object.hasOwn(byKind[0], kind) ? byKind[0][kind] : byKind[1]
+  return Object.hasOwn(ANY_KIND, code) ? ANY_KIND[code] : undefined
 }
 export const RISK_GROUP_4_REFUSED = 'The collection does not hold risk group 4 agents.'
 /** #174: a raise states the basis of each step, so it goes one group at a time. */
@@ -56,6 +72,7 @@ export const STRAIN_ERRORS: ErrorTable = {
   '422:rat_notice_required': RAT_NOTICE_REQUIRED,
   '422:diagnostic_culture_overdue': DIAGNOSTIC_CULTURE_OVERDUE,
   '422:diagnostic_designation_required': DIAGNOSTIC_DESIGNATION_REQUIRED,
+  '422:gmo_authorisation_required': GMO_AUTHORISATION_REQUIRED,
   '*:risk_group_4_refused': RISK_GROUP_4_REFUSED,
   '*:risk_group_above_box_cap': RISK_GROUP_ABOVE_BOX_CAP,
   '409:accession_taken': 'Another strain took this number at the same moment. Save again.',

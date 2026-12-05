@@ -8,7 +8,15 @@ import time_machine
 from django.utils import timezone
 
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import AuthorisationKind, RatNotice, RestrictionKind
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    GmoAuthorisation,
+    GmoOrganism,
+    GmoPermitRenewal,
+    LabGmo,
+    RatNotice,
+    RestrictionKind,
+)
 from cultures.biosafety.policy import permit_today
 from cultures.core.testing import logged_in
 from cultures.deposits import services as deposits
@@ -669,3 +677,68 @@ def test_a_diagnostic_culture_waits_for_managers_14_days_before_its_30_days_end(
     with time_machine.travel(timezone.now() + timedelta(days=16), tick=False):
         [item] = waiting(manager)["diagnostic_culture_due"]
     assert f"ran out on {last}" in item["reason"]
+
+
+# #182: a GMO held without an authorisation for its contained use, and a GMO permit near its last
+# day.
+GMO = RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=1)
+
+
+@pytest.mark.rule("R-GMO-07")
+def test_a_gmo_held_without_an_authorisation_in_force_waits_for_managers(
+    *, supply: Supply, mockia: Taxon, lab: Lab, team: dict[Role, User], manager: User
+) -> None:
+    strain = supply(mockia, restrictions=[GMO], vials=2, release=False)
+    assert "gmo_without_authorisation" not in waiting(manager)
+    with as_actor(manager):
+        for made in GmoAuthorisation.objects.filter(lab=lab):
+            biosafety.gmo_authorisation_end(
+                authorisation=made, ended_on=permit_today(), reason="Wrong."
+            )
+    for role, user in team.items():
+        expected = [strain.accession_number] if role == Role.MANAGER else []
+        assert subjects(user, "gmo_without_authorisation") == expected, role
+    [item] = waiting(manager)["gmo_without_authorisation"]
+    assert item["reason"] == (
+        "2 vials of a GMO no authorisation for its contained use covers: staff record it; until"
+        " then nothing new is done with it (act 78/2004 Sb., § 4(2))"
+    )
+    assert (item["target"], item["target_id"]) == ("strain", str(strain.public_id))
+
+
+@pytest.mark.rule("R-GMO-04")
+def test_a_gmo_permit_waits_for_managers_90_days_before_its_last_day(
+    *, lab: Lab, manager: User
+) -> None:
+    """Decision of 2026-12-02: 90 days, so the renewal is asked at least 60 days before."""
+    today = permit_today()
+    permit = GmoAuthorisation.objects.create(
+        lab=lab,
+        workplace=Workplace.objects.get(lab=lab),
+        kind="permit",
+        category=3,
+        reference="MŽP/expiring",
+        filed_on=today - timedelta(days=400),
+        effective_on=today - timedelta(days=300),
+        expires_on=today + timedelta(days=91),
+    )
+    GmoOrganism.objects.create(
+        authorisation=permit,
+        gmo=LabGmo.objects.create(lab=lab, name="Expiring GMO"),
+        category=3,
+        added_on=permit.filed_on,
+    )
+    assert "gmo_permit_expiring" not in waiting(manager)
+    with time_machine.travel(timezone.now() + timedelta(days=1), tick=False):
+        [item] = waiting(manager)["gmo_permit_expiring"]
+    assert (item["subject"], item["due"]) == (
+        "MŽP MŽP/expiring",
+        (today + timedelta(days=91)).isoformat(),
+    )
+    assert item["reason"] == (
+        "GMO permit: ask the ministry to renew it at least 60 days before its last day (act"
+        " 78/2004 Sb., § 16c(4)), then staff record the request"
+    )
+    GmoPermitRenewal.objects.create(authorisation=permit, requested_on=today)
+    with time_machine.travel(timezone.now() + timedelta(days=1), tick=False):
+        assert "gmo_permit_expiring" not in waiting(manager)
