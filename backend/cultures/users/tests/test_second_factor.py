@@ -888,3 +888,20 @@ def test_the_app_set_up_holds_to_its_last_second() -> None:
         assert signin.totp_setup(request) == secret
         clock.shift(1)
         assert signin.totp_setup(request) is None
+
+
+def test_a_key_sign_in_leaves_no_row_change_without_an_event(user: User) -> None:
+    """The sign count and the last use change with every sign-in, like a TOTP device's last
+    step and a user's last login: excluded from the row audit, so audit_reconcile reports no
+    row change no event explains (#333). A rename still leaves its row and its event."""
+    key = signed_in_key(user)
+    stored = SecurityKey.objects.get(user=user)
+    before = RowChange.objects.filter(table_label="users.securitykey", op="UPDATE").count()
+    client = Client()
+    password_step(client)
+    options = post(client, KEY_OPTIONS).json()["options"]
+    assert post(client, KEY, {"credential": key.sign(options, count=7)}).status_code == 200
+    stored.refresh_from_db()
+    assert stored.sign_count == 7
+    after = RowChange.objects.filter(table_label="users.securitykey", op="UPDATE").count()
+    assert after == before

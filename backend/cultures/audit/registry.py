@@ -1174,19 +1174,20 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
     # ADR 0009: who may see regulated locations. Ids, times and reasons that name nobody.
     # The second factor (#176). The key material and the codes are secret columns: a change
     # leaves a marker, never a value.
+    # The sign count, the last use and updated_at change with every key sign-in, like a TOTP
+    # device's last step: noise, excluded (#333). A key's guard (users 0009) keeps the count from
+    # going down; its enrolment, rename and removal keep their rows and events.
     "users_securitykey": RowAudit(
         label="users.securitykey",
         audited=(
             "id",
             "public_id",
             "created_at",
-            "updated_at",
             "user_id",
-            "sign_count",
             "transports",
             "name",
         ),
-        exclude=("last_used_at",),
+        exclude=("sign_count", "last_used_at", "updated_at"),
         secret=("credential_id", "public_key"),
     ),
     "users_totpdevice": RowAudit(
