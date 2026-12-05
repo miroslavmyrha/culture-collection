@@ -8,6 +8,7 @@ second factor, and corrects a line by a new one that names it. The lines never c
 that signature (a trigger).
 """
 
+import time as clock
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -39,7 +40,7 @@ from cultures.deposits import services as deposits
 from cultures.deposits.tests.support import VRAT, MakeDeposit, as_actor, facts
 from cultures.labs import services as labs
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, RegisterKeeper, Workplace
+from cultures.labs.models import Lab, Membership, RegisterKeeper, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import make_lab, member_of
 from cultures.lineage import services
@@ -52,6 +53,7 @@ from cultures.lineage.models import (
     Vial,
     VialStatus,
 )
+from cultures.lineage.selectors import is_keeper
 from cultures.overview import selectors as overview
 from cultures.storage import services as storage
 from cultures.storage.models import StorageUnit, UnitKind
@@ -60,6 +62,7 @@ from cultures.strains.models import Strain
 from cultures.strains.services import RestrictionInput
 from cultures.strains.tests.conftest import LAB_ID, cover, make_permit
 from cultures.taxonomy.models import Taxon
+from cultures.users import services as users
 from cultures.users.models import User
 from cultures.users.signin import VERIFIED_AT
 
@@ -122,7 +125,9 @@ def lines(sheet: RegisterSheet) -> list[tuple[Any, ...]]:
 
 def sign(user: User, line: RegisterLine, quantity: Decimal | None = None) -> RegisterLine:
     with audit_context(channel=Channel.API, actor=user, request_id="req-sign"):
-        return services.register_line_sign(access=access_for(user), line=line, quantity=quantity)
+        return services.register_line_sign(
+            access=access_for(user), line=line, factor_at=clock.time(), quantity=quantity
+        )
 
 
 @pytest.mark.rule("R-REG-01")
@@ -257,7 +262,10 @@ def test_a_keeper_signs_each_line_once_and_pieces_in_any_order(
     with pytest.raises(services.LineSigned):
         sign(register_keeper, opening)
     event = AuditEvent.objects.filter(event_type="register_line_signed").latest("pk")
-    assert event.changes == {"signed_by": [None, str(register_keeper.public_id)]}
+    assert event.changes == {
+        "signed_by": [None, str(register_keeper.public_id)],
+        "fresh_second_factor": [None, True],
+    }
 
 
 @pytest.mark.rule("R-REG-03")
@@ -1054,3 +1062,67 @@ def test_a_gmo_held_after_its_authorisation_ended_takes_no_new_work_but_leaves(
     assert vial is not None
     [marked] = mark_to_destroy(technician, [vial])
     assert marked.status == VialStatus.TO_DESTROY
+
+
+@pytest.mark.rule("R-REG-04")
+@pytest.mark.parametrize("factor_at", [None, "stale"], ids=["no factor", "a stale factor"])
+def test_the_service_refuses_a_signature_without_a_fresh_second_factor(
+    *,
+    vrat: Strain,
+    workplace: Workplace,
+    technician: User,
+    register_keeper: User,
+    as_technician: AuditContext,
+    factor_at: str | None,
+) -> None:
+    """#353: the signature's second factor is checked in the service, so a caller other than
+    the view (the admin, a command) cannot sign without one."""
+    preserve(technician, passage0(vrat), vial_count=1)
+    line = sheet_of(vrat).lines.get(number=1)
+    at = None if factor_at is None else clock.time() - settings.MFA_STEP_UP_SECONDS - 1
+    with (
+        audit_context(channel=Channel.API, actor=register_keeper, request_id="req-sign"),
+        pytest.raises(services.StaleSecondFactor) as refused,
+    ):
+        services.register_line_sign(access=access_for(register_keeper), line=line, factor_at=at)
+    assert (refused.value.code, refused.value.status_code) == ("step_up_required", 403)
+    assert RegisterLine.objects.get(pk=line.pk).signed_by is None
+
+
+def open_keeper(user: User) -> bool:
+    return RegisterKeeper.objects.filter(user=user, ended_at__isnull=True).exists()
+
+
+@pytest.mark.rule("R-REG-03")
+def test_leaving_the_lab_ends_the_designation_and_coming_back_does_not_restore_it(
+    *, lab: Lab, manager: User, register_keeper: User
+) -> None:
+    """#353: the designation goes with the membership, as VRAT access does (decree 474/2002
+    Sb., § 4 odst. 1: a person the holder designated); back in the lab, no keeper without a
+    new designation."""
+    with as_actor(manager):
+        labs.membership_delete(membership=Membership.objects.get(user=register_keeper, lab=lab))
+    assert not open_keeper(register_keeper)
+    ended = RegisterKeeper.objects.get(user=register_keeper)
+    assert ended.end_reason == labs.LEFT_THE_LAB
+    event = AuditEvent.objects.filter(event_type="register_keeper_ended").latest("pk")
+    assert event.reason == labs.LEFT_THE_LAB
+    Membership.objects.create(user=register_keeper, lab=lab, role=Role.TECHNICIAN)
+    assert not open_keeper(register_keeper)
+    assert not is_keeper(lab.pk, register_keeper.pk)
+
+
+@pytest.mark.rule("R-REG-03")
+def test_deactivation_and_erasure_end_the_designation(
+    *, lab: Lab, manager: User, register_keeper: User
+) -> None:
+    with as_actor(manager):
+        users.user_deactivate(user=register_keeper, reason="Left the institute.")
+    assert not open_keeper(register_keeper)
+    assert RegisterKeeper.objects.get(user=register_keeper).end_reason == labs.DEACTIVATED
+
+    other = member_of(lab, Role.TECHNICIAN, "keeper-two")
+    with as_actor(manager):
+        labs.register_keeper_designate(lab=lab, user=other, by=manager, reason="Keeps the book.")
+        users.user_erase(user=other, reason="Asked to be erased.")
+    assert not open_keeper(other)

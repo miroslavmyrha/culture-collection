@@ -920,8 +920,9 @@ verifier installed it prints that the token was not verified here.
 - A daily schedule for `manage.py audit_chain_anchor`, outside the request path, and an alert on
   its exit code: a non-zero run means the day is unanchored.
 - A schedule for `manage.py audit_chain_verify` (daily is enough), run from a job of its own and
-  not from the API process, as the migration role, with an alert on its exit code. A non-zero run
-  means the history was edited.
+  not from the API process, with an alert on its exit code. A non-zero run means the history was
+  edited. Since #353 backend/crontab runs it daily at 04:57 UTC in the scheduler, as the runtime
+  role (the command only reads, SELECT is all it needs), and pings `audit-chain-verify`.
 - A place outside this database for the tokens and the anchored heads, because an anchor stored
   only next to the rows it vouches for can be removed with them. Exporting the anchors is not
   built (open question below).

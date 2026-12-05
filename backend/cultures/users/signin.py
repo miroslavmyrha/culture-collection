@@ -100,7 +100,12 @@ def is_verified(request: HttpRequest) -> bool:
 
 def fresh(request: HttpRequest) -> bool:
     """A second factor within MFA_STEP_UP_SECONDS in this session."""
-    at = request.session.get(VERIFIED_AT)
+    return fresh_at(request.session.get(VERIFIED_AT))
+
+
+def fresh_at(at: object) -> bool:
+    """`at`, the session's VERIFIED_AT, is a second factor within MFA_STEP_UP_SECONDS. For a
+    service that is a signature and checks the factor itself (#353)."""
     return isinstance(at, float) and time.time() - at <= settings.MFA_STEP_UP_SECONDS
 
 
