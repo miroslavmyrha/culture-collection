@@ -9,20 +9,38 @@ from typing import Any
 
 import pytest
 from django.db.models import Model
+from django.utils import timezone
+from model_bakery import baker
 
 from cultures.audit.context import AuditContext, MissingAuditContext
 from cultures.audit.models import AuditEvent, RowChange
-from cultures.biosafety.models import AuthorisationKind, LabGmo, RestrictionKind
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoAuthorisationKind,
+    GmoOrganism,
+    LabGmo,
+    RatNotice,
+    RestrictionKind,
+)
 from cultures.biosafety.policy import (
     AgentEntryRequired,
     AgentNotCovered,
     AuthorisationRequired,
+    DiagnosticCultureOverdue,
+    DiagnosticDesignationRequired,
+    GmoAuthorisationRequired,
+    NoticeRequired,
     permit_today,
 )
 from cultures.core.exceptions import DomainError, Forbidden, RuleViolation
+from cultures.deposits import services as deposits
+from cultures.deposits.models import Condition, Deposit, DepositStatus
+from cultures.deposits.tests.support import JANA
 from cultures.growth.services import Growth
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import member_of
 from cultures.labs.tests.test_lock_invariant import public_services
@@ -1026,3 +1044,153 @@ def test_a_gmo_restriction_points_to_the_gmo_picked_from_the_lab_list(
         "S. cerevisiae BY4741 (test GMO)",
         2,
     )
+
+
+# A restriction added after accession passes the RAT notice and the GMO authorisation gates
+# (#181, #182), and the diagnostic culture's 30 days count from the deposit's received day.
+
+TETANI = "annex-2 I.II 3"
+
+
+def _without_rat_notice(lab: Lab) -> None:
+    RatNotice.objects.filter(lab=lab).update(ended_on=permit_today(), end_reason="ended in test")
+
+
+def _designated(lab: Lab) -> None:
+    DiagnosticDesignation.objects.create(
+        lab=lab,
+        workplace=Workplace.objects.get(lab=lab),
+        basis="Reference laboratory by decision (invented example).",
+        valid_from=date(2020, 1, 1),
+    )
+
+
+def _received(access: Access, strain: Strain, days_ago: int) -> None:
+    """The strain's deposit, received `days_ago` Czech days ago."""
+    depositor = deposits.depositor_create(
+        access=access, lab=strain.lab, contact=JANA, institution=""
+    )
+    baker.make(
+        Deposit,
+        lab=strain.lab,
+        depositor=depositor,
+        strain=strain,
+        status=DepositStatus.ACCEPTED,
+        condition=Condition.INTACT,
+        decided_at=timezone.now(),
+        received_on=permit_today() - timedelta(days=days_ago),
+    )
+
+
+def _rat(diagnostic: bool) -> RestrictionInput:
+    return RestrictionInput(RestrictionKind.CZ_RAT, TETANI, diagnostic_culture=diagnostic)
+
+
+def _add(access: Access, strain: Strain, restriction: RestrictionInput) -> StrainRestriction:
+    return services.strain_restriction_add(
+        access=access, strain=strain, restriction=restriction, reason="listed"
+    )
+
+
+@pytest.mark.rule("R-RAT-01")
+def test_an_added_rat_needs_the_labs_notice(
+    make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access, lab: Lab
+) -> None:
+    strain = make_strain()
+    _without_rat_notice(lab)
+    _designated(lab)
+    _received(curator_access, strain, 2)
+    # Designated and received two days ago, but not a diagnostic culture: the notice is needed.
+    refused(
+        NoticeRequired,
+        "rat_notice_required",
+        lambda: _add(curator_access, strain, _rat(False)),
+        "reference",
+    )
+
+
+@pytest.mark.rule("R-RAT-03")
+def test_an_added_diagnostic_culture_needs_a_designated_workplace(
+    make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access, lab: Lab
+) -> None:
+    strain = make_strain()
+    _without_rat_notice(lab)
+    _received(curator_access, strain, 2)
+    refused(
+        DiagnosticDesignationRequired,
+        "diagnostic_designation_required",
+        lambda: _add(curator_access, strain, _rat(True)),
+        "diagnostic_culture",
+    )
+
+
+@pytest.mark.rule("R-RAT-03")
+def test_an_added_diagnostic_culture_counts_its_30_days_from_the_deposit(
+    make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access, lab: Lab
+) -> None:
+    _without_rat_notice(lab)
+    _designated(lab)
+    fresh = make_strain()
+    _received(curator_access, fresh, 29)
+    added = _add(curator_access, fresh, _rat(True))
+    assert added.diagnostic_culture is True
+    old = make_strain()
+    _received(curator_access, old, 30)
+    overdue = refused(
+        DiagnosticCultureOverdue,
+        "diagnostic_culture_overdue",
+        lambda: _add(curator_access, old, _rat(True)),
+        "reference",
+    )
+    until = (permit_today() - timedelta(days=1)).isoformat()
+    assert overdue.detail == (
+        f"This culture from a diagnostic sample was held without a notice until {until}:"
+        " destroy it, ship it or notify SÚJB."
+    )
+
+
+@pytest.mark.rule("R-GMO-01")
+def test_an_added_gmo_needs_an_authorisation_naming_it_and_keeps_its_gmo(
+    make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access, lab: Lab
+) -> None:
+    strain = make_strain()
+    LabGmo.objects.create(lab=lab, name="Unlisted GMO (invented example)")
+    unlisted = RestrictionInput(
+        RestrictionKind.GMO, "Unlisted GMO (invented example)", gmo_category=1
+    )
+    error = refused(
+        GmoAuthorisationRequired,
+        "gmo_authorisation_required",
+        lambda: _add(curator_access, strain, unlisted),
+        "gmo",
+    )
+    assert error.detail == (
+        "No GMO authorisation of the lab names Unlisted GMO (invented example) at any workplace."
+    )
+    added = _add(curator_access, strain, GMO)
+    assert added.gmo_id == LabGmo.objects.get(lab=lab, name=GMO.reference).pk
+
+
+@pytest.mark.rule("R-GMO-01")
+def test_an_added_gmo_above_the_category_it_is_named_with_is_refused(
+    make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access, lab: Lab
+) -> None:
+    strain = make_strain()
+    low = LabGmo.objects.create(lab=lab, name="Low GMO (invented example)")
+    notice = GmoAuthorisation.objects.create(
+        lab=lab,
+        workplace=Workplace.objects.get(lab=lab),
+        kind=GmoAuthorisationKind.NOTIFICATION,
+        category=1,
+        reference="MŽP low (invented example)",
+        filed_on=date(2020, 1, 1),
+    )
+    GmoOrganism.objects.create(authorisation=notice, gmo=low, category=1, added_on=date(2020, 1, 1))
+    above = RestrictionInput(RestrictionKind.GMO, low.name, gmo_category=2)
+    error = refused(
+        GmoAuthorisationRequired,
+        "gmo_authorisation_required",
+        lambda: _add(curator_access, strain, above),
+        "gmo",
+    )
+    assert str(error.detail).startswith("Low GMO (invented example) is of risk category 2")
