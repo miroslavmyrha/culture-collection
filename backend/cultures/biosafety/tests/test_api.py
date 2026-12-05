@@ -10,13 +10,18 @@ import time_machine
 
 from cultures.biosafety.api.views import (
     DiagnosticDesignationViewSet,
+    GmoAuthorisationViewSet,
+    LabGmoViewSet,
     PermitViewSet,
     RatNoticeViewSet,
 )
 from cultures.biosafety.models import (
     AuthorisationKind,
     DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoPermitRenewal,
     LabAuthorisation,
+    LabGmo,
     RatNotice,
     RatNoticeAgent,
 )
@@ -291,3 +296,97 @@ def test_a_manager_reads_a_notice_with_its_day_of_handling_and_agents(
     )
     assert len(row["agents"]) == RatNoticeAgent.objects.filter(notice__lab=lab).count()
     assert_problem(logged_in(curator).get(NOTICES_URL), 403, "permission_denied")
+
+
+# #182: the lab's GMO authorisations, read like the permits.
+
+GMO_URL = f"{LAB_URL}gmo-authorisations/"
+
+
+class TestGmoAuthorisationContract(ViewsetContract):
+    """Read by managers like the permits; nobody writes them here (staff use the admin)."""
+
+    viewset = GmoAuthorisationViewSet
+    url = GMO_URL
+    writes = ()
+
+    @pytest.fixture
+    def obj(self, lab: Lab) -> GmoAuthorisation:
+        found = GmoAuthorisation.objects.filter(lab=lab).first()
+        assert found is not None  # every test lab holds a GMO permit (labs/tests/conftest.py)
+        return found
+
+    @pytest.fixture
+    def reader(self, manager: User) -> User:
+        return manager
+
+    @pytest.fixture
+    def writer(self, manager: User) -> User:
+        return manager
+
+    def test_list_is_scoped(self, obj: GmoAuthorisation, reader: User, outsider: User) -> None:
+        assert str(obj.public_id) in [row["public_id"] for row in rows(reader, GMO_URL)]
+        assert_problem(logged_in(outsider).get(self.url), 404, "not_found")
+
+
+@pytest.mark.rule("R-GMO-04")
+def test_a_manager_reads_an_authorisation_with_its_days_gmos_and_renewals(
+    lab: Lab, manager: User, curator: User
+) -> None:
+    [row] = rows(manager, GMO_URL)
+    assert (row["kind"], row["category"], row["covers_from"], row["last_day"], row["standing"]) == (
+        "permit",
+        4,
+        "2020-01-01",
+        "2099-12-31",
+        "in_force",
+    )
+    assert [o["name"] for o in row["organisms"]] == [
+        "E. coli K-12 pUC19 (test GMO)",
+        "S. cerevisiae BY4741 (test GMO)",
+    ]
+    permit = GmoAuthorisation.objects.get(lab=lab)
+    GmoPermitRenewal.objects.create(authorisation=permit, requested_on=date(2026, 1, 1))
+    [row] = rows(manager, GMO_URL)
+    assert (row["last_day"], row["renewals"]) == (
+        None,
+        [{"requested_on": "2026-01-01", "decided_on": None, "renewed_until": None}],
+    )
+    assert_problem(logged_in(curator).get(GMO_URL), 403, "permission_denied")
+
+
+# #182: the lab's list of GMOs, read by whoever reads its strains, for the GMO select.
+
+GMOS_URL = f"{LAB_URL}gmos/"
+
+
+class TestLabGmoContract(ViewsetContract):
+    viewset = LabGmoViewSet
+    url = GMOS_URL
+    writes = ()
+
+    @pytest.fixture
+    def obj(self, lab: Lab) -> LabGmo:
+        found = LabGmo.objects.filter(lab=lab).first()
+        assert found is not None  # every test lab lists its test GMOs (labs/tests/conftest.py)
+        return found
+
+    @pytest.fixture
+    def reader(self, viewer: User) -> User:
+        return viewer
+
+    @pytest.fixture
+    def writer(self, manager: User) -> User:
+        return manager
+
+    def test_list_is_scoped(self, obj: LabGmo, reader: User, outsider: User) -> None:
+        assert str(obj.public_id) in [row["public_id"] for row in rows(reader, GMOS_URL)]
+        assert_problem(logged_in(outsider).get(self.url), 404, "not_found")
+
+
+@pytest.mark.rule("R-GMO-01")
+def test_a_member_reads_the_lab_gmo_list_by_name(viewer: User) -> None:
+    assert [row["name"] for row in rows(viewer, GMOS_URL)] == [
+        "E. coli K-12 pUC19 (test GMO)",
+        "S. cerevisiae BY4741 (test GMO)",
+    ]

@@ -62,3 +62,30 @@ export const noticeDetail = (n: RatNotice): string => {
 /** A designation in force today names the exception of act 281/2002 Sb., § 17a(4) b). */
 export const designationLine = (d: Designation): string =>
   `${d.workplace}: ${d.basis}, from ${d.valid_from}${d.ended_on ? `, ended on ${d.ended_on}: ${d.end_reason}` : ''}.`
+
+export type GmoAuthorisation = components['schemas']['GmoAuthorisationOutput']
+export type GmoAuthorisationStanding = components['schemas']['GmoAuthorisationStanding']
+
+/** Where a GMO authorisation stands today (#182; act 78/2004 Sb.). */
+export const GMO_STANDING_LABELS: Record<GmoAuthorisationStanding, string> = {
+  waiting: 'Waiting to start',
+  in_force: 'In force',
+  renewal_pending: 'In force while its renewal is decided',
+  ran_out: 'Ran out',
+  ended: 'Ended',
+}
+
+/** The sentence under a GMO authorisation's status: from and to when it covers its GMOs, or when it ended and why. */
+export const gmoDetail = (a: GmoAuthorisation): string => {
+  if (a.standing === 'ended') {
+    const reason = a.end_reason.trim()
+    return `Ended on ${a.ended_on ?? ''}: ${reason}${reason.endsWith('.') ? '' : '.'}`
+  }
+  if (a.standing === 'renewal_pending') return `Its last day was ${a.expires_on ?? ''}; a renewal asked for in time waits for the ministry's decision.`
+  const until = a.last_day === null ? '' : ` to ${a.last_day}`
+  return `It covers its GMOs from ${a.covers_from}${until}.`
+}
+
+/** One line of a GMO an authorisation covers, a risk assessment's addition named (§ 16a(4)). */
+export const gmoLine = (o: GmoAuthorisation['organisms'][number]): string =>
+  `${o.name}, category ${o.category}${o.risk_assessment ? `, by the risk assessment ${o.risk_assessment} of ${o.added_on}` : ''}`

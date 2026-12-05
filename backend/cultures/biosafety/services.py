@@ -20,6 +20,11 @@ from cultures.audit.events import Change, record_event
 from cultures.audit.registry import (
     DIAGNOSTIC_DESIGNATION_ADDED,
     DIAGNOSTIC_DESIGNATION_ENDED,
+    GMO_AUTHORISATION_ADDED,
+    GMO_AUTHORISATION_ENDED,
+    GMO_ORGANISM_ADDED,
+    GMO_PERMIT_RENEWAL_DECIDED,
+    GMO_PERMIT_RENEWAL_REQUESTED,
     LAB_AUTHORISATION_ADDED,
     LAB_AUTHORISATION_AGENTS_RECORDED,
     LAB_AUTHORISATION_ENDED,
@@ -34,12 +39,20 @@ from cultures.labs.models import Lab, Workplace
 from .models import (
     AUTHORISATION_UNIQUE,
     COUNTED_UNITS,
+    GMO_AUTHORISATION_UNIQUE,
+    GMO_ORGANISM_UNIQUE,
+    GMO_RENEWAL_UNIQUE,
     ISSUER_OF,
     RAT_NOTICE_UNIQUE,
     AuthorisationKind,
     DestructionMethod,
     DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoAuthorisationKind,
+    GmoOrganism,
+    GmoPermitRenewal,
     LabAuthorisation,
+    LabGmo,
     PermitAgent,
     QuantityUnit,
     RatNotice,
@@ -47,7 +60,7 @@ from .models import (
     RegulatoryListEntry,
     RestrictionKind,
 )
-from .policy import permit_today, written
+from .policy import gmo_name, permit_today, written
 from .selectors import list_entry
 
 AUTHORISATION = "lab_authorisation"
@@ -462,5 +475,400 @@ def diagnostic_designation_end(
                 lab_id=locked.lab_id,
             ),
             reason=reason,
+        )
+    return locked
+
+
+# --- #182: authorisations for contained use of GMOs (act 78/2004 Sb.) -------------------------
+
+GMO_AUTHORISATION = "gmo_authorisation"
+# § 16a(3): only a category 2 notification waits, so only it takes the ministry's consent.
+CONSENT_CATEGORY = 2
+CATEGORIES_OF: dict[str, tuple[int, ...]] = {
+    GmoAuthorisationKind.NOTIFICATION: (1, 2),
+    GmoAuthorisationKind.PERMIT: (3, 4),
+}
+
+
+class InvalidGmoAuthorisation(DomainError):
+    default_code = "invalid_gmo_authorisation"
+
+
+class RenewalRecorded(Conflict):
+    """One renewal request per permit (#182, Mirek's decision of 2026-12-03)."""
+
+    default_code = "gmo_renewal_recorded"
+
+
+@dataclass(frozen=True)
+class NewGmo:
+    """A GMO an authorisation names: as the notification or permit names it, and its risk
+    category from the risk assessment (§ 16(4) b), § 7)."""
+
+    name: str
+    category: int
+
+
+@dataclass(frozen=True)
+class NewGmoAuthorisation:
+    kind: str
+    category: int
+    reference: str
+    filed_on: date
+    organisms: Sequence[NewGmo]
+    consent_on: date | None = None
+    effective_on: date | None = None
+    expires_on: date | None = None
+
+
+def _gmo_organisms(data: NewGmoAuthorisation) -> list[NewGmo]:
+    """The GMOs it names, each once, none above its category (§ 15(2))."""
+    if not data.organisms:
+        raise InvalidGmoAuthorisation("Enter the GMOs the authorisation covers.", attr="organisms")
+    found: list[NewGmo] = []
+    for index, organism in enumerate(data.organisms):
+        name = gmo_name(organism.name)
+        attr = f"organisms.{index}"
+        if not name:
+            raise InvalidGmoAuthorisation("Enter the GMO's name.", attr=f"{attr}.name")
+        if organism.category not in (1, 2, 3, 4):
+            raise InvalidGmoAuthorisation("Choose the category, 1 to 4.", attr=f"{attr}.category")
+        if organism.category > data.category:
+            raise InvalidGmoAuthorisation(
+                f"A GMO of category {organism.category} is above this authorisation's category"
+                f" {data.category}.",
+                attr=f"{attr}.category",
+            )
+        if any(seen.name.casefold() == name.casefold() for seen in found):
+            raise InvalidGmoAuthorisation(
+                "This GMO is listed twice.", code="unique", attr=f"{attr}.name"
+            )
+        found.append(NewGmo(name, organism.category))
+    return found
+
+
+def _check_gmo_dates(data: NewGmoAuthorisation) -> None:
+    """The dates a kind takes, in order (§ 16a(3), § 16c(4))."""
+    if data.filed_on > permit_today():
+        raise InvalidGmoAuthorisation("This date is in the future.", attr="filed_on")
+    if data.kind == GmoAuthorisationKind.PERMIT:
+        _check_permit_dates(data)
+        return
+    if data.effective_on is not None or data.expires_on is not None:
+        raise InvalidGmoAuthorisation(
+            "A notification has no permit dates.",
+            attr="effective_on" if data.effective_on is not None else "expires_on",
+        )
+    if data.consent_on is not None:
+        _check_consent(data.category, data.filed_on, data.consent_on)
+
+
+def _check_permit_dates(data: NewGmoAuthorisation) -> None:
+    """A permit took legal effect after its application and is limited in time (§ 16c(4))."""
+    if data.effective_on is None:
+        raise InvalidGmoAuthorisation(
+            "Enter the day the permit took legal effect.", attr="effective_on"
+        )
+    if data.expires_on is None:
+        raise InvalidGmoAuthorisation(
+            "Enter the permit's last day: a permit is always limited in time.", attr="expires_on"
+        )
+    if data.effective_on < data.filed_on:
+        raise InvalidGmoAuthorisation(
+            "The permit takes effect after its application.", attr="effective_on"
+        )
+    if data.expires_on < data.effective_on:
+        raise InvalidGmoAuthorisation("The permit ends after it takes effect.", attr="expires_on")
+    if data.consent_on is not None:
+        raise InvalidGmoAuthorisation(
+            "Only a category 2 notification takes the ministry's consent.", attr="consent_on"
+        )
+
+
+def _check_consent(category: int, filed_on: date, consent_on: date) -> None:
+    if category != CONSENT_CATEGORY:
+        raise InvalidGmoAuthorisation(
+            "Only a category 2 notification takes the ministry's consent.", attr="consent_on"
+        )
+    if consent_on < filed_on:
+        raise InvalidGmoAuthorisation(
+            "The consent comes after the notification.", attr="consent_on"
+        )
+    if consent_on > permit_today():
+        raise InvalidGmoAuthorisation("This date is in the future.", attr="consent_on")
+
+
+def gmo_authorisation_check(data: NewGmoAuthorisation) -> list[NewGmo]:
+    """What gmo_authorisation_create checks before it writes (the admin form)."""
+    if data.kind not in CATEGORIES_OF:
+        raise InvalidGmoAuthorisation("Choose a notification or a permit.", attr="kind")
+    if data.category not in CATEGORIES_OF[data.kind]:
+        allowed = " or ".join(str(c) for c in CATEGORIES_OF[data.kind])
+        raise InvalidGmoAuthorisation(
+            f"A {data.kind} is of category {allowed} (act 78/2004 Sb., § 16(2)).",
+            attr="category",
+        )
+    if not " ".join(data.reference.split()):
+        raise InvalidGmoAuthorisation("Enter the ministry's reference.", attr="reference")
+    _check_gmo_dates(data)
+    return _gmo_organisms(data)
+
+
+def _lab_gmo(lab: Lab, name: str) -> LabGmo:
+    """The GMO of the lab's list with this name (any case), written when the lab has none yet
+    (#182, decision of 2026-12-03). Caller holds the lab lock."""
+    found = LabGmo.objects.filter(lab=lab, name__iexact=name).first()
+    return found or LabGmo.objects.create(lab=lab, name=name)
+
+
+def gmo_authorisation_create(
+    *, lab: Lab, workplace: Workplace, data: NewGmoAuthorisation
+) -> GmoAuthorisation:
+    """The lab's authorisation for contained use of the GMOs it names at `workplace` (#182)."""
+    organisms = gmo_authorisation_check(data)
+    if workplace.lab_id != lab.pk:
+        raise InvalidGmoAuthorisation("Choose a workplace of this lab.", attr="workplace")
+    reference = " ".join(data.reference.split())
+    with audited_atomic():
+        lock_lab(lab.pk)
+        authorisation = GmoAuthorisation(
+            lab=lab,
+            workplace=workplace,
+            kind=data.kind,
+            category=data.category,
+            reference=reference,
+            filed_on=data.filed_on,
+            consent_on=data.consent_on,
+            effective_on=data.effective_on,
+            expires_on=data.expires_on,
+        )
+        save_arbitrated(
+            authorisation,
+            {
+                GMO_AUTHORISATION_UNIQUE: InvalidGmoAuthorisation(
+                    "The lab has this authorisation recorded already.",
+                    code="unique",
+                    attr="reference",
+                )
+            },
+        )
+        GmoOrganism.objects.bulk_create(
+            GmoOrganism(
+                authorisation=authorisation,
+                gmo=_lab_gmo(lab, o.name),
+                category=o.category,
+                added_on=data.filed_on,
+            )
+            for o in organisms
+        )
+        dates = {
+            key: [None, value.isoformat()]
+            for key, value in (
+                ("filed_on", data.filed_on),
+                ("consent_on", data.consent_on),
+                ("effective_on", data.effective_on),
+                ("expires_on", data.expires_on),
+            )
+            if value is not None
+        }
+        record_event(
+            GMO_AUTHORISATION_ADDED,
+            Change(
+                GMO_AUTHORISATION,
+                authorisation.public_id,
+                {
+                    "workplace": [None, workplace.name],
+                    "kind": [None, data.kind],
+                    "category": [None, data.category],
+                    "reference": [None, reference],
+                    **dates,
+                    "organisms": [None, [[o.name, o.category] for o in organisms]],
+                },
+                lab_id=lab.pk,
+            ),
+        )
+    return authorisation
+
+
+def _locked_gmo(authorisation: GmoAuthorisation) -> GmoAuthorisation:
+    locked = GmoAuthorisation.objects.select_for_update().filter(pk=authorisation.pk).first()
+    if locked is None:
+        raise NotFound
+    if locked.ended_on is not None:
+        raise AlreadyEnded("This authorisation has ended already.")
+    return locked
+
+
+def gmo_authorisation_end(
+    *, authorisation: GmoAuthorisation, ended_on: date, reason: str
+) -> GmoAuthorisation:
+    """The authorisation stops covering its GMOs on `ended_on`: entered in error, the ministry
+    ended it (§ 16b(1)), or the lab gave the contained use up. The reason says why, never who."""
+    reason = reason.strip()
+    if not reason:
+        raise InvalidGmoAuthorisation("Say why the authorisation ended.", attr="end_reason")
+    with audited_atomic():
+        lock_lab(authorisation.lab_id)
+        locked = _locked_gmo(authorisation)
+        if ended_on < locked.filed_on:
+            raise InvalidGmoAuthorisation("The end comes before the filing.", attr="ended_on")
+        locked.ended_on, locked.end_reason = ended_on, reason
+        locked.save(update_fields=["ended_on", "end_reason", "updated_at"])
+        record_event(
+            GMO_AUTHORISATION_ENDED,
+            Change(
+                GMO_AUTHORISATION,
+                locked.public_id,
+                {"ended_on": [None, ended_on.isoformat()]},
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
+        )
+    return locked
+
+
+def gmo_organism_add(
+    *, authorisation: GmoAuthorisation, name: str, risk_assessment: str, added_on: date
+) -> GmoOrganism:
+    """A new GMO of category 1 at a notified workplace, by the risk assessment the lab submitted
+    referring to the notification, usable from that day (§ 16a(4)). A new GMO of category 2
+    needs a new notification (§ 16a(5)), a new one of a permit a new permit."""
+    name = gmo_name(name)
+    risk_assessment = " ".join(risk_assessment.split())
+    if not name:
+        raise InvalidGmoAuthorisation("Enter the GMO's name.", attr="name")
+    if not risk_assessment:
+        raise InvalidGmoAuthorisation(
+            "Enter the reference of the risk assessment submitted.", attr="risk_assessment"
+        )
+    if added_on > permit_today():
+        raise InvalidGmoAuthorisation("This date is in the future.", attr="added_on")
+    with audited_atomic():
+        lock_lab(authorisation.lab_id)
+        locked = _locked_gmo(authorisation)
+        if locked.kind != GmoAuthorisationKind.NOTIFICATION:
+            raise InvalidGmoAuthorisation(
+                "A permit covers only the GMOs it names: a new GMO needs a new permit.",
+                attr="name",
+            )
+        if added_on < locked.filed_on:
+            raise InvalidGmoAuthorisation(
+                "The risk assessment comes after the notification.", attr="added_on"
+            )
+        organism = GmoOrganism(
+            authorisation=locked,
+            gmo=_lab_gmo(locked.lab, name),
+            category=1,
+            added_on=added_on,
+            risk_assessment=risk_assessment,
+        )
+        save_arbitrated(
+            organism,
+            {
+                GMO_ORGANISM_UNIQUE: InvalidGmoAuthorisation(
+                    "The authorisation names this GMO already.", code="unique", attr="name"
+                )
+            },
+        )
+        record_event(
+            GMO_ORGANISM_ADDED,
+            Change(
+                GMO_AUTHORISATION,
+                locked.public_id,
+                {
+                    "organism": [None, name],
+                    "category": [None, 1],
+                    "risk_assessment": [None, risk_assessment],
+                    "added_on": [None, added_on.isoformat()],
+                },
+                lab_id=locked.lab_id,
+            ),
+        )
+    return organism
+
+
+def gmo_permit_renewal_request(
+    *, authorisation: GmoAuthorisation, requested_on: date
+) -> GmoPermitRenewal:
+    """The lab asked the ministry to renew its permit (§ 16c(4)). Asked at least 60 days before
+    the last day, the permit covers after it until the decision is recorded."""
+    if requested_on > permit_today():
+        raise InvalidGmoAuthorisation("This date is in the future.", attr="requested_on")
+    with audited_atomic():
+        lock_lab(authorisation.lab_id)
+        locked = _locked_gmo(authorisation)
+        if locked.kind != GmoAuthorisationKind.PERMIT:
+            raise InvalidGmoAuthorisation("Only a permit is renewed.", attr="requested_on")
+        assert locked.effective_on is not None  # noqa: S101 (a permit has it, a CHECK)
+        if requested_on < locked.effective_on:
+            raise InvalidGmoAuthorisation(
+                "The request comes after the permit took effect.", attr="requested_on"
+            )
+        renewal = GmoPermitRenewal(authorisation=locked, requested_on=requested_on)
+        save_arbitrated(
+            renewal,
+            {
+                GMO_RENEWAL_UNIQUE: RenewalRecorded(
+                    "This permit's renewal request is recorded already, one a permit: a new scope"
+                    " or term is a new permit."
+                )
+            },
+        )
+        last = locked.expires_on
+        assert last is not None  # noqa: S101 (a permit has it, a CHECK)
+        record_event(
+            GMO_PERMIT_RENEWAL_REQUESTED,
+            Change(
+                GMO_AUTHORISATION,
+                locked.public_id,
+                {
+                    "renewal_requested_on": [None, requested_on.isoformat()],
+                    "last_day": [None, last.isoformat()],
+                },
+                lab_id=locked.lab_id,
+            ),
+        )
+    return renewal
+
+
+def gmo_permit_renewal_decide(
+    *, renewal: GmoPermitRenewal, decided_on: date, renewed_until: date | None
+) -> GmoPermitRenewal:
+    """The ministry's decision on a renewal: granted to `renewed_until`, or refused (None)."""
+    if decided_on > permit_today():
+        raise InvalidGmoAuthorisation("This date is in the future.", attr="decided_on")
+    with audited_atomic():
+        authorisation = GmoAuthorisation.objects.get(pk=renewal.authorisation_id)
+        lock_lab(authorisation.lab_id)
+        locked = GmoPermitRenewal.objects.select_for_update().filter(pk=renewal.pk).first()
+        if locked is None:
+            raise NotFound
+        if locked.decided_on is not None:
+            raise Conflict("This renewal is decided already.")
+        if decided_on < locked.requested_on:
+            raise InvalidGmoAuthorisation(
+                "The decision comes after the request.", attr="decided_on"
+            )
+        assert authorisation.expires_on is not None  # noqa: S101 (a permit has it, a CHECK)
+        if renewed_until is not None and renewed_until <= authorisation.expires_on:
+            raise InvalidGmoAuthorisation(
+                "A renewal moves the last day later.", attr="renewed_until"
+            )
+        locked.decided_on, locked.renewed_until = decided_on, renewed_until
+        locked.save(update_fields=["decided_on", "renewed_until", "updated_at"])
+        record_event(
+            GMO_PERMIT_RENEWAL_DECIDED,
+            Change(
+                GMO_AUTHORISATION,
+                authorisation.public_id,
+                {
+                    "renewal_decided_on": [None, decided_on.isoformat()],
+                    "renewed_until": [
+                        None,
+                        None if renewed_until is None else renewed_until.isoformat(),
+                    ],
+                },
+                lab_id=authorisation.lab_id,
+            ),
         )
     return locked

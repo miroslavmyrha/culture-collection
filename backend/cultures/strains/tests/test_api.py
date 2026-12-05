@@ -35,7 +35,7 @@ def payload(of: Taxon, **changes: Any) -> dict[str, Any]:
         "isolation_date": "2019-05",
         "restrictions": [
             {"kind": "dual_use", "reference": "1C351.c", "act": "(EU) 2025/2003"},
-            {"kind": "gmo", "reference": "MŽP 2026/12", "gmo_category": 2},
+            {"kind": "gmo", "reference": "E. coli K-12 pUC19 (test GMO)", "gmo_category": 2},
         ],
         **changes,
     }
@@ -57,7 +57,7 @@ def test_the_detail_of_a_strain(
         isolation_date="2019-05",
         restrictions=[
             DUAL_USE,
-            RestrictionInput(RestrictionKind.GMO, "MŽP 2026/12", gmo_category=2),
+            RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=2),
         ],
     )
     events = AuditEvent.objects.count()
@@ -82,7 +82,7 @@ def test_the_detail_of_a_strain(
         "status": "active",
         "restrictions": [
             {"kind": "dual_use", "reference": "1C351.c"},
-            {"kind": "gmo", "reference": "MŽP 2026/12"},
+            {"kind": "gmo", "reference": "E. coli K-12 pUC19 (test GMO)"},
         ],
         "created_at": body["created_at"],
         "animal_pathogenicity": "none_known",
@@ -123,7 +123,7 @@ def test_the_detail_of_a_strain(
             {
                 "public_id": body["restriction_history"][1]["public_id"],
                 "kind": "gmo",
-                "reference": "MŽP 2026/12",
+                "reference": "E. coli K-12 pUC19 (test GMO)",
                 "act": "",
                 "gmo_category": 2,
                 "created_at": body["restriction_history"][1]["created_at"],
@@ -255,7 +255,7 @@ def test_reclassify_risk_group_and_restrictions_through_the_actions(
             "restrictions/",
             {
                 "kind": "gmo",
-                "reference": "MŽP notification 2026/12",
+                "reference": "E. coli K-12 pUC19 (test GMO)",
                 "gmo_category": 1,
                 "reason": "r",
             },

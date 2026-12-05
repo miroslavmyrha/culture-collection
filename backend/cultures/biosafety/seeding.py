@@ -14,6 +14,7 @@ from . import services
 from .models import (
     AuthorisationKind,
     DestructionMethod,
+    GmoAuthorisation,
     LabAuthorisation,
     PermitAgent,
     RatNotice,
@@ -68,4 +69,34 @@ def rat_notice(
     found = RatNotice.objects.filter(lab=lab, reference=reference).first()
     return found or services.rat_notice_create(
         lab=lab, workplace=place, notified_on=notified_on, reference=reference, agents=agents
+    )
+
+
+def gmo_authorisation(
+    lab: Lab,
+    place: Workplace,
+    *,
+    reference: str,
+    kind: str,
+    category: int,
+    filed_on: date,
+    organisms: tuple[tuple[str, int], ...],
+    effective_on: date | None = None,
+    expires_on: date | None = None,
+) -> GmoAuthorisation:
+    """The lab's authorisation for contained use of GMOs at `place` (#182), recorded once, with
+    its event."""
+    found = GmoAuthorisation.objects.filter(lab=lab, reference=reference).first()
+    return found or services.gmo_authorisation_create(
+        lab=lab,
+        workplace=place,
+        data=services.NewGmoAuthorisation(
+            kind=kind,
+            category=category,
+            reference=reference,
+            filed_on=filed_on,
+            organisms=[services.NewGmo(name, c) for name, c in organisms],
+            effective_on=effective_on,
+            expires_on=expires_on,
+        ),
     )

@@ -18,6 +18,8 @@ const PATH = '/api/v1/labs/{lab_public_id}/deposits/{public_id}/accept/'
 const exempli = makeTaxon({ public_id: '00000000-0000-4000-8000-0000000000c1', name: 'Testella exempli', authority: 'Doe 2001' })
 const fictivibrio = makeTaxon({ public_id: '00000000-0000-4000-8000-0000000000c2', name: 'Fictivibrio exempli', status: 'synonym' })
 
+const GMO_ID = '00000000-0000-4000-8000-0000000000f7'
+
 function Harness({ onDone, country }: { onDone: () => void; country?: 'CZ' }) {
   const accept = useMutation({
     mutationFn: async (body: StrainFactsBody) => {
@@ -26,7 +28,17 @@ function Harness({ onDone, country }: { onDone: () => void; country?: 'CZ' }) {
     },
     meta: { handlesError: true },
   })
-  return <StrainFactsForm label="Accept the deposit" submitLabel="Accept" nameAsReceived="T. exempli T1" submit={accept} onDone={onDone} country={country} />
+  return (
+    <StrainFactsForm
+      label="Accept the deposit"
+      submitLabel="Accept"
+      nameAsReceived="T. exempli T1"
+      submit={accept}
+      onDone={onDone}
+      country={country}
+      labId={LAB_ID}
+    />
+  )
 }
 
 async function setup(country?: 'CZ') {
@@ -96,8 +108,12 @@ describe('StrainFactsForm', () => {
     await user.type(within(first).getByRole('textbox', { name: 'Act Annex I was read in' }), '(EU) 2025/2003')
     await user.click(screen.getByRole('button', { name: 'Add a restriction' }))
     const second = screen.getByRole('group', { name: 'Restriction 2' })
+    // #182: the GMO is picked from the lab's list, read once the row is a GMO.
+    mockApi('get', '/api/v1/labs/{lab_public_id}/gmos/', [{ public_id: GMO_ID, name: 'E. coli K-12 pUC19-gfp' }])
     await user.selectOptions(within(second).getByRole('combobox', { name: 'Kind' }), 'gmo')
-    await user.type(within(second).getByRole('textbox', { name: 'List entry' }), 'MŽP 2026/12')
+    const gmo = within(second).getByRole('combobox', { name: 'GMO' })
+    await within(gmo).findByRole('option', { name: 'E. coli K-12 pUC19-gfp' })
+    await user.selectOptions(gmo, GMO_ID)
     await user.selectOptions(within(second).getByRole('combobox', { name: 'Contained use category' }), '2')
     await submit(user)
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
@@ -117,7 +133,7 @@ describe('StrainFactsForm', () => {
       isolation_date: '2019-05',
       restrictions: [
         { kind: 'dual_use', reference: '1C351.c', act: '(EU) 2025/2003', gmo_category: null, diagnostic_culture: false },
-        { kind: 'gmo', reference: 'MŽP 2026/12', act: '', gmo_category: 2, diagnostic_culture: false },
+        { kind: 'gmo', reference: '', act: '', gmo: GMO_ID, gmo_category: 2, diagnostic_culture: false },
       ],
     })
   })

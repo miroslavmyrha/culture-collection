@@ -74,6 +74,12 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     "biosafety_ratnotice": ("SELECT", "INSERT", "UPDATE"),
     "biosafety_ratnoticeagent": ("SELECT", "INSERT"),
     "biosafety_diagnosticdesignation": ("SELECT", "INSERT", "UPDATE"),
+    # #182: a GMO authorisation gets only its end, a renewal only its decision; the GMOs are
+    # written once (biosafety 0012).
+    "biosafety_gmoauthorisation": ("SELECT", "INSERT", "UPDATE"),
+    "biosafety_gmoorganism": ("SELECT", "INSERT"),
+    "biosafety_labgmo": ("SELECT", "INSERT"),
+    "biosafety_gmopermitrenewal": ("SELECT", "INSERT", "UPDATE"),
     # #169: the official lists. The loader inserts a new reading and takes is_current off the
     # one before it, so UPDATE stays; no path deletes a list or an entry, and the guards of
     # biosafety 0005 refuse both anyway.

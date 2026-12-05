@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- A lab records its authorisation for contained use of GMOs per workplace, by notification or permit, naming GMOs of the lab's list: a GMO strain picks its GMO from that list and is accepted, grown, revived and preserved only under an authorisation that names it of its category, a category 2 notification from the day after its 45 days or with the ministry's consent, a permit to its last day or while its one renewal asked 60 days ahead waits; Home shows GMO held without one and a permit 90 days before its last day (#182).
 - Moments show in Prague time and the reveal log's month follows the Czech day whatever the browser's zone: a VRAT access list printed after midnight on a UTC machine showed the day before (#337).
 - Django 6.1.4, with the security fixes of 6.1.3 and 6.1.4 (multipart memory, admin changelist lookups, SQL injection in range and in lookups among them); Dependabot now proposes Python and npm package updates too (#335).
 - A confirmed destruction's register line is tested: an issue with the destruction record as its document (#308).

@@ -51,6 +51,12 @@ const EXPECTED: [string, string, string][] = [
     'agent_entry_required',
     'A restriction of this strain names no entry of the list, so no permit can cover it. A curator records the restriction again with its entry.',
   ],
+  // #182: a GMO only under the lab's authorisation at the workplace.
+  [
+    '422',
+    'gmo_authorisation_required',
+    "No authorisation of the lab for contained use covers this strain's GMO at this workplace: nothing new is grown or preserved from it until staff record one (act 78/2004 Sb., § 4(2)).",
+  ],
   // #181: a RAT only from the 14th day after the lab's notice to SÚJB, a diagnostic culture for 30 days.
   [
     '422',

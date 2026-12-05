@@ -239,6 +239,10 @@ TETANI_CODES = ("1.56", "annex-2 I.II 3")
 PERFRINGENS_CODES = ("1.55", "annex-2 I.II 2")
 # #181: the reference of the e2e lab's notice to SÚJB of its RAT (invented example).
 E2E_RAT_NOTICE = "SÚJB/RAT/2026/0042 (invented example)"
+# #182: the e2e lab's notification of contained use of its GMO (invented example), and the GMO it
+# names: the specs that accession a GMO name it so.
+E2E_GMO_NOTIFICATION = "MŽP/GMO/2026/0042 (invented example)"
+E2E_GMO = "Escherichia coli K-12 pUC19 (invented example)"
 STANDARD = "bacillus-subtilis-168"
 MTA = seed_deposits.SeedMta(
     "Standard MTA (invented example)",
@@ -327,6 +331,16 @@ class Command(BaseCommand):
                 reference=E2E_RAT_NOTICE,
                 notified_on=date(2026, 1, 5),
                 agents=(TETANI_CODES[1], PERFRINGENS_CODES[1]),
+            )
+            # #182: and the ministry of its GMO, of category 1, for that workplace.
+            seed_biosafety.gmo_authorisation(
+                lab,
+                place,
+                reference=E2E_GMO_NOTIFICATION,
+                kind="notification",
+                category=1,
+                filed_on=date(2026, 1, 5),
+                organisms=((E2E_GMO, 1),),
             )
             seed_labs.register_keeper(
                 lab, User.objects.get(username=CURATOR), by=user, reason=KEEPER_REASON

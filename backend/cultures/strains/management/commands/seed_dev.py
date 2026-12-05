@@ -369,6 +369,17 @@ class Command(BaseCommand):
                 notified_on=date.fromisoformat(notice["notified_on"]),
                 agents=tuple(notice["agents"]),
             )
+        # #182: the lab's authorisations for contained use of its GMOs, one per workplace.
+        for gmo in row.get("gmo_authorisations", []):
+            seed_biosafety.gmo_authorisation(
+                lab,
+                Workplace.objects.get(lab=lab, name=gmo["workplace"]),
+                reference=gmo["reference"],
+                kind=gmo["kind"],
+                category=gmo["category"],
+                filed_on=date.fromisoformat(gmo["filed_on"]),
+                organisms=tuple((name, category) for name, category in gmo["organisms"]),
+            )
         if "register_keeper" in row:
             seed_labs.register_keeper(
                 lab,

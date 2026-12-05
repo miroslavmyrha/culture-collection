@@ -100,6 +100,9 @@
    "rat_notices": [
      {"workplace": "Bacteriology suite", "reference": "SÚJB/RAT/2026/0011 (invented example)", "notified_on": "2026-01-12", "agents": ["annex-2 I.II 2"]}
    ],
+   "gmo_authorisations": [
+     {"workplace": "Bacteriology suite", "reference": "MŽP/DEV/GMO/0001 (invented example)", "kind": "notification", "category": 1, "filed_on": "2023-01-16", "organisms": [["Escherichia coli K-12 pUC19 (invented example)", 1]]}
+   ],
    "register_keeper": "curator"
   },
   {
@@ -919,7 +922,7 @@
    "restrictions": [
     {
      "kind": "gmo",
-     "reference": "MŽP/DEV/GMO/0001",
+     "reference": "Escherichia coli K-12 pUC19 (invented example)",
      "gmo_category": 1
     }
    ]
@@ -939,7 +942,7 @@
    "restrictions": [
     {
      "kind": "gmo",
-     "reference": "MŽP/DEV/GMO/0001",
+     "reference": "Escherichia coli K-12 pUC19 (invented example)",
      "gmo_category": 1
     }
    ],
@@ -947,7 +950,7 @@
     {
      "restriction_end": {
       "kind": "gmo",
-      "reference": "MŽP/DEV/GMO/0001"
+      "reference": "Escherichia coli K-12 pUC19 (invented example)"
      },
      "reason": "The contained use authorised for this host ended (development data)."
     }

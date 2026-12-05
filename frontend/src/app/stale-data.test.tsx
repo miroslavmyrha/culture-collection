@@ -69,6 +69,7 @@ const MEDIA = '/api/v1/labs/{lab_public_id}/media/'
 const PERMITS = '/api/v1/labs/{lab_public_id}/permits/'
 const NOTICES = '/api/v1/labs/{lab_public_id}/rat-notices/'
 const DESIGNATIONS = '/api/v1/labs/{lab_public_id}/diagnostic-designations/'
+const GMO_AUTHORISATIONS = '/api/v1/labs/{lab_public_id}/gmo-authorisations/'
 const VRAT = '/api/v1/labs/{lab_public_id}/vrat-access/'
 const REVEALS = '/api/v1/labs/{public_id}/reveals/'
 const TERMS = '/api/v1/labs/{lab_public_id}/strains/{public_id}/terms/'
@@ -518,6 +519,7 @@ describe('a failed background refresh keeps the screen (#63)', () => {
         mockApi('get', PERMITS, [makeLabPermit({ permit_reference: 'DEV/VRAT/1' })])
         mockApi('get', NOTICES, [])
         mockApi('get', DESIGNATIONS, [])
+        mockApi('get', GMO_AUTHORISATIONS, [])
       },
       () => screen.findByText('SÚJB DEV/VRAT/1'),
     ],

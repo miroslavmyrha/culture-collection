@@ -251,7 +251,7 @@ def test_a_restriction_has_the_fields_of_its_kind(
         {"kind": "dual_use", "reference": "1C351", "act": "(EU) 2025/2003"},
         {"kind": "dual_use", "reference": "1C351.a.12", "act": "(EU) 2025/2003"},
         {"kind": "dual_use", "reference": "1C354.c", "act": "(EU) 2025/2003"},
-        {"kind": "gmo", "reference": "notification 1", "gmo_category": 4},
+        {"kind": "gmo", "reference": "S. cerevisiae BY4741 (test GMO)", "gmo_category": 4},
     ],
 )
 @pytest.mark.rule("R-KIND-01", "R-KIND-04")

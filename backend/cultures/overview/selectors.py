@@ -14,7 +14,7 @@ lab sends no query at all.
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -42,6 +42,9 @@ from django.db.models import (
 from django.db.models.functions import Coalesce, RowNumber
 
 from cultures.biosafety.models import (
+    GmoAuthorisation,
+    GmoAuthorisationKind,
+    GmoOrganism,
     LabAuthorisation,
     PermitAgent,
     RatNoticeAgent,
@@ -51,10 +54,15 @@ from cultures.biosafety.policy import (
     DIAGNOSTIC_DAYS,
     DIAGNOSTIC_WARN_DAYS,
     EXPIRES_SOON_DAYS,
+    GMO_EXPIRY_WARN_DAYS,
     NEEDS_PERMIT,
     NOTICE_HANDLED_FROM_DAY,
+    OPEN_END,
     PERMIT_TIME_ZONE,
     diagnostic_until,
+    gmo_covers,
+    gmo_ended,
+    gmo_last_day,
     permit_today,
 )
 from cultures.deposits.models import Condition, Deposit, DepositStatus
@@ -117,6 +125,8 @@ class Kind(StrEnum):
     LAB_PERMIT_AGENTS_MISSING = "lab_permit_agents_missing"
     VIALS_UNDER_ENDED_PERMIT = "vials_under_ended_permit"
     RAT_WITHOUT_NOTICE = "rat_without_notice"
+    GMO_WITHOUT_AUTHORISATION = "gmo_without_authorisation"
+    GMO_PERMIT_EXPIRING = "gmo_permit_expiring"
     DIAGNOSTIC_CULTURE_DUE = "diagnostic_culture_due"
     VIALS_TO_DESTROY = "vials_to_destroy"
     DESTRUCTION_TO_CONFIRM = "destruction_to_confirm"
@@ -147,6 +157,10 @@ KIND_PERM: dict[Kind, Perm] = {
     # run out (act 281/2002 Sb., § 17a(1), (4) b)): the managers answer to SÚJB for both.
     Kind.RAT_WITHOUT_NOTICE: Perm.APPROVE_REGULATED,
     Kind.DIAGNOSTIC_CULTURE_DUE: Perm.APPROVE_REGULATED,
+    # #182: a GMO held with no authorisation for its contained use, and a GMO permit whose last
+    # day comes within 90 days (act 78/2004 Sb., § 4(2), § 16c(4)): the managers answer for both.
+    Kind.GMO_WITHOUT_AUTHORISATION: Perm.APPROVE_REGULATED,
+    Kind.GMO_PERMIT_EXPIRING: Perm.APPROVE_REGULATED,
     Kind.VIALS_TO_DESTROY: Perm.MANAGE_STRAINS,
     # #160, ADR 0009: a manager other than the recorder confirms a regulated strain's record.
     Kind.DESTRUCTION_TO_CONFIRM: Perm.CONFIRM_DESTRUCTION,
@@ -681,6 +695,110 @@ def _diagnostic_cultures_due(access: Access, today: date) -> list[tuple[Item, in
     return items
 
 
+def _gmo_uncovered[R: Mapping[str, Any]](rows: list[R], today: date) -> list[R]:
+    """The rows whose GMO no authorisation of its lab covers today at any workplace (#182). Three
+    queries whatever the number of rows: the rows, their GMO restrictions, the GMOs named."""
+    strains = {row["batch__strain_id"] for row in rows}
+    restrictions = list(
+        StrainRestriction.objects.filter(
+            strain_id__in=strains, ended_at__isnull=True, kind=RestrictionKind.GMO
+        ).values_list("strain_id", "gmo_id", "gmo_category")
+    )
+    named: dict[int, list[GmoOrganism]] = {}
+    for organism in (
+        GmoOrganism.objects.filter(authorisation__lab_id__in={row["lab_id"] for row in rows})
+        .select_related("authorisation")
+        .prefetch_related("authorisation__renewals")
+    ):
+        named.setdefault(organism.gmo_id, []).append(organism)
+    by_strain: dict[int, list[tuple[int | None, int | None]]] = {}
+    for strain_id, gmo_id, category in restrictions:
+        by_strain.setdefault(strain_id, []).append((gmo_id, category))
+    return [
+        row
+        for row in rows
+        if any(
+            gmo_id is None or not any(gmo_covers(o, category, today) for o in named.get(gmo_id, []))
+            for gmo_id, category in by_strain.get(row["batch__strain_id"], [])
+        )
+    ]
+
+
+def _gmo_without_authorisation(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Vials of a GMO the lab holds that no authorisation for its contained use covers today
+    (#182; act 78/2004 Sb., § 4(2)): nothing new is done with them until staff record the
+    authorisation. One item per strain."""
+    scoped = _scoped(Vial, access, [Kind.GMO_WITHOUT_AUTHORISATION])
+    if scoped is None:
+        return []
+    gmos = StrainRestriction.objects.filter(
+        strain=OuterRef("batch__strain"), ended_at__isnull=True, kind=RestrictionKind.GMO
+    )
+    rows = list(
+        scoped.filter(status__in=sorted(HELD))
+        .filter(Exists(gmos))
+        .values(
+            "lab_id",
+            "batch__strain_id",
+            "batch__strain__public_id",
+            "batch__strain__accession_number",
+        )
+        .annotate(vials=Count("pk"), since=Min("created_at"))
+        .order_by("since", "batch__strain__accession_number")
+    )
+    uncovered = _gmo_uncovered(rows, today) if rows else []
+    items = []
+    for row in uncovered[:WAITING_LIMIT]:
+        vials = row["vials"]
+        item = Item(
+            Kind.GMO_WITHOUT_AUTHORISATION,
+            row["lab_id"],
+            row["batch__strain__accession_number"] or "A strain without a number",
+            f"{vials} vial{'s' if vials != 1 else ''} of a GMO no authorisation for its contained"
+            " use covers: staff record it; until then nothing new is done with it (act 78/2004"
+            " Sb., § 4(2))",
+            row["since"],
+            Target.STRAIN,
+            row["batch__strain__public_id"],
+        )
+        items.append((item, len(uncovered)))
+    return items
+
+
+def _gmo_permits_expiring(access: Access, today: date) -> list[tuple[Item, int]]:
+    """GMO permits in force whose last day comes within GMO_EXPIRY_WARN_DAYS, with no renewal
+    asked in time waiting (#182; § 16c(4): a renewal is asked at least 60 days before)."""
+    scoped = _scoped(GmoAuthorisation, access, [Kind.GMO_PERMIT_EXPIRING])
+    if scoped is None:
+        return []
+    permits = scoped.filter(kind=GmoAuthorisationKind.PERMIT).prefetch_related("renewals")
+    due = sorted(
+        (
+            (last, permit)
+            for permit in permits.order_by("pk")
+            if not gmo_ended(permit, today)
+            and (last := gmo_last_day(permit, permit.renewals.all())) != OPEN_END
+            and today <= last <= today + timedelta(days=GMO_EXPIRY_WARN_DAYS)
+        ),
+        key=lambda found: (found[0], found[1].pk),
+    )
+    items = []
+    for last, permit in due[:WAITING_LIMIT]:
+        item = Item(
+            Kind.GMO_PERMIT_EXPIRING,
+            permit.lab_id,
+            f"MŽP {permit.reference}",
+            "GMO permit: ask the ministry to renew it at least 60 days before its last day (act"
+            " 78/2004 Sb., § 16c(4)), then staff record the request",
+            permit.created_at,
+            Target.PERMITS,
+            None,
+            due=last,
+        )
+        items.append((item, len(due)))
+    return items
+
+
 def _vials_to_destroy(access: Access) -> list[tuple[Item, int]]:
     """Vials marked to destroy and in no destruction record yet, one item per batch: the label,
     never the place. A vial in a record that waits for its confirmation waits for a manager
@@ -850,6 +968,8 @@ def waiting(*, access: Access) -> list[Group]:
             *_vials_under_ended_permits(access, today),
             *_rat_without_notice(access, today),
             *_diagnostic_cultures_due(access, today),
+            *_gmo_without_authorisation(access, today),
+            *_gmo_permits_expiring(access, today),
             *_vials_to_destroy(access),
             *_destructions_to_confirm(access),
             *_losses_to_report(access),

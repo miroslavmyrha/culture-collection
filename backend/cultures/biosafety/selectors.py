@@ -34,7 +34,10 @@ from . import lists
 from .models import (
     RISK_GROUP_LIST,
     DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoOrganism,
     LabAuthorisation,
+    LabGmo,
     ListCode,
     MatchScope,
     PermitAgent,
@@ -364,4 +367,25 @@ def designation_list(*, access: Access, lab: Lab) -> QuerySet[DiagnosticDesignat
         DiagnosticDesignation.objects.for_access(access, Perm.VIEW_LAB_PERMITS)
         .filter(lab=lab)
         .order_by("-valid_from", "-pk")
+    )
+
+
+def gmo_authorisation_list(*, access: Access, lab: Lab) -> QuerySet[GmoAuthorisation]:
+    """Every GMO authorisation of one lab (#182), ended ones included, the latest first, each with
+    its workplace, GMOs and renewals. Empty unless the user may read the lab's permits."""
+    organisms = GmoOrganism.objects.select_related("gmo").order_by("added_on", "pk")
+    return (
+        GmoAuthorisation.objects.for_access(access, Perm.VIEW_LAB_PERMITS)
+        .filter(lab=lab)
+        .select_related("workplace")
+        .prefetch_related(Prefetch("organisms", queryset=organisms), "renewals")
+        .order_by("-filed_on", "-pk")
+    )
+
+
+def lab_gmo_list(*, access: Access, lab: Lab) -> QuerySet[LabGmo]:
+    """The lab's list of GMOs (#182), by name: what a curator picks for a GMO restriction. Read
+    by whoever reads the lab's strains."""
+    return (
+        LabGmo.objects.for_access(access, Perm.VIEW_STRAINS).filter(lab=lab).order_by("name", "pk")
     )

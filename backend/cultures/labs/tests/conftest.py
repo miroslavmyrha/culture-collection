@@ -23,6 +23,10 @@ from cultures.audit.models import ActorKind, Channel
 # The production roles inside the test transaction, the same fixtures the audit tests use.
 from cultures.audit.tests.conftest import database_roles, runtime_role  # noqa: F401
 from cultures.biosafety.models import (
+    GmoAuthorisation,
+    GmoAuthorisationKind,
+    GmoOrganism,
+    LabGmo,
     RatNotice,
     RatNoticeAgent,
     RegulatoryListEntry,
@@ -54,14 +58,52 @@ NOTICE_REFERENCE = "SÚJB notice of the test lab"
 NOTICE_DAY = date(2020, 1, 1)
 
 
-def make_lab(*, workplace: bool = True, rat_notice: bool = True, **fields: Any) -> Lab:
+# The GMO permit every test lab holds for its workplace (#182), naming the GMOs the tests use, of
+# category 4 so any category of them is covered. A test of the GMO authorisations themselves makes
+# its lab with gmo_authorisation=False.
+TEST_GMOS = ("E. coli K-12 pUC19 (test GMO)", "S. cerevisiae BY4741 (test GMO)")
+GMO_PERMIT_REFERENCE = "MŽP permit of the test lab"
+
+
+def make_lab(
+    *,
+    workplace: bool = True,
+    rat_notice: bool = True,
+    gmo_authorisation: bool = True,
+    **fields: Any,
+) -> Lab:
     n = next(_seq)
     lab: Lab = baker.make(Lab, **{"name": f"Lab {n}", "code": f"L{n:03}", **fields})
     if workplace:
         place = baker.make(Workplace, lab=lab, name=WORKPLACE, location="Test building, room 1")
         if rat_notice:
             notify_all_rat(lab, place)
+        if gmo_authorisation:
+            authorise_test_gmos(lab, place)
     return lab
+
+
+def authorise_test_gmos(lab: Lab, place: Workplace, names: tuple[str, ...] = TEST_GMOS) -> None:
+    """A category 4 permit of `place`, in effect since 2020 and to 2099, naming `names`."""
+    permit = GmoAuthorisation.objects.create(
+        lab=lab,
+        workplace=place,
+        kind=GmoAuthorisationKind.PERMIT,
+        category=4,
+        reference=f"{GMO_PERMIT_REFERENCE} {place.pk}",
+        filed_on=NOTICE_DAY,
+        effective_on=NOTICE_DAY,
+        expires_on=date(2099, 12, 31),
+    )
+    GmoOrganism.objects.bulk_create(
+        GmoOrganism(
+            authorisation=permit,
+            gmo=LabGmo.objects.create(lab=lab, name=name),
+            category=4,
+            added_on=NOTICE_DAY,
+        )
+        for name in names
+    )
 
 
 def notify_all_rat(lab: Lab, place: Workplace, day: date = NOTICE_DAY) -> RatNotice:

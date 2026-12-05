@@ -397,7 +397,7 @@ def test_a_gmo_restriction_added_after_the_preparation_refuses_the_exemption_at_
             access=access_for(approver),
             strain=strain,
             restriction=RestrictionInput(
-                RestrictionKind.GMO, "MŽP/DEV/9 (invented example)", gmo_category=1
+                RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=1
             ),
             reason="Recorded from the notification of contained use.",
         )

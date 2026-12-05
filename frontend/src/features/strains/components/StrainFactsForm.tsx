@@ -1,3 +1,4 @@
+import { useLabGmoList } from '../api/queries'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useRef, useState } from 'react'
 import { type Path, type UseFormSetError, useController, useFieldArray, useForm, useWatch } from 'react-hook-form'
@@ -5,7 +6,7 @@ import { Alert, Box, Button, Stack } from '@/components/ui'
 import { isApiError } from '@/lib/api'
 import { applyServerErrors } from '@/lib/forms'
 import type { components } from '@/api/schema'
-import { type CountryCode, type StrainFactsForm as Values, type StrainFactsValues, strainFactsSchema, restrictionBody } from '../schemas'
+import { type CountryCode, type LabGmo, type StrainFactsForm as Values, type StrainFactsValues, strainFactsSchema, restrictionBody } from '../schemas'
 import { permitRefusalText, problemField, RISK_GROUP_4_REFUSED, strainError } from '../strainErrors'
 import { BiosafetyFields, IdentityFields, OriginFields, RestrictionFields } from './StrainFactsFields'
 import { today } from '@/lib/dates'
@@ -29,6 +30,8 @@ type Props = {
   onDone?: () => void
   /** The country of origin the deposit's terms state, offered as the strain's. */
   country?: CountryCode | ''
+  /** #182: the lab whose list of GMOs a GMO restriction picks from; none, no list. */
+  labId?: string
 }
 
 const FIELDS = [
@@ -44,7 +47,7 @@ const FIELDS = [
   'isolation_date',
   'restrictions',
 ] as const satisfies readonly Path<Values>[]
-const RESTRICTION_FIELDS = ['kind', 'reference', 'act', 'gmo_category', 'diagnostic_culture'] as const
+const RESTRICTION_FIELDS = ['kind', 'reference', 'gmo', 'act', 'gmo_category', 'diagnostic_culture'] as const
 
 /**
  * For curators: what the check of a deposit found, which the new strain takes. The server
@@ -106,7 +109,15 @@ function placeFailure(error: unknown, restrictions: StrainFactsValues['restricti
  * quarantine pest without the lab's permit are refused by the server; the refusal lands on
  * the field it is about, focused.
  */
-export function StrainFactsForm({ label, submitLabel, nameAsReceived, submit, onDone, country = '' }: Props) {
+const NO_GMOS: readonly LabGmo[] = []
+
+/** #182: the lab's list of GMOs, read once a row is a GMO. */
+function useGmosFor(labId: string, kinds: readonly { kind: string }[] | undefined): readonly LabGmo[] {
+  const wanted = labId !== '' && (kinds ?? []).some((r) => r.kind === 'gmo')
+  return useLabGmoList(labId, wanted).data ?? NO_GMOS
+}
+
+export function StrainFactsForm({ label, submitLabel, nameAsReceived, submit, onDone, country = '', labId = '' }: Props) {
   const [failure, setFailure] = useState<string>()
   const addButton = useRef<HTMLButtonElement>(null)
   const { control, register, handleSubmit, formState, setError } = useForm<Values, unknown, StrainFactsValues>({
@@ -130,6 +141,7 @@ export function StrainFactsForm({ label, submitLabel, nameAsReceived, submit, on
   const { field: taxon } = useController({ control, name: 'taxon' })
   const restrictions = useFieldArray({ control, name: 'restrictions' })
   const kinds = useWatch({ control, name: 'restrictions' })
+  const gmos = useGmosFor(labId, kinds)
   const errors = formState.errors
 
   const onSubmit = handleSubmit((values) => {
@@ -156,6 +168,7 @@ export function StrainFactsForm({ label, submitLabel, nameAsReceived, submit, on
           onRemoved={() => addButton.current?.focus()}
           register={register}
           errors={errors}
+          gmos={gmos}
         />
 
         {message && <Alert severity="error">{message}</Alert>}

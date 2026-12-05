@@ -273,7 +273,7 @@ def test_only_a_gmo_line_carries_the_words_of_section_11_1(
     [gmo_block] = [b for b in blocks if f"Strain {gmo.accession_number}," in b]
     [plain_block] = [b for b in blocks if f"Strain {plain.accession_number}," in b]
     assert (
-        f"   {documents.GMO_NOTICE} Category 1 of contained use, MŽP notification 2026/12."
+        f"   {documents.GMO_NOTICE} Category 1 of contained use, E. coli K-12 pUC19 (test GMO)."
     ) in gmo_block.splitlines()
     assert documents.GMO_NOTICE not in plain_block
 

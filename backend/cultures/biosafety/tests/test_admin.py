@@ -9,7 +9,15 @@ from django.test import Client
 from django.urls import reverse
 
 from cultures.audit.models import AuditEvent, Channel
-from cultures.biosafety.models import DiagnosticDesignation, Issuer, LabAuthorisation, RatNotice
+from cultures.biosafety.models import (
+    DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoOrganism,
+    GmoPermitRenewal,
+    Issuer,
+    LabAuthorisation,
+    RatNotice,
+)
 from cultures.core.testing import logged_in
 from cultures.labs.models import Lab, Workplace
 from cultures.users.models import User
@@ -271,3 +279,133 @@ def test_staff_record_a_diagnostic_designation_and_end_it(
     ) == [("diagnostic_designation_added", staff.pk), ("diagnostic_designation_ended", staff.pk)]
     delete = reverse("admin:biosafety_diagnosticdesignation_delete", args=[made.pk])
     assert admin_client.get(delete).status_code == 403
+
+
+# #182: staff record a lab's GMO authorisation, a GMO added by a risk assessment, the ministry's
+# consent, a permit's renewal and the end.
+
+
+def test_staff_record_a_gmo_notification_with_its_gmos_and_consent_then_an_end(
+    admin_client: Client, staff: User, lab: Lab
+) -> None:
+    body = {
+        "lab": lab.pk,
+        "workplace": Workplace.objects.get(lab=lab).pk,
+        "kind": "notification",
+        "category": "2",
+        "reference": "MŽP/GMO/77",
+        "filed_on": "2026-01-05",
+        "consent_on": "2026-01-20",
+        "organisms": "E. coli K-12 pUC19-gfp | 2\n\n S. cerevisiae BY4741 | 1 \n",
+    }
+    response = admin_client.post(reverse("admin:biosafety_gmoauthorisation_add"), body)
+    assert response.status_code == 302, response.content
+    made = GmoAuthorisation.objects.get(reference="MŽP/GMO/77")
+    assert [(o.gmo.name, o.category) for o in made.organisms.order_by("pk")] == [
+        ("E. coli K-12 pUC19-gfp", 2),
+        ("S. cerevisiae BY4741", 1),
+    ]
+    added = AuditEvent.objects.get(event_type="gmo_authorisation_added")
+    assert (added.channel, added.actor_id) == (Channel.WEB, staff.pk)
+    url = reverse("admin:biosafety_gmoauthorisation_change", args=[made.pk])
+    assert (
+        "E. coli K-12 pUC19-gfp (2), S. cerevisiae BY4741 (1)"
+        in admin_client.get(url).content.decode()
+    )
+    # The consent came with the notification; a later post does not change it.
+    ended = admin_client.post(url, {"ended_on": "2026-02-01", "end_reason": "Entered in error."})
+    assert ended.status_code == 302, ended.content
+    made.refresh_from_db()
+    assert (made.consent_on, made.ended_on, made.end_reason) == (
+        date(2026, 1, 20),
+        date(2026, 2, 1),
+        "Entered in error.",
+    )
+    # Ended, every field is read only: a post changes nothing.
+    assert admin_client.post(url, {"ended_on": "2026-03-01", "end_reason": "x"}).status_code == 302
+    made.refresh_from_db()
+    assert made.ended_on == date(2026, 2, 1)
+    delete = reverse("admin:biosafety_gmoauthorisation_delete", args=[made.pk])
+    assert admin_client.get(delete).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("organisms", "detail"),
+    [
+        ("E. coli K-12 pUC19-gfp", "Choose the category, 1 to 4."),
+        (
+            "E. coli K-12 pUC19-gfp | 3",
+            "A GMO of category 3 is above this authorisation&#x27;s category 2.",
+        ),
+        ("", "Enter the GMOs the authorisation covers."),
+    ],
+)
+def test_a_wrong_gmo_authorisation_is_refused_in_the_form(
+    admin_client: Client, lab: Lab, organisms: str, detail: str
+) -> None:
+    body = {
+        "lab": lab.pk,
+        "workplace": Workplace.objects.get(lab=lab).pk,
+        "kind": "notification",
+        "category": "2",
+        "reference": "MŽP/GMO/78",
+        "filed_on": "2026-01-05",
+        "organisms": organisms,
+    }
+    response = admin_client.post(reverse("admin:biosafety_gmoauthorisation_add"), body)
+    assert response.status_code == 200
+    assert detail in response.content.decode()
+    assert not GmoAuthorisation.objects.filter(reference="MŽP/GMO/78").exists()
+
+
+def test_staff_add_a_gmo_by_a_risk_assessment_and_record_a_renewal(
+    admin_client: Client, staff: User, lab: Lab
+) -> None:
+    notified = GmoAuthorisation.objects.create(
+        lab=lab,
+        workplace=Workplace.objects.get(lab=lab),
+        kind="notification",
+        category=1,
+        reference="MŽP/GMO/79",
+        filed_on=date(2026, 1, 5),
+    )
+    added = admin_client.post(
+        reverse("admin:biosafety_gmoorganism_add"),
+        {
+            "authorisation": notified.pk,
+            "name": "B. subtilis 168 pHT01",
+            "risk_assessment": "RA/2026/1",
+            "added_on": "2026-02-01",
+        },
+    )
+    assert added.status_code == 302, added.content
+    organism = GmoOrganism.objects.get(authorisation=notified)
+    assert (organism.category, organism.risk_assessment) == (1, "RA/2026/1")
+    assert (
+        admin_client.get(
+            reverse("admin:biosafety_gmoorganism_change", args=[organism.pk])
+        ).status_code
+        == 200
+    )
+    permit = GmoAuthorisation.objects.get(lab=lab, kind="permit")
+    asked = admin_client.post(
+        reverse("admin:biosafety_gmopermitrenewal_add"),
+        {"authorisation": permit.pk, "requested_on": "2026-01-10"},
+    )
+    assert asked.status_code == 302, asked.content
+    renewal = GmoPermitRenewal.objects.get(authorisation=permit)
+    url = reverse("admin:biosafety_gmopermitrenewal_change", args=[renewal.pk])
+    decided = admin_client.post(url, {"decided_on": "2026-02-10", "renewed_until": "2100-12-31"})
+    assert decided.status_code == 302, decided.content
+    renewal.refresh_from_db()
+    assert (renewal.decided_on, renewal.renewed_until) == (date(2026, 2, 10), date(2100, 12, 31))
+    assert admin_client.get(url).status_code == 200
+    assert list(
+        AuditEvent.objects.filter(event_type__startswith="gmo_")
+        .order_by("pk")
+        .values_list("event_type", "actor")
+    ) == [
+        ("gmo_organism_added", staff.pk),
+        ("gmo_permit_renewal_requested", staff.pk),
+        ("gmo_permit_renewal_decided", staff.pk),
+    ]

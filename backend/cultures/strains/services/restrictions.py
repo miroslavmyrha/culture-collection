@@ -16,12 +16,14 @@ from cultures.audit.registry import (
     STRAIN_RESTRICTION_ENDED,
 )
 from cultures.biosafety import selectors as biosafety_lists
-from cultures.biosafety.models import RestrictionKind
+from cultures.biosafety.models import RegulatoryListEntry, RestrictionKind
 from cultures.biosafety.policy import (
+    GmoAgent,
     RatAgent,
     permit_today,
     require_agents,
     require_authorisation,
+    require_contained,
     require_designated_for,
     require_notified,
 )
@@ -49,6 +51,7 @@ from ._shared import (
     _entry_of,
     _locked_strain,
     _require_cz_agent,
+    _resolve_gmos,
     _restriction_values,
     check_restriction,
 )
@@ -94,12 +97,30 @@ def _received_day(strain: Strain) -> date:
     return received or permit_today()
 
 
+def _require_notice_or_authorisation(
+    locked: Strain, restriction: RestrictionInput, entry: RegulatoryListEntry | None
+) -> None:
+    """A RAT only after the lab's notice to SÚJB (#181; act 281/2002 Sb., § 17a(1)), or as a
+    diagnostic culture of a designated lab; a GMO only under the lab's authorisation for its
+    contained use (#182; act 78/2004 Sb., § 4(2)). Caller holds the lab lock."""
+    if restriction.diagnostic_culture:
+        require_designated_for(locked.lab_id, attr="diagnostic_culture")
+    if restriction.kind == RestrictionKind.CZ_RAT:
+        since = _received_day(locked) if restriction.diagnostic_culture else None
+        require_notified(lab_id=locked.lab_id, agents=[RatAgent(entry, "reference", since)])
+    if restriction.kind == RestrictionKind.GMO:
+        agent = GmoAgent(restriction.gmo_pk, restriction.reference, restriction.gmo_category, "gmo")
+        require_contained(lab_id=locked.lab_id, agents=[agent])
+
+
 def strain_restriction_add(
     *, access: Access, strain: Strain, restriction: RestrictionInput, reason: str
 ) -> StrainRestriction:
     restriction = check_restriction(restriction)
     with audited_atomic():
         lock_lab(strain.lab_id)
+        # #182: a GMO restriction points to the GMO of the lab's list.
+        [restriction] = _resolve_gmos(strain.lab_id, [restriction])
         require_committed(access, strain.lab_id, Perm.MANAGE_STRAINS)
         require_authorisation(lab_id=strain.lab_id, kinds=[(restriction.kind, "kind")])
         locked = _locked_strain(strain)
@@ -107,16 +128,12 @@ def strain_restriction_add(
         _require_cz_agent([entry], _active_kinds(locked) | {restriction.kind})
         # #170: the lab's permit covers the agent (act 281/2002 Sb., § 13 a)).
         require_agents(lab_id=strain.lab_id, agents=[(restriction.kind, entry, "reference")])
-        # #181: a RAT only after the lab's notice to SÚJB (act 281/2002 Sb., § 17a(1)).
-        if restriction.diagnostic_culture:
-            require_designated_for(strain.lab_id, attr="diagnostic_culture")
-        if restriction.kind == RestrictionKind.CZ_RAT:
-            since = _received_day(locked) if restriction.diagnostic_culture else None
-            require_notified(lab_id=strain.lab_id, agents=[RatAgent(entry, "reference", since)])
+        _require_notice_or_authorisation(locked, restriction, entry)
         added = StrainRestriction(
             lab_id=locked.lab_id,
             strain=locked,
             list_entry=entry,
+            gmo_id=restriction.gmo_pk,
             **_restriction_values(restriction),
         )
         save_arbitrated(

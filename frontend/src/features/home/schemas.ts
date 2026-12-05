@@ -26,6 +26,8 @@ export const KIND_TITLES: Record<Kind, string> = {
   lab_permit_agents_missing: 'Lab permits without their agents',
   vials_under_ended_permit: 'Vials held after their permit ended',
   rat_without_notice: 'RAT held without a notice to SÚJB',
+  gmo_without_authorisation: 'GMO held without an authorisation for contained use',
+  gmo_permit_expiring: 'GMO permits near their last day',
   diagnostic_culture_due: 'Diagnostic cultures at the end of their 30 days',
   vials_to_destroy: 'Vials to destroy',
   destruction_to_confirm: 'Destructions to confirm',

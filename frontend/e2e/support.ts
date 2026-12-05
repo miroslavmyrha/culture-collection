@@ -46,6 +46,9 @@ export async function secondFactor(page: Page, secret = totpSecret) {
  * and these strains are test data, so the words say that and claim nothing about any list.
  */
 export const riskGroupBasis = 'Accepted by an end-to-end test (invented example).'
+// #182: the GMO the e2e lab's notification of contained use names (seed_e2e.E2E_GMO): a spec that
+// accessions a GMO names it so, or the lab may not hold it.
+export const e2eGmo = 'Escherichia coli K-12 pUC19 (invented example)'
 
 /**
  * The users every spec works as. auth.setup.ts signs each in once per run and writes its session

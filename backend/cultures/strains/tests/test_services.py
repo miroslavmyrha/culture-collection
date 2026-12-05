@@ -2,6 +2,7 @@
 gates, the identification history, one event per call that names its strain, and refusals
 that change nothing and record nothing."""
 
+import uuid
 from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
@@ -11,7 +12,7 @@ from django.db.models import Model
 
 from cultures.audit.context import AuditContext, MissingAuditContext
 from cultures.audit.models import AuditEvent, RowChange
-from cultures.biosafety.models import AuthorisationKind, RestrictionKind
+from cultures.biosafety.models import AuthorisationKind, LabGmo, RestrictionKind
 from cultures.biosafety.policy import (
     AgentEntryRequired,
     AgentNotCovered,
@@ -259,7 +260,11 @@ def test_a_risk_group_4_agent_is_refused_on_its_field(
             "restrictions.1.reference",
         ),
         (
-            {"restrictions": [RestrictionInput(RestrictionKind.GMO, "notification 1")]},
+            {
+                "restrictions": [
+                    RestrictionInput(RestrictionKind.GMO, "S. cerevisiae BY4741 (test GMO)")
+                ]
+            },
             "restrictions.0.gmo_category",
         ),
         (
@@ -279,13 +284,34 @@ def test_a_risk_group_4_agent_is_refused_on_its_field(
                 "restrictions": [
                     GMO,
                     RestrictionInput(
-                        RestrictionKind.GMO, "mžp NOTIFICATION 2026/12", gmo_category=2
+                        RestrictionKind.GMO, "e. coli k-12 PUC19 (TEST GMO)", gmo_category=2
                     ),
                 ]
             },
             "restrictions.1.reference",
         ),
         ({"restrictions": [GMO] * 11}, "restrictions"),
+        # #182: a GMO is picked from the lab's list.
+        (
+            {"restrictions": [RestrictionInput(RestrictionKind.GMO, "  ", gmo_category=1)]},
+            "restrictions.0.gmo",
+        ),
+        (
+            {
+                "restrictions": [
+                    RestrictionInput(RestrictionKind.GMO, "Not on the list", gmo_category=1)
+                ]
+            },
+            "restrictions.0.gmo",
+        ),
+        (
+            {
+                "restrictions": [
+                    RestrictionInput(RestrictionKind.GMO, "", gmo_category=1, gmo=uuid.UUID(int=7))
+                ]
+            },
+            "restrictions.0.gmo",
+        ),
     ],
 )
 def test_bad_input_is_a_field_error_and_changes_nothing(
@@ -680,7 +706,7 @@ def test_a_restriction_twice_is_a_field_error(
     make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access
 ) -> None:
     strain = make_strain(restrictions=[GMO])
-    same = RestrictionInput(RestrictionKind.GMO, "MŽP notification 2026/12", gmo_category=2)
+    same = RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=2)
     refused(
         services.InvalidStrain,
         "unique",
@@ -885,7 +911,7 @@ def test_a_restriction_twice_says_so(
     make_strain: MakeStrain, as_curator: AuditContext, curator_access: Access
 ) -> None:
     strain = make_strain(restrictions=[GMO])
-    same = RestrictionInput(RestrictionKind.GMO, "MŽP notification 2026/12", gmo_category=2)
+    same = RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=2)
     error = refused(
         services.InvalidStrain,
         "unique",
@@ -979,4 +1005,24 @@ def test_an_added_restriction_is_refused_for_an_agent_the_permit_does_not_cover(
             access=curator_access, strain=strain, restriction=words, reason="listed"
         ),
         attr="reference",
+    )
+
+
+@pytest.mark.rule("R-GMO-01")
+def test_a_gmo_restriction_points_to_the_gmo_picked_from_the_lab_list(
+    as_curator: AuditContext, curator_access: Access, lab: Lab, exempli: Taxon
+) -> None:
+    """#182, Mirek's decision of 2026-12-03: the restriction points to the record, by its id."""
+    gmo = LabGmo.objects.get(lab=lab, name="S. cerevisiae BY4741 (test GMO)")
+    strain = create(
+        curator_access,
+        lab,
+        exempli,
+        restrictions=[RestrictionInput(RestrictionKind.GMO, "", gmo_category=2, gmo=gmo.public_id)],
+    )
+    restriction = strain.restrictions.get()
+    assert (restriction.gmo_id, restriction.reference, restriction.gmo_category) == (
+        gmo.pk,
+        "S. cerevisiae BY4741 (test GMO)",
+        2,
     )

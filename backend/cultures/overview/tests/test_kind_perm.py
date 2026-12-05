@@ -9,7 +9,14 @@ from datetime import timedelta
 import pytest
 
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import AuthorisationKind, RatNotice, RestrictionKind
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    GmoAuthorisation,
+    GmoOrganism,
+    LabGmo,
+    RatNotice,
+    RestrictionKind,
+)
 from cultures.biosafety.policy import permit_today
 from cultures.deposits.tests.support import MakeDeposit
 from cultures.distribution.models import PermitKind, Requester
@@ -42,6 +49,7 @@ pytestmark = pytest.mark.django_db
 RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
 PEST = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
 DIAGNOSTIC = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1", diagnostic_culture=True)
+GMO = RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=1)
 
 Make = Callable[[], None]
 
@@ -69,6 +77,8 @@ LOWEST: dict[Kind, Role] = {
     Kind.VIALS_UNDER_ENDED_PERMIT: Role.MANAGER,
     Kind.RAT_WITHOUT_NOTICE: Role.MANAGER,
     Kind.DIAGNOSTIC_CULTURE_DUE: Role.MANAGER,
+    Kind.GMO_WITHOUT_AUTHORISATION: Role.MANAGER,
+    Kind.GMO_PERMIT_EXPIRING: Role.MANAGER,
     Kind.VIALS_TO_DESTROY: Role.CURATOR,
     Kind.DESTRUCTION_TO_CONFIRM: Role.MANAGER,
     # #171: the register's readers; its lines wait only for the lab's keepers, a person and not a
@@ -206,9 +216,42 @@ def make_one(
         Kind.VIALS_UNDER_ENDED_PERMIT: under_ended,
         Kind.RAT_WITHOUT_NOTICE: no_notice,
         Kind.DIAGNOSTIC_CULTURE_DUE: diagnostic_due,
+        Kind.GMO_WITHOUT_AUTHORISATION: lambda: no_gmo_authorisation(supply, mockia, lab, curator),
+        Kind.GMO_PERMIT_EXPIRING: lambda: gmo_permit_expiring(lab),
         Kind.VIALS_TO_DESTROY: to_destroy,
         Kind.DESTRUCTION_TO_CONFIRM: to_confirm,
     }
+
+
+def no_gmo_authorisation(supply: Supply, mockia: Taxon, lab: Lab, curator: User) -> None:
+    """A GMO's vial, the lab's GMO permit ended today (#182)."""
+    supply(mockia, restrictions=[GMO], release=False)
+    with as_actor(curator):
+        for made in GmoAuthorisation.objects.filter(lab=lab):
+            biosafety.gmo_authorisation_end(
+                authorisation=made, ended_on=permit_today(), reason="Ended."
+            )
+
+
+def gmo_permit_expiring(lab: Lab) -> None:
+    """A GMO permit whose last day is 80 days ahead, no renewal asked (#182)."""
+    today = permit_today()
+    permit = GmoAuthorisation.objects.create(
+        lab=lab,
+        workplace=Workplace.objects.get(lab=lab),
+        kind="permit",
+        category=3,
+        reference="MŽP/expiring",
+        filed_on=today - timedelta(days=400),
+        effective_on=today - timedelta(days=300),
+        expires_on=today + timedelta(days=80),
+    )
+    GmoOrganism.objects.create(
+        authorisation=permit,
+        gmo=LabGmo.objects.create(lab=lab, name="Expiring GMO"),
+        category=3,
+        added_on=permit.filed_on,
+    )
 
 
 def void(_: object) -> None:

@@ -7,7 +7,13 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from cultures.biosafety import selectors
-from cultures.biosafety.models import DiagnosticDesignation, LabAuthorisation, RatNotice
+from cultures.biosafety.models import (
+    DiagnosticDesignation,
+    GmoAuthorisation,
+    LabAuthorisation,
+    LabGmo,
+    RatNotice,
+)
 from cultures.biosafety.policy import permit_today
 from cultures.core.api import ScopedReadOnlyViewSet
 from cultures.labs import selectors as labs
@@ -17,6 +23,8 @@ from cultures.labs.permissions import Perm
 
 from .serializers import (
     DiagnosticDesignationOutputSerializer,
+    GmoAuthorisationOutputSerializer,
+    LabGmoOutputSerializer,
     LabPermitOutputSerializer,
     RatNoticeOutputSerializer,
 )
@@ -79,4 +87,32 @@ class DiagnosticDesignationViewSet(PermitViewSet):
 
     def has_perm(self, perm: str, obj: Model | None) -> bool:
         lab_id = obj.lab_id if isinstance(obj, DiagnosticDesignation) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+
+# The lab's authorisations for contained use of GMOs (#182), read like the permits.
+@extend_schema(parameters=[LAB_PARAMETER])
+class GmoAuthorisationViewSet(PermitViewSet):
+    serializer_class = GmoAuthorisationOutputSerializer  # type: ignore[assignment]
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.gmo_authorisation_list(access=access_of(self.request), lab=self.lab)
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, GmoAuthorisation) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+
+# The lab's list of GMOs (#182): what a curator picks for a GMO restriction, read by whoever reads
+# the lab's strains. Staff add to it with the authorisations, in the admin.
+@extend_schema(parameters=[LAB_PARAMETER])
+class LabGmoViewSet(PermitViewSet):
+    action_perms = {"list": Perm.VIEW_STRAINS, "retrieve": Perm.VIEW_STRAINS}
+    serializer_class = LabGmoOutputSerializer  # type: ignore[assignment]
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.lab_gmo_list(access=access_of(self.request), lab=self.lab)
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, LabGmo) else self.lab.pk
         return access_of(self.request).can(Perm(perm), lab_id)

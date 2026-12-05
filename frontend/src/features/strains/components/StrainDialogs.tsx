@@ -1,3 +1,4 @@
+import { useLabGmoList } from '../api/queries'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
@@ -43,6 +44,7 @@ import {
   isQuarantinePest,
   options,
   REFERENCE_HINTS,
+  gmoOptions,
   RESTRICTION_KINDS,
   RESTRICTION_LABELS,
   type ReclassifyForm,
@@ -284,6 +286,7 @@ export function WithdrawRiskGroupDialog({ labId, strain, proposal, open, onClose
 
 export function AddRestrictionDialog({ labId, strain, open, onClose, onExited, suggestion }: Common & { suggestion?: RestrictionSuggestion }) {
   const add = useAddRestriction(labId, strain.public_id)
+
   const formId = useId()
   const [failure, setFailure] = useState<string>()
   const { control, register, handleSubmit, formState, setError } = useForm<AddRestrictionForm>({
@@ -293,6 +296,8 @@ export function AddRestrictionDialog({ labId, strain, open, onClose, onExited, s
     defaultValues: { ...emptyRestriction, ...suggestion, reason: '' },
   })
   const kind = useWatch({ control, name: 'kind' })
+  // #182: a GMO restriction picks the GMO of the lab's list, read once the kind is GMO.
+  const gmos = useLabGmoList(labId, kind === 'gmo')
   const errors = formState.errors
   const onSubmit = handleSubmit((values) => {
     setFailure(undefined)
@@ -307,7 +312,7 @@ export function AddRestrictionDialog({ labId, strain, open, onClose, onExited, s
             setError(refusedField(error), { type: 'server', message: permit }, { shouldFocus: true })
             return
           }
-          setFailure(placeError(error, ['kind', 'reference', 'act', 'gmo_category', 'diagnostic_culture', 'reason'], setError, strainError, 'reason'))
+          setFailure(placeError(error, ['kind', 'reference', 'gmo', 'act', 'gmo_category', 'diagnostic_culture', 'reason'], setError, strainError, 'reason'))
         },
       },
     )
@@ -327,7 +332,11 @@ export function AddRestrictionDialog({ labId, strain, open, onClose, onExited, s
       <Stack component="form" id={formId} onSubmit={onSubmit} noValidate aria-label="Restriction" spacing={2} sx={{ mt: 2 }}>
         {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- a form dialog opens on its first field (WAI-ARIA dialog) */}
         <SelectField label="Kind" options={KIND_OPTIONS} autoFocus error={errors.kind?.message} {...register('kind')} />
-        <TextField label="List entry" hint={REFERENCE_HINTS[kind]} autoComplete="off" error={errors.reference?.message} {...register('reference')} />
+        {kind === 'gmo' ? (
+          <SelectField label="GMO" hint={REFERENCE_HINTS.gmo} options={gmoOptions(gmos.data ?? [])} error={errors.gmo?.message} {...register('gmo')} />
+        ) : (
+          <TextField label="List entry" hint={REFERENCE_HINTS[kind]} autoComplete="off" error={errors.reference?.message} {...register('reference')} />
+        )}
         <RestrictionExtras kind={kind} errors={errors} register={register} />
         <TextField label="Reason" hint={REASON_HINT} multiline minRows={2} error={errors.reason?.message} {...register('reason')} />
       </Stack>

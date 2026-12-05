@@ -8,14 +8,25 @@ from cultures.biosafety.models import (
     AuthorisationKind,
     DestructionMethod,
     DiagnosticDesignation,
+    GmoAuthorisation,
+    GmoOrganism,
+    GmoPermitRenewal,
     Issuer,
     LabAuthorisation,
+    LabGmo,
     PermitAgent,
     QuantityUnit,
     RatNotice,
     RatNoticeAgent,
 )
-from cultures.biosafety.policy import handled_from, written
+from cultures.biosafety.policy import (
+    OPEN_END,
+    gmo_ended,
+    gmo_last_day,
+    gmo_start,
+    handled_from,
+    written,
+)
 from cultures.biosafety.selectors import Standing
 
 # Where a permit stands on the view's day (selectors.Standing).
@@ -161,3 +172,98 @@ class DiagnosticDesignationOutputSerializer(serializers.ModelSerializer[Diagnost
         model = DiagnosticDesignation
         fields = ("public_id", "workplace", "basis", "valid_from", "ended_on", "end_reason")
         read_only_fields = fields
+
+
+# Where a GMO authorisation stands on the view's day (#182).
+GMO_STANDINGS = [
+    ("waiting", "waiting"),
+    ("in_force", "in_force"),
+    ("renewal_pending", "renewal_pending"),
+    ("ran_out", "ran_out"),
+    ("ended", "ended"),
+]
+
+
+class GmoOrganismOutputSerializer(serializers.ModelSerializer[GmoOrganism]):
+    name = serializers.CharField(source="gmo.name", read_only=True)
+
+    class Meta:
+        model = GmoOrganism
+        fields = ("name", "category", "added_on", "risk_assessment")
+        read_only_fields = fields
+
+
+class LabGmoOutputSerializer(serializers.ModelSerializer[LabGmo]):
+    """One GMO of the lab's list (#182)."""
+
+    class Meta:
+        model = LabGmo
+        fields = ("public_id", "name")
+        read_only_fields = fields
+
+
+class GmoPermitRenewalOutputSerializer(serializers.ModelSerializer[GmoPermitRenewal]):
+    class Meta:
+        model = GmoPermitRenewal
+        fields = ("requested_on", "decided_on", "renewed_until")
+        read_only_fields = fields
+
+
+class GmoAuthorisationOutputSerializer(serializers.ModelSerializer[GmoAuthorisation]):
+    """A lab's authorisation for contained use of GMOs at a workplace (#182; act 78/2004 Sb.),
+    where it stands on the view's Czech day."""
+
+    workplace = serializers.CharField(source="workplace.name", read_only=True)
+    # The first day it covers its GMOs (§ 16(2), § 16a(3)).
+    covers_from = serializers.SerializerMethodField()
+    # The last day it covers them, its end aside; null while a renewal asked in time waits or for
+    # a notification, which is not limited in time (§ 16c(4)).
+    last_day = serializers.SerializerMethodField()
+    standing = serializers.SerializerMethodField()
+    organisms = GmoOrganismOutputSerializer(many=True, read_only=True)
+    renewals = GmoPermitRenewalOutputSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = GmoAuthorisation
+        fields = (
+            "public_id",
+            "workplace",
+            "kind",
+            "category",
+            "reference",
+            "filed_on",
+            "consent_on",
+            "effective_on",
+            "expires_on",
+            "covers_from",
+            "last_day",
+            "standing",
+            "ended_on",
+            "end_reason",
+            "organisms",
+            "renewals",
+        )
+        read_only_fields = fields
+
+    @extend_schema_field(serializers.DateField())
+    def get_covers_from(self, obj: GmoAuthorisation) -> date:
+        return gmo_start(obj)
+
+    @extend_schema_field(serializers.DateField(allow_null=True))
+    def get_last_day(self, obj: GmoAuthorisation) -> date | None:
+        last = gmo_last_day(obj, obj.renewals.all())
+        return None if last == OPEN_END else last
+
+    @extend_schema_field(serializers.ChoiceField(choices=GMO_STANDINGS))
+    def get_standing(self, obj: GmoAuthorisation) -> str:
+        today: date = self.context["today"]
+        if gmo_ended(obj, today):
+            return "ended"
+        if gmo_start(obj) > today:
+            return "waiting"
+        last = gmo_last_day(obj, obj.renewals.all())
+        if last < today:
+            return "ran_out"
+        if obj.expires_on is not None and obj.expires_on < today:
+            return "renewal_pending" if last == OPEN_END else "in_force"
+        return "in_force"

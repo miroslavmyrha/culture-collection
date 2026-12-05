@@ -930,6 +930,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/gmo-authorisations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmo_authorisations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmo_authorisations_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmos_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmos/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmos_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/location-grants/": {
         parameters: {
             query?: never;
@@ -3656,6 +3720,66 @@ export interface components {
             /** Format: uuid */
             line: string | null;
         };
+        /**
+         * @description A lab's authorisation for contained use of GMOs at a workplace (#182; act 78/2004 Sb.),
+         *     where it stands on the view's Czech day.
+         */
+        GmoAuthorisationOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly kind: components["schemas"]["GmoAuthorisationOutputKindEnum"];
+            readonly category: number;
+            readonly reference: string;
+            /** Format: date */
+            readonly filed_on: string;
+            /** Format: date */
+            readonly consent_on: string | null;
+            /** Format: date */
+            readonly effective_on: string | null;
+            /** Format: date */
+            readonly expires_on: string | null;
+            /** Format: date */
+            readonly covers_from: string;
+            /** Format: date */
+            readonly last_day: string | null;
+            readonly standing: components["schemas"]["GmoAuthorisationStanding"];
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+            readonly organisms: components["schemas"]["GmoOrganismOutput"][];
+            readonly renewals: components["schemas"]["GmoPermitRenewalOutput"][];
+        };
+        /**
+         * @description * `notification` - Notification (risk categories 1 and 2)
+         *     * `permit` - Permit (risk categories 3 and 4)
+         * @enum {string}
+         */
+        GmoAuthorisationOutputKindEnum: "notification" | "permit";
+        /**
+         * @description * `waiting` - waiting
+         *     * `in_force` - in_force
+         *     * `renewal_pending` - renewal_pending
+         *     * `ran_out` - ran_out
+         *     * `ended` - ended
+         * @enum {string}
+         */
+        GmoAuthorisationStanding: "waiting" | "in_force" | "renewal_pending" | "ran_out" | "ended";
+        GmoOrganismOutput: {
+            readonly name: string;
+            readonly category: number;
+            /** Format: date */
+            readonly added_on: string;
+            readonly risk_assessment: string;
+        };
+        GmoPermitRenewalOutput: {
+            /** Format: date */
+            readonly requested_on: string;
+            /** Format: date */
+            readonly decided_on: string | null;
+            /** Format: date */
+            readonly renewed_until: string | null;
+        };
         GrowthInputRequest: {
             /** Format: uuid */
             medium?: string | null;
@@ -3725,6 +3849,12 @@ export interface components {
             credential: unknown;
             /** @default  */
             name: string;
+        };
+        /** @description One GMO of the lab's list (#182). */
+        LabGmoOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
         };
         /** @description A lab and the caller's role in it (annotated by the selector, never one query per row). */
         LabOutput: {
@@ -4913,7 +5043,10 @@ export interface components {
         };
         RestrictionAddInputRequest: {
             kind: components["schemas"]["RestrictionKind"];
+            /** @default  */
             reference: string;
+            /** Format: uuid */
+            gmo?: string | null;
             /** @default  */
             act: string;
             gmo_category?: number | null;
@@ -4928,7 +5061,10 @@ export interface components {
         };
         RestrictionInputRequest: {
             kind: components["schemas"]["RestrictionKind"];
+            /** @default  */
             reference: string;
+            /** Format: uuid */
+            gmo?: string | null;
             /** @default  */
             act: string;
             gmo_category?: number | null;
@@ -5716,13 +5852,15 @@ export interface components {
          *     * `lab_permit_agents_missing` - lab_permit_agents_missing
          *     * `vials_under_ended_permit` - vials_under_ended_permit
          *     * `rat_without_notice` - rat_without_notice
+         *     * `gmo_without_authorisation` - gmo_without_authorisation
+         *     * `gmo_permit_expiring` - gmo_permit_expiring
          *     * `diagnostic_culture_due` - diagnostic_culture_due
          *     * `vials_to_destroy` - vials_to_destroy
          *     * `destruction_to_confirm` - destruction_to_confirm
          *     * `register_to_sign` - register_to_sign
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign";
+        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -9467,6 +9605,220 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_authorisations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoAuthorisationOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_authorisations_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoAuthorisationOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmos_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabGmoOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmos_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabGmoOutput"];
                 };
             };
             401: {

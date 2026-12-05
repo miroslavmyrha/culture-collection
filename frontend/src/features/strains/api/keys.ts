@@ -22,6 +22,8 @@ export const strainKeys = {
   disagreements: (labId: string, page: PageParams) => [...strainKeys.lists(labId), 'disagreements', page] as const,
   /** Shared roots (#19): a deposit's new terms version changes the terms, any write the history. */
   terms: sharedKeys.strainTerms,
+  // #182: the lab's list of GMOs a GMO restriction picks from.
+  gmos: (labId: string) => [...strainKeys.lab(labId), 'gmos'] as const,
   history: (labId: string, strainId: string, page: PageParams) => [...sharedKeys.strainHistory(labId, strainId), page] as const,
   /** Where the strain's distributed vials went (#20): shipments change through requests. */
   shipments: (labId: string, strainId: string, page: PageParams) => [...sharedKeys.requests(labId), 'strain-shipments', strainId, page] as const,

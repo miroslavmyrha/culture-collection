@@ -140,6 +140,7 @@ def restrictions_of(items: list[dict[str, Any]]) -> list[services.RestrictionInp
             act=item["act"],
             gmo_category=item["gmo_category"],
             diagnostic_culture=item["diagnostic_culture"],
+            gmo=item["gmo"],
         )
         for item in items
     ]

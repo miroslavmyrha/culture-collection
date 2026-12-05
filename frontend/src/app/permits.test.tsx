@@ -10,6 +10,7 @@ const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const PERMITS = '/api/v1/labs/{lab_public_id}/permits/'
 const NOTICES = '/api/v1/labs/{lab_public_id}/rat-notices/'
 const DESIGNATIONS = '/api/v1/labs/{lab_public_id}/diagnostic-designations/'
+const GMO_AUTHORISATIONS = '/api/v1/labs/{lab_public_id}/gmo-authorisations/'
 const signedIn = (role: 'viewer' | 'technician' | 'curator' | 'manager') => {
   mockApi('get', '/api/v1/auth/me/', makeMe())
   mockApi('get', '/api/v1/labs/{public_id}/', makeLab({ public_id: LAB_ID, name: 'Mycology', my_role: role }))
@@ -20,6 +21,7 @@ describe('the permits page', () => {
     signedIn('manager')
     mockApi('get', NOTICES, [])
     mockApi('get', DESIGNATIONS, [])
+    mockApi('get', GMO_AUTHORISATIONS, [])
     mockApi('get', PERMITS, [
       makeLabPermit({ permit_reference: 'DEV/VRAT/1', standing: 'expires_soon', expires_on: '2026-11-05', last_valid_day: '2026-11-05', days_left: 10 }),
     ])

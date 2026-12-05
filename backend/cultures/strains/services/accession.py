@@ -3,7 +3,7 @@ from the lab's counter, reclassification and the growth conditions.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -21,6 +21,7 @@ from cultures.biosafety.policy import (
     permit_today,
     require_agents,
     require_authorisation,
+    require_contained,
     require_designated_for,
     require_notified,
 )
@@ -57,9 +58,11 @@ from ._shared import (
     _check_risk_group,
     _entry_code,
     _entry_of,
+    _gmo_agents,
     _locked_strain,
     _rat_agents,
     _require_cz_agent,
+    _resolve_gmos,
     _restriction_values,
     check_partial_date,
     check_restriction,
@@ -234,6 +237,10 @@ def strain_create(*, access: Access, lab: Lab, data: NewStrain) -> Strain:
             reason=ACCESSION_REASON,
             is_current=True,
         )
+        # #182: a GMO restriction points to the GMO of the lab's list.
+        data = replace(
+            data, restrictions=_resolve_gmos(locked_lab.pk, data.restrictions, "restrictions.")
+        )
         entries = [_entry_of(r, f"restrictions.{i}.") for i, r in enumerate(data.restrictions)]
         _require_cz_agent(entries, {r.kind for r in data.restrictions}, prefix="restrictions.")
         # #170: the lab's permit covers each agent (act 281/2002 Sb., § 13 a)).
@@ -247,9 +254,18 @@ def strain_create(*, access: Access, lab: Lab, data: NewStrain) -> Strain:
         _require_rat_notices(
             locked_lab.pk, data.restrictions, entries, data.received_on or permit_today()
         )
+        # #182: a GMO only under the lab's authorisation for its contained use (act 78/2004 Sb.,
+        # § 4(2)), at any workplace: the strain has no place yet.
+        require_contained(
+            lab_id=locked_lab.pk, agents=_gmo_agents(data.restrictions, "restrictions.")
+        )
         for r, entry in zip(data.restrictions, entries, strict=True):
             StrainRestriction.objects.create(
-                lab=locked_lab, strain=strain, list_entry=entry, **_restriction_values(r)
+                lab=locked_lab,
+                strain=strain,
+                list_entry=entry,
+                gmo_id=r.gmo_pk,
+                **_restriction_values(r),
             )
         values: dict[str, Any] = {
             "accession_number": strain.accession_number,

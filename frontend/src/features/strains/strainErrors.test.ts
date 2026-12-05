@@ -14,6 +14,7 @@ import {
   permitRefusalText,
   DIAGNOSTIC_CULTURE_OVERDUE,
   DIAGNOSTIC_DESIGNATION_REQUIRED,
+  GMO_AUTHORISATION_REQUIRED,
   RAT_NOTICE_REQUIRED,
 } from './strainErrors'
 
@@ -30,6 +31,12 @@ const EXPECTED: [string, string, string][] = [
     'No notice of this lab to SÚJB, made at least 14 days ago, covers this agent. Staff record the notice; until 14 days after it, the strain cannot be added with it.',
   ],
   ['422', 'diagnostic_culture_overdue', 'The 30 days a culture from a diagnostic sample may be held without a notice are over.'],
+  // #182: a GMO only under the lab's authorisation that names it.
+  [
+    '422',
+    'gmo_authorisation_required',
+    'No authorisation of this lab for contained use names this GMO of its category and covers it today. Staff record the notification or permit; a category 2 notification covers its GMOs from its 45th day.',
+  ],
   [
     '422',
     'diagnostic_designation_required',
@@ -111,6 +118,7 @@ describe('permitRefusalText (#170)', () => {
     ['rat_notice_required', 'cz_rat', RAT_NOTICE_REQUIRED],
     ['diagnostic_culture_overdue', 'cz_rat', DIAGNOSTIC_CULTURE_OVERDUE],
     ['diagnostic_designation_required', 'cz_rat', DIAGNOSTIC_DESIGNATION_REQUIRED],
+    ['gmo_authorisation_required', 'gmo', GMO_AUTHORISATION_REQUIRED],
     ['risk_group_4_refused', 'cz_vrat', undefined],
     [undefined, 'cz_vrat', undefined],
   ])('answers %s of a %s restriction in the form words', (code, kind, text) => {

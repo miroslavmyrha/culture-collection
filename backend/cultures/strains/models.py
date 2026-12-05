@@ -369,6 +369,18 @@ class StrainRestriction(PublicModel):
     # dual_use only: the delegated act whose Annex I was read, because the annex is replaced
     # every year.
     act = models.CharField(max_length=30, blank=True)
+    # gmo only: the GMO of the lab's list it is (#182, Mirek's decision of 2026-12-03), picked
+    # from the list; an authorisation covers the strain through it. Empty for a GMO restriction
+    # recorded before #182: such a strain takes no new work until a curator records it again.
+    # No index: every read goes from the strain to its restrictions.
+    gmo = models.ForeignKey(
+        "biosafety.LabGmo",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     # gmo only: the risk category of contained use, I to IV (act 78/2004 Sb., § 15).
     gmo_category = models.PositiveSmallIntegerField(null=True, blank=True)
     # cz_rat only: a culture obtained from a diagnostic sample in a reference or diagnostic
@@ -406,6 +418,10 @@ class StrainRestriction(PublicModel):
                 condition=Q(kind=RestrictionKind.DUAL_USE, act__regex=EU_ACT)
                 | (~Q(kind=RestrictionKind.DUAL_USE) & Q(act="")),
                 name="strains_restriction_act_iff_dual_use",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind=RestrictionKind.GMO) | Q(gmo__isnull=True),
+                name="strains_restriction_gmo_record_of_gmo",
             ),
             models.CheckConstraint(
                 # isnull=False spelled out: a CHECK passes when its condition is NULL.

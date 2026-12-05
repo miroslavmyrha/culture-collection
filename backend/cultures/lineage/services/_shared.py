@@ -15,9 +15,11 @@ from cultures.audit.registry import (
 from cultures.biosafety.models import RegulatoryListEntry, RestrictionKind
 from cultures.biosafety.policy import (
     NEEDS_PERMIT,
+    GmoAgent,
     RatAgent,
     Within,
     require_agents,
+    require_contained,
     require_notified,
     require_within,
 )
@@ -231,13 +233,14 @@ HELD_FOR_PERMIT: frozenset[VialStatus] = HELD | {VialStatus.TO_DESTROY}
 
 
 def _gated_restrictions(strain: Strain) -> list[StrainRestriction]:
-    """The strain's active restrictions a permit (#170) or a RAT notice (#181) gates, each with
-    its list entry: one query for both. Caller holds the strain."""
+    """The strain's active restrictions a permit (#170), a RAT notice (#181) or a GMO
+    authorisation (#182) gates, each with its list entry: one query for all. Caller holds the
+    strain."""
     return list(
         StrainRestriction.objects.filter(
             strain=strain,
             ended_at__isnull=True,
-            kind__in=sorted({*NEEDS_PERMIT, RestrictionKind.CZ_RAT}),
+            kind__in=sorted({*NEEDS_PERMIT, RestrictionKind.CZ_RAT, RestrictionKind.GMO}),
         )
         .select_related("list_entry__list")
         .order_by("pk")
@@ -285,6 +288,24 @@ def _require_rat_notices(
     require_notified(lab_id=lab_id, agents=rats, workplace_id=where)
 
 
+def _require_gmo_authorisations(
+    lab_id: int,
+    gated: list[StrainRestriction],
+    workplace: Callable[[], int | None] | None,
+) -> None:
+    """The GMOs among `gated` need the lab's authorisation (#182); the workplace is asked only
+    then."""
+    gmos = [
+        GmoAgent(r.gmo_id, r.reference, r.gmo_category)
+        for r in gated
+        if r.kind == RestrictionKind.GMO
+    ]
+    if not gmos:
+        return
+    where = None if workplace is None else workplace()
+    require_contained(lab_id=lab_id, agents=gmos, workplace_id=where)
+
+
 def require_permit_scope(
     strain: Strain,
     *,
@@ -297,12 +318,14 @@ def require_permit_scope(
     the permit ends nothing new is grown or preserved: the vials are handed over or destroyed
     (act 281/2002 Sb., § 13 k)). A RAT needs the lab's notice to SÚJB made 14 days before (#181),
     at the workplace `workplace` gives when the use has a place (asked only for a RAT), or a
-    diagnostic culture within its 30 days. Returns what a person confirmed, for the event.
+    diagnostic culture within its 30 days, and a GMO the lab's authorisation for its contained use
+    there (#182). Returns what a person confirmed, for the event.
     Caller holds the lab lock."""
     gated = _gated_restrictions(strain)
     entries = [(r.kind, r.list_entry) for r in gated if r.kind in NEEDS_PERMIT]
     require_agents(lab_id=strain.lab_id, agents=[(kind, entry, None) for kind, entry in entries])
     _require_rat_notices(strain.lab_id, gated, workplace)
+    _require_gmo_authorisations(strain.lab_id, gated, workplace)
     if adding == 0:
         return []
     return require_within(

@@ -402,7 +402,9 @@ class ListMatchOutputSerializer(serializers.ModelSerializer[RegulatoryListEntry]
 
 class RestrictionInputSerializer(serializers.Serializer[None]):
     kind = serializers.ChoiceField(choices=RestrictionKind.choices)
-    reference = serializers.CharField(max_length=100)
+    # A GMO names no entry: it is picked from the lab's list by `gmo` (#182).
+    reference = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    gmo = serializers.UUIDField(required=False, allow_null=True, default=None)
     act = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     gmo_category = serializers.IntegerField(
         min_value=1, max_value=4, required=False, allow_null=True, default=None

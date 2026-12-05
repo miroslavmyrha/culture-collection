@@ -149,7 +149,7 @@ def new_strain(taxon: Taxon, **changes: Any) -> NewStrain:
 VRAT = RestrictionInput(RestrictionKind.CZ_VRAT, "annex-1 I.II 2")
 QUARANTINE = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
 DUAL_USE = RestrictionInput(RestrictionKind.DUAL_USE, "1C351.c", act="(EU) 2025/2003")
-GMO = RestrictionInput(RestrictionKind.GMO, "MŽP notification 2026/12", gmo_category=1)
+GMO = RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=1)
 
 
 @pytest.fixture

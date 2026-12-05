@@ -192,6 +192,24 @@ DIAGNOSTIC_DESIGNATION_ENDED = register(
         reason_required=True,
     )
 )
+# #182: a lab's authorisation for contained use of GMOs at a workplace (act 78/2004 Sb., § 4(2)),
+# a GMO a notified workplace takes by a risk assessment (§ 16a(4)), and a permit's renewal
+# (§ 16c(4)).
+GMO_AUTHORISATION_ADDED = register(
+    EventType("gmo_authorisation_added", "{actor} recorded a GMO authorisation")
+)
+GMO_AUTHORISATION_ENDED = register(
+    EventType("gmo_authorisation_ended", "{actor} ended a GMO authorisation", reason_required=True)
+)
+GMO_ORGANISM_ADDED = register(
+    EventType("gmo_organism_added", "{actor} added a GMO to an authorisation")
+)
+GMO_PERMIT_RENEWAL_REQUESTED = register(
+    EventType("gmo_permit_renewal_requested", "{actor} recorded a GMO permit renewal request")
+)
+GMO_PERMIT_RENEWAL_DECIDED = register(
+    EventType("gmo_permit_renewal_decided", "{actor} recorded a GMO permit renewal decision")
+)
 
 # Strains (#11). Every event names its strain in strain_id (ADR 0008, D13).
 STRAIN_CREATED = register(EventType("strain_created", "{actor} accessioned {accession_number}"))
@@ -700,6 +718,8 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "end_reason",
             # #181: a RAT culture from a diagnostic sample, held without a notice.
             "diagnostic_culture",
+            # #182: the GMO of the lab's list a GMO restriction points to.
+            "gmo_id",
         ),
     ),
     # #105. The reasons are free text that names nobody; the people are user ids.
@@ -863,6 +883,58 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "valid_from",
             "ended_on",
             "end_reason",
+        ),
+    ),
+    # #182: GMO authorisations, their GMOs and a permit's renewals. Reasons name nobody.
+    "biosafety_labgmo": RowAudit(
+        label="biosafety.labgmo",
+        audited=("id", "public_id", "created_at", "updated_at", "lab_id", "name"),
+    ),
+    "biosafety_gmoauthorisation": RowAudit(
+        label="biosafety.gmoauthorisation",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "workplace_id",
+            "kind",
+            "category",
+            "reference",
+            "filed_on",
+            "consent_on",
+            "effective_on",
+            "expires_on",
+            "ended_on",
+            "end_reason",
+        ),
+    ),
+    "biosafety_gmoorganism": RowAudit(
+        label="biosafety.gmoorganism",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "authorisation_id",
+            "gmo_id",
+            "category",
+            "added_on",
+            "risk_assessment",
+        ),
+    ),
+    "biosafety_gmopermitrenewal": RowAudit(
+        label="biosafety.gmopermitrenewal",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "authorisation_id",
+            "requested_on",
+            "decided_on",
+            "renewed_until",
         ),
     ),
     # Deposits (#10, #12). The depositor holds ids and its institution, an organisation; the
