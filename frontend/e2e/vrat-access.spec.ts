@@ -70,7 +70,8 @@ test('a manager puts a member on the VRAT access list, prints it for SÚJB and t
   const current = section.getByRole('table', { name: 'People with VRAT access' })
   const row = current.getByRole('row', { name: new RegExp(`^${PERSON} `) })
   await expect(row).toContainText(`Works in the BSL-3 suite (${RUN}).`)
-  await expect(row).toContainText(username)
+  await expect(row).toContainText('Jana (invented) Pokusná') // the names the entry keeps (#351)
+  await expect(row).toContainText('Martin (invented) Ukázkový')
   expect(await axe(page, 'main')).toEqual([])
 
   // The printable list: the lab, no permit in force, the person with access, printed today.
@@ -107,7 +108,7 @@ test('a manager puts a member on the VRAT access list, prints it for SÚJB and t
     .getByRole('table', { name: 'Ended entries of the VRAT access list' })
     .getByRole('row', { name: new RegExp(`Moved to another project \\(${RUN}\\)`) })
   await expect(ended).toContainText(PERSON)
-  await expect(ended).toContainText(username)
+  await expect(ended).toContainText('Martin (invented) Ukázkový')
   expect(violations()).toEqual([])
   await manager.close()
 

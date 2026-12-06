@@ -36,6 +36,8 @@ from cultures.labs.models import Membership, Workplace
 from cultures.labs.permissions import Perm
 from cultures.strains.models import Strain, StrainRestriction
 from cultures.users.models import User
+from cultures.users.names import NameMissing as BaseNameMissing
+from cultures.users.names import full_name, has_name, signing_name
 from cultures.users.signin import fresh_at
 
 from ..models import (
@@ -81,8 +83,7 @@ class InvalidDiaryEntry(RuleViolation):
     default_code = "invalid"
 
 
-class NameMissing(RuleViolation):
-    default_code = "name_missing"
+class NameMissing(BaseNameMissing):
     default_detail = (
         "Your first and last name are not recorded: the GMO diary keeps the name of who moves,"
         " writes and signs, so an administrator records them before you move a GMO or write in"
@@ -94,22 +95,16 @@ class NameMissing(RuleViolation):
 
 
 def _full_name(user: User) -> str:
-    return f"{user.first_name.strip()} {user.last_name.strip()}".strip()
+    return full_name(user)
 
 
 def _signing_name(user: User, attr: str | None = None) -> str:
     """The first and last name of who signs, writes by hand, decides or closes (decree 209/2004
     Sb., § 8 odst. 3 f), 6: "jméno a podpis"), kept on the record as they are now: erasing the
     person later clears the user's names, never the diary's. Refused when either is missing."""
-    if not user.first_name.strip() or not user.last_name.strip():
-        if attr is None:
-            raise NameMissing
-        raise NameMissing(
-            "This member's first and last name are not recorded: an administrator records them"
-            " first.",
-            attr=attr,
-        )
-    return _full_name(user)
+    if not has_name(user) and attr is None:
+        raise NameMissing
+    return signing_name(user, attr)
 
 
 @dataclass(frozen=True)

@@ -113,8 +113,9 @@ class LocationConfirmInputSerializer(serializers.Serializer[None]):
 
 class VratAccessOutputSerializer(serializers.ModelSerializer[VratAccess]):
     """An entry of the lab's VRAT access list (act 281/2002 Sb., § 14a(4)): who, from when, until
-    when, put on and taken off by whom and why. Open while `ended_at` is null. People are read
-    through the user rows at read time: an erased person is their tombstone username."""
+    when, put on and taken off by whom and why. Open while `ended_at` is null. The usernames are
+    read through the user rows; the names (`person_name`, `granted_by_name`, `ended_by_name`) are
+    kept on the entry as they were and outlast an erasure (#351)."""
 
     username = serializers.CharField(source="user.username", read_only=True)
     first_name = serializers.CharField(source="user.first_name", read_only=True)
@@ -137,6 +138,9 @@ class VratAccessOutputSerializer(serializers.ModelSerializer[VratAccess]):
             "ended_at",
             "ended_by",
             "end_reason",
+            "person_name",
+            "granted_by_name",
+            "ended_by_name",
         )
         read_only_fields = fields
 

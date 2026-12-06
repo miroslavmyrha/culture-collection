@@ -24,7 +24,16 @@ import { errorMessage, isApiError, readProblem } from '@/lib/api'
 import { applyServerErrors, REASON_HINT } from '@/lib/forms'
 import { useEndVratAccess, useGrantVratAccess } from '../api/mutations'
 import { useVratAccess } from '../api/queries'
-import { endedBy, type LocationGrantInput, locationGrantSchema, personName, type VratAccess, type VratAccessInput, vratAccessSchema } from '../schemas'
+import {
+  endedBy,
+  grantedBy,
+  type LocationGrantInput,
+  locationGrantSchema,
+  personName,
+  type VratAccess,
+  type VratAccessInput,
+  vratAccessSchema,
+} from '../schemas'
 import { useDialogSlot } from '@/lib/dialog'
 
 type Open = { entry: VratAccess; open: boolean } | null
@@ -113,7 +122,7 @@ function EntryTables({ labId, list, show }: TablesProps) {
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     <time dateTime={e.granted_at}>{moment(e.granted_at)}</time>
                   </TableCell>
-                  <TableCell sx={{ overflowWrap: 'anywhere' }}>{e.granted_by}</TableCell>
+                  <TableCell sx={{ overflowWrap: 'anywhere' }}>{grantedBy(e)}</TableCell>
                   <TableCell sx={{ overflowWrap: 'break-word' }}>{e.reason}</TableCell>
                   <TableCell>
                     <Button size="small" aria-label={`End VRAT access of ${e.username}`} onClick={show(e)}>

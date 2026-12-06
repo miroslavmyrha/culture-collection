@@ -362,6 +362,9 @@ class Command(BaseCommand):
             # rest by username).
             # e2e-user, the manager, accessions GMO in the specs: the diary keeps its name too.
             seed_lineage.named(user, "Martin", "Ukázkový")
+            # #351: e2e-technician goes on the VRAT access list in vrat-access.spec.ts, which keeps
+            # the person's name on the entry, so it gets one too.
+            seed_lineage.named(User.objects.get(username=TECHNICIAN), "Jana", "Pokusná")
             seed_lineage.gmo_diary(
                 notification,
                 keeper=User.objects.get(username=CURATOR),

@@ -52,8 +52,13 @@ export const vratAccessSchema = z.object({
 })
 export type VratAccessInput = z.input<typeof vratAccessSchema>
 
-/** Who ended an entry: a manager, or nobody signed in when a command deactivated the account. */
-export const endedBy = (entry: VratAccess): string => entry.ended_by ?? 'the system'
+/** Who ended an entry by the name kept on it (#351), their username when none was recorded, or the
+ *  system when nobody signed in (a command deactivated the account). */
+export const endedBy = (entry: VratAccess): string => entry.ended_by_name || entry.ended_by || 'the system'
 
-/** The name of a person on the list, or nothing when the account holds none (or was erased). */
-export const personName = (entry: Pick<VratAccess, 'first_name' | 'last_name'>): string => [entry.first_name, entry.last_name].filter(Boolean).join(' ')
+/** Who put a person on the list, by the name kept on the entry (#351), else their username. */
+export const grantedBy = (entry: VratAccess): string => entry.granted_by_name || entry.granted_by
+
+/** The name of a person on the list as the entry keeps it (#351): it outlasts an erasure. Empty
+ *  for an entry made before #351 whose person had no name recorded. */
+export const personName = (entry: Pick<VratAccess, 'person_name'>): string => entry.person_name

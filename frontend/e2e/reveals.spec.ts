@@ -11,6 +11,8 @@ import { axe, signedInAs, username, watchCsp } from './support.js'
 
 const REGULATED = 'Clostridium tetani e2e regulated'
 const TECHNICIAN = 'e2e-technician'
+// How the reveal log names a person with a name (#351: the seed names e2e-technician).
+const SHOWN = `Jana (invented) Pokusná (${TECHNICIAN})`
 const DEPUTY = 'e2e-deputy'
 
 async function as(browser: Browser, user: string) {
@@ -100,9 +102,9 @@ test("a manager reads who revealed a regulated vial's place, without the place; 
   // Newest first: this run's reveal is the technician's first row.
   const row = table.getByRole('row', { name: new RegExp(TECHNICIAN) }).first()
   await expect(row).toContainText(label)
-  await row.getByRole('button', { name: `Only the reveals of ${TECHNICIAN}` }).click()
+  await row.getByRole('button', { name: `Only the reveals of ${SHOWN}` }).click()
   await expect(page).toHaveURL(/person=/)
-  await expect(page.getByText(`The reveals of ${TECHNICIAN}.`)).toBeVisible()
+  await expect(page.getByText(`The reveals of ${SHOWN}.`)).toBeVisible()
   await expect(table.getByRole('row').nth(1)).toContainText(label)
   // The place of the vial is nowhere on the page.
   const main = page.getByRole('main')

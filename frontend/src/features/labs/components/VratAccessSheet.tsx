@@ -4,7 +4,7 @@ import { StaleNotice } from '@/components/StaleNotice'
 import { Box, Button, Link, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@/components/ui'
 import { moment } from '@/lib/activity'
 import { useVratAccess } from '../api/queries'
-import { endedBy, type Lab, personName, type VratAccess } from '../schemas'
+import { endedBy, grantedBy, type Lab, personName, type VratAccess } from '../schemas'
 
 type Props = {
   lab: Pick<Lab, 'public_id' | 'name' | 'code'>
@@ -137,7 +137,7 @@ function AccessRow({ entry }: { entry: VratAccess }) {
         {entry.ended_at === null ? 'has access' : <time dateTime={entry.ended_at}>{moment(entry.ended_at)}</time>}
       </TableCell>
       <TableCell sx={{ overflowWrap: 'break-word' }}>
-        {entry.granted_by}: {entry.reason}
+        {grantedBy(entry)}: {entry.reason}
       </TableCell>
       <TableCell sx={{ overflowWrap: 'break-word' }}>{entry.ended_at === null ? '' : `${endedBy(entry)}: ${entry.end_reason}`}</TableCell>
     </TableRow>

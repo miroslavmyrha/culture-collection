@@ -11,7 +11,14 @@ const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const LIST = '/api/v1/labs/{lab_public_id}/vrat-access/'
 const END = '/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/end/'
 
-const alice = makeVratAccess({ username: 'alice', first_name: 'Alice', last_name: 'Adams', granted_by: 'carol', reason: 'works in the BSL-3 suite' })
+const alice = makeVratAccess({
+  username: 'alice',
+  first_name: 'Alice',
+  last_name: 'Adams',
+  person_name: 'Alice Adams',
+  granted_by: 'carol',
+  reason: 'works in the BSL-3 suite',
+})
 const bob = makeVratAccess({
   username: 'bob',
   granted_at: '2026-03-01T08:00:00Z',

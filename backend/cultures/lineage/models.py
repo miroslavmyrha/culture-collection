@@ -719,6 +719,12 @@ class DestructionRecord(PublicModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
     )
     entered_in_error_at = models.DateTimeField(null=True, blank=True)
+    # The first and last name of each person, kept as they were (#351): an erasure clears the
+    # user's names, never these.
+    recorded_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    witness_name = models.CharField(max_length=301, blank=True, db_default="")
+    confirmed_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    entered_in_error_by_name = models.CharField(max_length=301, blank=True, db_default="")
 
     objects = LabScopedQuerySet["DestructionRecord"].as_manager()
 
@@ -959,6 +965,10 @@ class RegisterLine(PublicModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
     )
     signed_at = models.DateTimeField(null=True, blank=True)
+    # The first and last name of who wrote and who signed, kept as they were (#351, decree
+    # 474/2002 Sb. § 5(3) a) 5, § 5(4)): an erasure clears the user's names, never these.
+    written_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    signed_by_name = models.CharField(max_length=301, blank=True, db_default="")
 
     objects = LabScopedQuerySet["RegisterLine"].as_manager()
 

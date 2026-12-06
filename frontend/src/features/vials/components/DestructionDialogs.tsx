@@ -193,7 +193,7 @@ export function ConfirmDestructionDialog({ labId, strainId, record, accession, o
     <ConfirmDialog
       open={open}
       title={`Confirm destruction ${record.number}?`}
-      description={`${vialsText(record)} of ${accession}, destroyed on ${record.destroyed_on} by ${DESTRUCTION_METHOD_LABELS[record.method].toLowerCase()}, recorded by ${record.recorded_by}${record.witness ? ` with ${record.witness} as witness` : ''}. Confirmed, the vials are destroyed and leave their boxes. This cannot be undone.`}
+      description={`${vialsText(record)} of ${accession}, destroyed on ${record.destroyed_on} by ${DESTRUCTION_METHOD_LABELS[record.method].toLowerCase()}, recorded by ${record.recorded_by_name || record.recorded_by}${record.witness ? ` with ${record.witness_name || record.witness} as witness` : ''}. Confirmed, the vials are destroyed and leave their boxes. This cannot be undone.`}
       confirmLabel="Confirm destruction"
       destructive
       pending={confirm.isPending}

@@ -15585,7 +15585,8 @@ components:
       type: object
       description: |-
         A destruction record as recorded. People are usernames, shown to the lab's members like
-        the member list; the audit trail holds only their ids (ADR 0005).
+        the member list; their first and last names (`*_name`) are kept on the record as they were
+        and outlast an erasure (#351); the audit trail holds only their ids (ADR 0005).
       properties:
         public_id:
           type: string
@@ -15680,15 +15681,29 @@ components:
           items:
             $ref: '#/components/schemas/DestructionVial'
           readOnly: true
+        recorded_by_name:
+          type: string
+          readOnly: true
+        witness_name:
+          type: string
+          readOnly: true
+        confirmed_by_name:
+          type: string
+          readOnly: true
+        entered_in_error_by_name:
+          type: string
+          readOnly: true
       required:
       - awaits_confirmation
       - completed_at
       - confirmed_at
       - confirmed_by
+      - confirmed_by_name
       - contractor
       - destroyed_on
       - entered_in_error_at
       - entered_in_error_by
+      - entered_in_error_by_name
       - error_reason
       - handover_document
       - inactivated_in_lab
@@ -15700,12 +15715,14 @@ components:
       - reason
       - recorded_at
       - recorded_by
+      - recorded_by_name
       - run
       - status
       - strain
       - verification
       - vials
       - witness
+      - witness_name
     DestructionVial:
       type: object
       properties:
@@ -18999,7 +19016,9 @@ components:
       type: object
       description: |-
         A line of a sheet, the columns of Annex 3. People are usernames, shown to the people who
-        read the register; the audit trail holds only their ids (ADR 0005).
+        read the register; their first and last names (`written_by_name`, `signed_by_name`) are kept
+        on the line as they were and outlast an erasure (#351); the audit trail holds only their ids
+        (ADR 0005).
       properties:
         public_id:
           type: string
@@ -19067,6 +19086,12 @@ components:
           format: date-time
           readOnly: true
           nullable: true
+        written_by_name:
+          type: string
+          readOnly: true
+        signed_by_name:
+          type: string
+          readOnly: true
       required:
       - corrects
       - counterparty
@@ -19081,9 +19106,11 @@ components:
       - sheet
       - signed_at
       - signed_by
+      - signed_by_name
       - stock
       - vials
       - written_by
+      - written_by_name
     RegisterLineOutputKindEnum:
       enum:
       - opening
@@ -21561,8 +21588,9 @@ components:
       type: object
       description: |-
         An entry of the lab's VRAT access list (act 281/2002 Sb., § 14a(4)): who, from when, until
-        when, put on and taken off by whom and why. Open while `ended_at` is null. People are read
-        through the user rows at read time: an erased person is their tombstone username.
+        when, put on and taken off by whom and why. Open while `ended_at` is null. The usernames are
+        read through the user rows; the names (`person_name`, `granted_by_name`, `ended_by_name`) are
+        kept on the entry as they were and outlast an erasure (#351).
       properties:
         public_id:
           type: string
@@ -21599,14 +21627,26 @@ components:
         end_reason:
           type: string
           readOnly: true
+        person_name:
+          type: string
+          readOnly: true
+        granted_by_name:
+          type: string
+          readOnly: true
+        ended_by_name:
+          type: string
+          readOnly: true
       required:
       - end_reason
       - ended_at
       - ended_by
+      - ended_by_name
       - first_name
       - granted_at
       - granted_by
+      - granted_by_name
       - last_name
+      - person_name
       - public_id
       - reason
       - username

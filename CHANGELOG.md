@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- The SÚJB register, destruction records and the VRAT access list keep the first and last name of who signed, recorded, witnessed, confirmed or was listed, through an erasure; prints and the register export show names, never usernames; signing, recording and listing need a recorded name (#351).
 - The GMO operating diary of each authorisation: movements write their entries (a move between workplaces in both diaries), people write inspections, incidents, deviations and primary data, a register keeper signs each entry, a correction keeps the original, every entry keeps the names of who wrote, decided and signed it even after the person is erased (a GMO moves only by someone with a recorded name; Home shows managers who lacks one), and the diary closes with the final report and is kept five years (#183).
 - A strain of risk group 2 to 4 is used only under the lab's notice to the public health authority, from its 30th day (R-KHS-01 to R-KHS-03), and every loss of a VRAT or quarantine pest vial asks the notice of an escape to SÚJB or ÚKZÚZ, shown on Home until recorded (R-ESC-01, R-ESC-02) (#184).
 - A sign-in by a security key no longer leaves a row change without an event: its sign count and updated_at join the per-use columns kept out of the row audit, as a TOTP device's last step (#333).

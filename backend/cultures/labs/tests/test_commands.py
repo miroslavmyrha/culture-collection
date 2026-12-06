@@ -288,6 +288,8 @@ def test_its_writes_are_audited_as_the_command() -> None:
         # inspection written and signed.
         "user_changed",
         "user_changed",
+        # #351: e2e-technician gets a name too, for the VRAT access list.
+        "user_changed",
         "gmo_diary_opened",
         "gmo_diary_described",
         "gmo_diary_entry_written",

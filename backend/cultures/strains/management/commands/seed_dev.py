@@ -393,6 +393,17 @@ class Command(BaseCommand):
             )
         if "register_keeper" in row:
             keeper = User.objects.get(username=lab_username(lab.code, Role(row["register_keeper"])))
+            # #351: the register, destruction records and the VRAT access list keep the names of
+            # who signs, records, confirms and is listed, so the keeper, the manager and the
+            # technician of a lab with a register get invented ones (the keeper's as #183 gave).
+            keeper = seed_lineage.named(keeper, "Klára", "Příkladná")
+            for role, (first, last) in (
+                (Role.MANAGER, ("Martin", "Ukázkový")),
+                (Role.TECHNICIAN, ("Tomáš", "Vzorový")),
+            ):
+                seed_lineage.named(
+                    User.objects.get(username=lab_username(lab.code, role)), first, last
+                )
             seed_labs.register_keeper(
                 lab,
                 keeper,

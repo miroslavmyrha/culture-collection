@@ -12,6 +12,7 @@ const RUN = runId()
 const NAME = `Clostridium perfringens destroyed ${RUN}`
 
 test('a curator records the destruction of a RAT vial and a manager confirms it', async ({ browser }) => {
+  // The record shows the names it keeps (#351): the seed names e2e-curator and e2e-user.
   const curator = await browser.newContext({ storageState: signedInAs('e2e-curator') })
   const page = await curator.newPage()
   const violations = await watchCsp(page)
@@ -126,7 +127,7 @@ test('a curator records the destruction of a RAT vial and a manager confirms it'
   await recording.getByRole('button', { name: 'Record for confirmation' }).click()
   await expect(recording).toBeHidden()
   const records = section.getByRole('table', { name: 'Destruction records' })
-  await expect(records.getByRole('row').nth(1)).toContainText('Waits for a manager other than e2e-curator to confirm')
+  await expect(records.getByRole('row').nth(1)).toContainText('Waits for a manager other than Klára (invented) Příkladná to confirm')
   await expect(records.getByRole('button', { name: /^Confirm/ })).toHaveCount(0)
   await expect(vials.getByRole('row', { name: new RegExp(label) })).toContainText('To destroy')
   expect(violations()).toEqual([])
@@ -141,10 +142,10 @@ test('a curator records the destruction of a RAT vial and a manager confirms it'
   const number = (await row.getByRole('cell').first().textContent()) ?? ''
   await row.getByRole('button', { name: `Confirm destruction ${number}` }).click()
   const confirming = second.getByRole('alertdialog', { name: `Confirm destruction ${number}?` })
-  await expect(confirming).toHaveAccessibleDescription(/recorded by e2e-curator\. Confirmed, the vials are destroyed and leave their boxes/)
+  await expect(confirming).toHaveAccessibleDescription(/recorded by Klára \(invented\) Příkladná\. Confirmed, the vials are destroyed and leave their boxes/)
   await confirming.getByRole('button', { name: 'Confirm destruction' }).click()
   await expect(confirming).toBeHidden()
-  await expect(row).toContainText(`Destroyed. Recorded by e2e-curator, confirmed by ${username}`)
+  await expect(row).toContainText('Destroyed. Recorded by Klára (invented) Příkladná, confirmed by Martin (invented) Ukázkový')
   await expect(second.getByRole('table', { name: 'Vials' }).getByRole('row', { name: new RegExp(label) })).toContainText('Destroyed')
   await manager.close()
 })

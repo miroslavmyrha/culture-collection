@@ -171,6 +171,12 @@ class VratAccess(PublicModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
     )
     end_reason = models.TextField(blank=True)
+    # The first and last name of the person on the list and of who put them on and took them off,
+    # kept as they were (#351, act 281/2002 Sb. § 14a(4)): an erasure clears the user's names,
+    # never these.
+    person_name = models.CharField(max_length=301, blank=True, db_default="")
+    granted_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    ended_by_name = models.CharField(max_length=301, blank=True, db_default="")
 
     objects = LabScopedQuerySet["VratAccess"].as_manager()
 
