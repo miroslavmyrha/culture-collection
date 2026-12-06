@@ -15,7 +15,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from cultures.audit.context import AuditContext
-from cultures.biosafety.models import RestrictionKind
+from cultures.biosafety.models import AuthorisationKind, RestrictionKind
 from cultures.biosafety.policy import permit_today
 from cultures.labs.access import Access, access_for
 from cultures.labs.permissions import Role
@@ -26,6 +26,7 @@ from cultures.lineage.models import CheckKind, Passage, Vial, VialStatus
 from cultures.storage.tests.conftest import Tree
 from cultures.strains import services as strains
 from cultures.strains.services import RestrictionInput
+from cultures.strains.tests.conftest import QUARANTINE, make_permit
 from cultures.users.models import User
 
 from .support import MakeBatch, new_batch, new_check, new_destruction, vials_of
@@ -60,6 +61,7 @@ SCENARIOS: dict[str, Scenario] = {
     "batch_release": lambda a, p, v, t: _decide(a, v, services.batch_release),
     "batch_hold": lambda a, p, v, t: _decide(a, v, services.batch_hold),
     "vial_loss_report": lambda a, p, v, t: _report_loss(a, v),
+    "vial_escape_notice": lambda a, p, v, t: _notify_escape(a, v),
     "destruction_record": lambda a, p, v, t: _record_destruction(a, v),
     "destruction_confirm": lambda a, p, v, t: _confirm_destruction(a, v),
     "destruction_enter_in_error": lambda a, p, v, t: _destruction_in_error(a, v),
@@ -118,6 +120,29 @@ def _report_loss(access: Access, vial: Vial) -> Callable[[], object]:
         reported_on=permit_today(),
         reference="KRPB-1",
         reason="reported",
+    )
+
+
+def _notify_escape(access: Access, vial: Vial) -> Callable[[], object]:
+    """A quarantine pest's vial lost: its escape notified to ÚKZÚZ (#184)."""
+    curator = User.objects.get(username="curator")
+    make_permit(vial.lab, AuthorisationKind.QUARANTINE_PEST)
+    strains.strain_restriction_add(
+        access=access_for(curator),
+        strain=vial.batch.strain,
+        restriction=QUARANTINE,
+        reason="listed",
+    )
+    lost = services.vial_transition(access=access, vial=vial, status=VialStatus.LOST, reason="r")
+    manager = access_for(member_of(vial.lab, Role.MANAGER, "escape-manager"))
+    return lambda: services.vial_escape_notice(
+        access=manager,
+        vial=lost,
+        lost_at=lost.status_changed_at,  # type: ignore[arg-type]  # set by the transition
+        authority="ukzuz",
+        notified_on=permit_today(),
+        reference="ÚKZÚZ-1",
+        reason="notified",
     )
 
 

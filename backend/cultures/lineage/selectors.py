@@ -10,6 +10,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from typing import Any
 from uuid import UUID
 
 from django.db.models import Case, Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery, When
@@ -26,6 +27,7 @@ from cultures.strains.selectors import is_regulated
 
 from .distributable import distributable
 from .models import (
+    ESCAPE_NOTIFIED_KINDS,
     LOSS_REPORTED_KINDS,
     Batch,
     BatchCheck,
@@ -39,6 +41,7 @@ from .models import (
     RegisterLine,
     RegisterSheet,
     Vial,
+    VialEscapeNotice,
     VialLossReport,
     VialPlacement,
     VialStatus,
@@ -142,14 +145,15 @@ def _regulated() -> Exists:
     return is_regulated("batch__strain_id")
 
 
-def _listed_at_loss() -> Exists:
-    """A cz_vrat or cz_rat restriction of the vial's strain was in force when the vial took its
-    current status (status_changed_at): created at or before that moment, not ended by then."""
+def _listed_at_loss(kinds: tuple[str, ...] = LOSS_REPORTED_KINDS) -> Exists:
+    """A restriction of `kinds` (cz_vrat or cz_rat by default) of the vial's strain was in force
+    when the vial took its current status (status_changed_at): created at or before that
+    moment, not ended by then."""
     at = OuterRef("status_changed_at")
     return Exists(
         StrainRestriction.objects.filter(
             strain_id=OuterRef("batch__strain_id"),
-            kind__in=LOSS_REPORTED_KINDS,
+            kind__in=kinds,
             created_at__lte=at,
         ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=at))
     )
@@ -168,6 +172,35 @@ def loss_reports_of_this_loss() -> QuerySet[VialLossReport]:
     return VialLossReport.objects.filter(vial=OuterRef("pk"), lost_at=OuterRef("status_changed_at"))
 
 
+def escape_due(authority: str) -> Q:
+    """Vials in a loss `authority` must be told of as an escape (#184): lost while their strain
+    was a VRAT (SÚJB) or a quarantine pest (ÚKZÚZ). Every such loss is an escape, Mirek's
+    decision of 2026-12-06. The service, the vial list and Home read this one definition."""
+    kinds = tuple(k for k, who in ESCAPE_NOTIFIED_KINDS.items() if who == authority)
+    return Q(status=VialStatus.LOST) & Q(_listed_at_loss(kinds))
+
+
+def escape_notices_of_this_loss(authority: str) -> QuerySet[VialEscapeNotice]:
+    """The notice to `authority` of the loss the outer vial is in: one at most."""
+    return VialEscapeNotice.objects.filter(
+        vial=OuterRef("pk"), lost_at=OuterRef("status_changed_at"), authority=authority
+    )
+
+
+def _escape_annotations() -> dict[str, Any]:
+    """For each authority (#184): `escape_<authority>_due`, and the notice's day and reference
+    once recorded (`escape_<authority>_on`, `escape_<authority>_reference`, else None)."""
+    found: dict[str, Any] = {}
+    for authority in sorted(set(ESCAPE_NOTIFIED_KINDS.values())):
+        notice = escape_notices_of_this_loss(authority)
+        found[f"escape_{authority}_due"] = Case(
+            When(escape_due(authority), then=True), default=False
+        )
+        found[f"escape_{authority}_on"] = Subquery(notice.values("notified_on")[:1])
+        found[f"escape_{authority}_reference"] = Subquery(notice.values("reference")[:1])
+    return found
+
+
 def vial_list(*, access: Access, lab: Lab) -> QuerySet[Vial]:
     """The vials of one lab the user may view, by strain, batch and number, each with
     `regulated`, its open placement (`open_placements`, at most one) and, for a vial in a loss
@@ -183,6 +216,7 @@ def vial_list(*, access: Access, lab: Lab) -> QuerySet[Vial]:
             loss_reportable=Case(When(reportable_loss(), then=True), default=False),
             loss_reported_on=Subquery(report.values("reported_on")[:1]),
             loss_reference=Subquery(report.values("reference")[:1]),
+            **_escape_annotations(),
         )
         .prefetch_related(
             Prefetch(

@@ -36,6 +36,7 @@ from .models import (
     DiagnosticDesignation,
     GmoAuthorisation,
     GmoOrganism,
+    HealthNotice,
     LabAuthorisation,
     LabGmo,
     ListCode,
@@ -357,6 +358,17 @@ def rat_notice_list(*, access: Access, lab: Lab) -> QuerySet[RatNotice]:
         .filter(lab=lab)
         .select_related("workplace")
         .prefetch_related(Prefetch("agents", queryset=agents))
+        .order_by("-notified_on", "-pk")
+    )
+
+
+def health_notice_list(*, access: Access, lab: Lab) -> QuerySet[HealthNotice]:
+    """Every notice of one lab to the public health authority (#184), ended ones included, the
+    latest first, each with its workplace. Empty unless the user may read the lab's permits."""
+    return (
+        HealthNotice.objects.for_access(access, Perm.VIEW_LAB_PERMITS)
+        .filter(lab=lab)
+        .select_related("workplace")
         .order_by("-notified_on", "-pk")
     )
 

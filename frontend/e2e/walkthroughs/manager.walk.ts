@@ -227,6 +227,10 @@ test("M9 check the lab's permits and when they expire", async ({ browser }, info
   const notices = w.page.getByRole('list', { name: 'Notices of RAT to SÚJB' })
   await w.read(notices)
   await expect(notices.getByRole('listitem').filter({ hasText: 'SÚJB/RAT/2026/0007' })).toContainText('BSL-3 suite')
+  // #184: the lab's notice to the public health authority, up to risk group 3, for its workplace.
+  const health = w.page.getByRole('list', { name: 'Notices to the public health authority' })
+  await w.read(health)
+  await expect(health.getByRole('listitem').filter({ hasText: 'KHS-JMK/2025/0119' })).toContainText('BSL-3 suite, notified on 2025-02-03, up to risk group 3.')
   // #182: the lab's authorisations for contained use of GMOs: REG holds no GMO and records none.
   const gmos = w.page.getByText('The lab has no GMO authorisation on record: a GMO strain is accepted only under one that names it.')
   await w.read(gmos)

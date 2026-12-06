@@ -700,6 +700,81 @@ and the rules and duties it decides are changed in the same commit.
   Mirek's decision of 2026-12-02); a notice's agents never change, another scope is another
   notice; the database refuses an agent that is no RAT and a workplace of another lab.
 
+### Notices to the public health authority
+
+#### R-KHS-01 A strain of risk group 2 to 4 is used only 30 days after the lab's notice that covers its group
+
+- Kind: law
+- Source: act 258/2000 Sb., § 41(1)
+- Quote: „Zaměstnavatel je povinen ohlásit příslušnému orgánu ochrany veřejného zdraví, že budou poprvé používány biologické činitele skupin 2 až 4, upravené zvláštním právním předpisem, a změny ve výkonu takové práce ... Hlášení je zaměstnavatel povinen učinit nejméně 30 dnů před zahájením práce a dále vždy, když dojde ke změně ohlášených údajů“
+- English: the employer notifies the public health authority that agents of risk groups 2 to 4
+  will be used for the first time, at least 30 days before the work starts, and again whenever
+  the notified facts change.
+- Code: `backend/cultures/biosafety/policy.py::require_health_notice`, `backend/cultures/biosafety/policy.py::health_from`, `backend/cultures/strains/services/accession.py::strain_create`, `backend/cultures/lineage/services/_shared.py::require_permit_scope`, `backend/cultures/overview/selectors.py::_health_notice_missing`
+- Tests: `backend/cultures/biosafety/tests/test_health_notice.py::test_no_notice_refuses_a_group_2_strain_with_its_text`, `backend/cultures/biosafety/tests/test_health_notice.py::test_a_notice_covers_from_30_days_after_its_delivery`, `backend/cultures/biosafety/tests/test_health_notice.py::test_the_30_days_count_in_czech_days`, `backend/cultures/biosafety/tests/test_health_notice.py::test_a_notice_covers_its_group_and_those_below`, `backend/cultures/strains/tests/test_services.py::test_an_accession_of_group_2_needs_the_labs_health_notice`
+- How: Mirek's decision of 2026-12-06 gates the notice like the RAT notice (R-RAT-01). A notice
+  (biosafety.HealthNotice) names the authority, its reference, the day it reached the authority
+  and the highest risk group it covers. Accession, a passage, a revival and a preservation of a
+  strain of group 2 to 4 are refused, with the group and the day on the field, until a notice of
+  the lab in force covers the group and 30 days have passed since its delivery, counted as every
+  period (`policy.period_end`, #352: delivered 1 December, used from 31 December). A strain held
+  without such a notice takes no new work; shipment and destruction stay open, and Home shows
+  the managers each strain. Group 1 needs no notice.
+- Limits: what the authority counts as „změna ohlášených údajů“ (a new strain of a group already
+  notified?) is Q-KHS-1; the app asks no new notice for it. A raise of a held strain's risk group
+  is not gated; the next use of the strain is. Recorded by staff in the admin (#320 brings a
+  manager form). The app does not send the notice.
+
+#### R-KHS-02 A notice belongs to a workplace, and a use with a place needs the notice of its workplace
+
+- Kind: law
+- Source: act 258/2000 Sb., § 41(1)
+- Quote: „Zaměstnavatel je povinen ohlásit příslušnému orgánu ochrany veřejného zdraví, že budou poprvé používány biologické činitele skupin 2 až 4“
+- English: the notice is of the work, which is done at a workplace.
+- Code: `backend/cultures/biosafety/models.py::HealthNotice`, `backend/cultures/biosafety/policy.py::require_health_notice`
+- Tests: `backend/cultures/biosafety/tests/test_health_notice.py::test_with_a_place_only_the_notice_of_that_workplace_counts`, `backend/cultures/lineage/tests/test_escape_notices.py::test_a_new_use_of_a_group_2_strain_needs_the_health_notice`
+- How: as the RAT notice (R-RAT-02): preservation and revival ask the notice of the vials'
+  workplace; accession and a passage, which have no place, take a notice at any workplace of the
+  lab.
+
+#### R-KHS-03 A notice is kept as recorded and ends once with its reason
+
+- Kind: own control
+- Source: ADR 0005, ADR 0009
+- Code: `backend/cultures/biosafety/services.py::health_notice_create`, `backend/cultures/biosafety/services.py::health_notice_end`
+- Tests: `backend/cultures/biosafety/tests/test_health_notice.py::test_a_notice_is_recorded_with_one_event`, `backend/cultures/biosafety/tests/test_health_notice.py::test_a_notice_ends_once_with_its_reason`, `backend/cultures/biosafety/tests/test_health_notice.py::test_the_database_keeps_a_notice`
+- How: never deleted (the trigger, biosafety 0014); once written only its end is set, once, with
+  a reason the audit catalogue requires (audit 0053).
+
+### Escapes notified to the authority
+
+#### R-ESC-01 Every loss of a VRAT or quarantine pest vial is an escape its authority is told of
+
+- Kind: law
+- Source: act 281/2002 Sb., § 13 l); Implementing Regulation (EU) 2019/829, Art. 8(b)
+- Quote: „bez zbytečného odkladu oznámit Úřadu únik vysoce rizikového biologického agens nebo toxinu do životního prostředí.“ and "any event resulting in the escape, or likelihood of escape, of pests referred to in point (a) into the environment, is notified immediately to the competent authority by the person responsible for the activities."
+- English: report to SÚJB without undue delay an escape of a highly risky agent or toxin into
+  the environment; notify the competent authority immediately of any escape or likely escape of
+  quarantine material.
+- Code: `backend/cultures/lineage/services/losses.py::vial_escape_notice`, `backend/cultures/lineage/selectors.py::escape_due`
+- Tests: `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_vrat_vial_is_notified_to_sujb_once_with_its_event`, `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_quarantine_vial_is_notified_to_ukzuz_not_sujb`, `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_rat_vial_owes_the_police_but_no_escape_notice`, `backend/cultures/lineage/tests/test_escape_notices.py::test_the_trigger_agrees_with_escape_due`
+- How: Mirek's decision of 2026-12-06: a lost vial cannot be shown to stay contained, so every
+  loss of a VRAT vial is notified to SÚJB and of a quarantine pest vial to ÚKZÚZ; a strain that
+  is both owes both. A manager records the day and the authority's reference once per loss and
+  authority (lineage.VialEscapeNotice), with a reason; the trigger of lineage 0020 holds the
+  same rule as `escape_due`. Neither source sets a number of days, so the app counts none.
+- Limits: an escape without a loss (a spill, a broken container) is not recorded here; the app
+  does not send the notice.
+
+#### R-ESC-02 Home and the vial list show the notice an escape owes until it is recorded
+
+- Kind: own control
+- Source: R-ESC-01
+- Code: `backend/cultures/overview/selectors.py::_escapes_to_notify`, `backend/cultures/lineage/selectors.py::vial_list`
+- Tests: `backend/cultures/lineage/tests/test_escape_notices.py::test_the_vial_list_and_home_show_the_notice_owed`
+- How: the lab's managers see each lost vial and authority on Home; the vial row lists the
+  notices owed with their day and reference once recorded.
+
 ### GMO authorisations for contained use
 
 #### R-GMO-01 A GMO is used only under an authorisation that names it, of its category or higher
@@ -1726,25 +1801,6 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
   "leaves" the facility is Q-UKZUZ-3.
 - Issue: #162 (the end notice), #160 (part 2, the export for quarantine pests)
 
-### D-15 An escape is reported: a VRAT to SÚJB, quarantine material to ÚKZÚZ
-
-- Source: act 281/2002 Sb., § 13 l); Implementing Regulation (EU) 2019/829, Art. 8(b); ÚKZÚZ guide
-  for confinement facilities (2022)
-- Quote: „bez zbytečného odkladu oznámit Úřadu únik vysoce rizikového biologického agens nebo toxinu do životního prostředí.“ and "any event resulting in the escape, or likelihood of escape, of pests referred to in point (a) into the environment, is notified immediately to the competent authority by the person responsible for the activities." The ÚKZÚZ guide: „Oznámit neprodleně ÚKZÚZ jakýkoliv možný únik karanténního materiálu z izolačního zařízení“
-- English: report to the Office without undue delay an escape of a highly risky agent or toxin
-  into the environment. ÚKZÚZ: report at once any possible escape of quarantine material from the
-  confinement facility.
-- Today: a lost vial of a quarantine pest asks for nothing. Whether a lost vial is an escape is
-  not verified.
-- Issue: #184
-
-### D-16 The public health authority is notified 30 days before the first use of agents of groups 2 to 4
-
-- Source: act 258/2000 Sb., § 41, as summarised in the lab domain study. Not verified: the text
-  is not among the sources read, nor which authority receives the notice.
-- Today: not recorded.
-- Issue: #184
-
 ### D-17 A list of the people with access to a workplace that handles a VRAT
 
 - Source: act 281/2002 Sb., § 14a(5); the offence § 21a(2) g)
@@ -1829,6 +1885,9 @@ reference, and change what it decides.
 
 ### MŽP
 
+- Q-KHS-1 What does the public health authority count as „změna ohlášených údajů“ (act 258/2000
+  Sb., § 41(1)): a new strain of a risk group the notice already covers, a new workplace, a new
+  kind of work? Waits: nothing in the app asks a new notice for a change (R-KHS-01).
 - Q-MZP-1 Does the ministry count „po uplynutí 45 dnů ode dne podání oznámení" (act 78/2004 Sb.,
   § 16a(3)) as the administrative code does (act 500/2004 Sb., § 40(1) a)): the 45 days from the
   day after filing, the use from the day after the 45th (filed on 1 October: from 16 November)?

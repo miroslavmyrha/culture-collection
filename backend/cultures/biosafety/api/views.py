@@ -10,6 +10,7 @@ from cultures.biosafety import selectors
 from cultures.biosafety.models import (
     DiagnosticDesignation,
     GmoAuthorisation,
+    HealthNotice,
     LabAuthorisation,
     LabGmo,
     RatNotice,
@@ -24,6 +25,7 @@ from cultures.labs.permissions import Perm
 from .serializers import (
     DiagnosticDesignationOutputSerializer,
     GmoAuthorisationOutputSerializer,
+    HealthNoticeOutputSerializer,
     LabGmoOutputSerializer,
     LabPermitOutputSerializer,
     RatNoticeOutputSerializer,
@@ -115,4 +117,17 @@ class LabGmoViewSet(PermitViewSet):
 
     def has_perm(self, perm: str, obj: Model | None) -> bool:
         lab_id = obj.lab_id if isinstance(obj, LabGmo) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+
+# The lab's notices to the public health authority (#184), read like the permits.
+@extend_schema(parameters=[LAB_PARAMETER])
+class HealthNoticeViewSet(PermitViewSet):
+    serializer_class = HealthNoticeOutputSerializer  # type: ignore[assignment]
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.health_notice_list(access=access_of(self.request), lab=self.lab)
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, HealthNotice) else self.lab.pk
         return access_of(self.request).can(Perm(perm), lab_id)

@@ -238,6 +238,7 @@ TAXA: tuple[SeedTaxon, ...] = (
 TETANI_CODES = ("1.56", "annex-2 I.II 3")
 PERFRINGENS_CODES = ("1.55", "annex-2 I.II 2")
 # #181: the reference of the e2e lab's notice to SÚJB of its RAT (invented example).
+E2E_HEALTH_NOTICE = "KHS/E2E/2026/0001 (invented example)"
 E2E_RAT_NOTICE = "SÚJB/RAT/2026/0042 (invented example)"
 # #182: the e2e lab's notification of contained use of its GMO (invented example), and the GMO it
 # names: the specs that accession a GMO name it so.
@@ -333,6 +334,15 @@ class Command(BaseCommand):
                 reference=E2E_RAT_NOTICE,
                 notified_on=date(2026, 1, 5),
                 agents=(TETANI_CODES[1], PERFRINGENS_CODES[1]),
+            )
+            # #184: and its public health authority of agents up to group 2, long ago.
+            seed_biosafety.health_notice(
+                lab,
+                place,
+                reference=E2E_HEALTH_NOTICE,
+                notified_on=date(2026, 1, 5),
+                authority="KHS of the e2e region (invented example)",
+                highest_group=2,
             )
             # #182: and the ministry of its GMO, of category 1, for that workplace.
             notification = seed_biosafety.gmo_authorisation(

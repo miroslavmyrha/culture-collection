@@ -280,6 +280,7 @@ def test_its_writes_are_audited_as_the_command() -> None:
         *["storage_unit_created"] * 3,
         "workplace_created",  # #171: the lab's one workplace and its register keeper
         "rat_notice_added",  # #181: the lab's notice to SÚJB of its two RAT
+        "health_notice_added",  # #184: and its notice to the public health authority
         "gmo_authorisation_added",  # #182: and its notification of contained use of its GMO
         "register_keeper_designated",
         # #183: the manager and the curator get invented names (the diary keeps the names of who

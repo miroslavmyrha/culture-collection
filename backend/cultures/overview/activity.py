@@ -102,6 +102,12 @@ SHOWN: dict[str, Shown] = {
     # #181: the lab's notices to SÚJB and its designation, recorded by staff, answered by managers.
     "rat_notice_added": Shown(Perm.APPROVE_REGULATED, "recorded a RAT notice to SÚJB", LAB),
     "rat_notice_ended": Shown(Perm.APPROVE_REGULATED, "ended a RAT notice to SÚJB", LAB),
+    "health_notice_added": Shown(
+        Perm.APPROVE_REGULATED, "recorded a notice to the public health authority", LAB
+    ),
+    "health_notice_ended": Shown(
+        Perm.APPROVE_REGULATED, "ended a notice to the public health authority", LAB
+    ),
     "diagnostic_designation_added": Shown(
         Perm.APPROVE_REGULATED, "recorded the lab as a reference or diagnostic laboratory", LAB
     ),
@@ -186,6 +192,10 @@ SHOWN: dict[str, Shown] = {
     # The reference is the police's and names no person; the line does not show it (#159).
     "vial_loss_reported": Shown(
         S, "recorded that the loss of vial {subject} was reported to the police", VIAL
+    ),
+    # The reference is the authority's and names no person; the line does not show it (#184).
+    "vial_escape_notified": Shown(
+        S, "recorded that the escape of vial {subject} was notified", VIAL
     ),
     "batch_check_recorded": Shown(S, "recorded a check of {subject}", BATCH),
     "batch_check_entered_in_error": Shown(S, "entered a check of {subject} in error", BATCH),

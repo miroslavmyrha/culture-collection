@@ -14,6 +14,7 @@ from cultures.biosafety.models import (
     GmoAuthorisation,
     GmoOrganism,
     GmoPermitRenewal,
+    HealthNotice,
     Issuer,
     LabAuthorisation,
     RatNotice,
@@ -409,3 +410,60 @@ def test_staff_add_a_gmo_by_a_risk_assessment_and_record_a_renewal(
         ("gmo_permit_renewal_requested", staff.pk),
         ("gmo_permit_renewal_decided", staff.pk),
     ]
+
+
+# #184: staff record a lab's notice to the public health authority and end it.
+
+
+def test_staff_record_a_health_notice_and_end_it(
+    admin_client: Client, staff: User, lab: Lab
+) -> None:
+    place = Workplace.objects.get(lab=lab)
+    body = {
+        "lab": lab.pk,
+        "workplace": place.pk,
+        "notified_on": "2026-01-05",
+        "reference": "KHS/77",
+        "authority": "KHS Jihomoravského kraje",
+        "highest_group": 3,
+    }
+    response = admin_client.post(reverse("admin:biosafety_healthnotice_add"), body)
+    assert response.status_code == 302, response.content
+    notice = HealthNotice.objects.get(reference="KHS/77")
+    assert (notice.authority, notice.highest_group) == ("KHS Jihomoravského kraje", 3)
+    added = AuditEvent.objects.get(event_type="health_notice_added")
+    assert (added.channel, added.actor_id) == (Channel.WEB, staff.pk)
+    url = reverse("admin:biosafety_healthnotice_change", args=[notice.pk])
+    assert admin_client.get(url).status_code == 200
+    # Open, only its end may change: a post of the end alone is enough.
+    unchanged = admin_client.post(url, {"ended_on": "", "end_reason": ""})
+    assert unchanged.status_code == 302, unchanged.content
+    assert HealthNotice.objects.get(pk=notice.pk).ended_on is None
+    ended = admin_client.post(url, {"ended_on": "2026-02-01", "end_reason": "Entered in error."})
+    assert ended.status_code == 302, ended.content
+    notice.refresh_from_db()
+    assert (notice.ended_on, notice.end_reason) == (date(2026, 2, 1), "Entered in error.")
+    # Ended, every field is read only: a post changes nothing.
+    assert admin_client.post(url, {"ended_on": "2026-03-01", "end_reason": "x"}).status_code == 302
+    notice.refresh_from_db()
+    assert notice.ended_on == date(2026, 2, 1)
+    assert (
+        admin_client.get(
+            reverse("admin:biosafety_healthnotice_delete", args=[notice.pk])
+        ).status_code
+        == 403
+    )
+
+
+def test_a_health_notice_of_group_1_is_refused_on_its_field(admin_client: Client, lab: Lab) -> None:
+    body = {
+        "lab": lab.pk,
+        "workplace": Workplace.objects.get(lab=lab).pk,
+        "notified_on": "2026-01-05",
+        "reference": "KHS/78",
+        "authority": "KHS",
+        "highest_group": 1,
+    }
+    response = admin_client.post(reverse("admin:biosafety_healthnotice_add"), body)
+    assert response.status_code == 200
+    assert not HealthNotice.objects.filter(reference="KHS/78").exists()

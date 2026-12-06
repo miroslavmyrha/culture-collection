@@ -370,6 +370,16 @@ class Command(BaseCommand):
                 notified_on=date.fromisoformat(notice["notified_on"]),
                 agents=tuple(notice["agents"]),
             )
+        # #184: the lab's notices to the public health authority, one per workplace.
+        for notice in row.get("health_notices", []):
+            seed_biosafety.health_notice(
+                lab,
+                Workplace.objects.get(lab=lab, name=notice["workplace"]),
+                reference=notice["reference"],
+                notified_on=date.fromisoformat(notice["notified_on"]),
+                authority=notice["authority"],
+                highest_group=notice["highest_group"],
+            )
         # #182: the lab's authorisations for contained use of its GMOs, one per workplace.
         for gmo in row.get("gmo_authorisations", []):
             seed_biosafety.gmo_authorisation(

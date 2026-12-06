@@ -19,6 +19,8 @@ export const VIAL_ERRORS: ErrorTable = {
   '409:vial_not_lost': 'This vial was found meanwhile: there is no loss to report. Reload to see it.',
   '409:loss_changed': 'This vial was found and lost again since the page was loaded. Reload and record the report of the new loss.',
   '409:loss_reported': 'The report of this loss is recorded already. Reload to see it.',
+  '409:escape_notified': 'The notice of this escape to this authority is recorded already. Reload to see it.',
+  '409:escape_not_due': 'Its strain was not of this authority when the vial was lost: no notice of an escape is due to it.',
   '409:loss_not_reportable': 'Its strain was not a highly risky or risky agent when the vial was lost: the act asks no report to the police.',
   '409:vial_not_to_destroy': 'A vial of the list is no longer marked to destroy. Reload and record again.',
   '409:vial_in_destruction': 'A vial of the list is in a record that waits for its confirmation already. Reload to see it.',
@@ -39,6 +41,8 @@ export const VIAL_ERRORS: ErrorTable = {
     'A restriction of this strain names no entry of the list, so no permit can cover it. A curator records the restriction again with its entry.',
   '422:rat_notice_required':
     "No notice of the lab to SÚJB, made at least 14 days ago, covers this strain's RAT at this workplace: nothing new is grown or preserved from it until staff record one (act 281/2002 Sb., § 17a(1)).",
+  '422:health_notice_required':
+    "No notice of the lab to the public health authority, made at least 30 days ago, covers this strain's risk group at this workplace: nothing new is grown or preserved from it until staff record one (act 258/2000 Sb., § 41(1)).",
   '422:gmo_authorisation_required':
     "No authorisation of the lab for contained use covers this strain's GMO at this workplace: nothing new is grown or preserved from it until staff record one (act 78/2004 Sb., § 4(2)).",
   '422:diagnostic_culture_overdue':

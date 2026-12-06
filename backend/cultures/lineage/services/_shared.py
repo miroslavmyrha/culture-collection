@@ -20,6 +20,7 @@ from cultures.biosafety.policy import (
     Within,
     require_agents,
     require_contained,
+    require_health_notice,
     require_notified,
     require_within,
 )
@@ -306,6 +307,15 @@ def _require_gmo_authorisations(
     require_contained(lab_id=lab_id, agents=gmos, workplace_id=where)
 
 
+def _require_health_notice(strain: Strain, workplace: Callable[[], int | None] | None) -> None:
+    """A strain of risk group 2 to 4 needs the lab's notice to the public health authority (#184);
+    the workplace is asked only then."""
+    if strain.risk_group < 2:  # noqa: PLR2004 (act 258/2000 Sb., § 41(1): groups 2 to 4)
+        return
+    where = None if workplace is None else workplace()
+    require_health_notice(lab_id=strain.lab_id, risk_group=strain.risk_group, workplace_id=where)
+
+
 def require_permit_scope(
     strain: Strain,
     *,
@@ -326,6 +336,7 @@ def require_permit_scope(
     require_agents(lab_id=strain.lab_id, agents=[(kind, entry, None) for kind, entry in entries])
     _require_rat_notices(strain.lab_id, gated, workplace)
     _require_gmo_authorisations(strain.lab_id, gated, workplace)
+    _require_health_notice(strain, workplace)
     if adding == 0:
         return []
     return require_within(

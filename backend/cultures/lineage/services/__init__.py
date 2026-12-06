@@ -74,6 +74,8 @@ from .errors import (
     DestructionNotAwaiting,
     DestructionOutdated,
     EdgeNotAllowed,
+    EscapeNotDue,
+    EscapeNotified,
     InvalidCheck,
     InvalidDestruction,
     InvalidVial,
@@ -99,7 +101,7 @@ from .locations import (
     position_label,
     vial_reveal_location,
 )
-from .losses import vial_loss_report
+from .losses import vial_escape_notice, vial_loss_report
 from .passages import (
     NewBatch,
     batch_preserve,
@@ -161,6 +163,8 @@ __all__ = [
     "EarlierLineUnsigned",
     "EdgeNotAllowed",
     "EntrySigned",
+    "EscapeNotDue",
+    "EscapeNotified",
     "InvalidCheck",
     "InvalidDestruction",
     "InvalidDiaryEntry",
@@ -232,6 +236,7 @@ __all__ = [
     "register_workplaces_locked",
     "required_for",
     "strain_vials_leave_locked",
+    "vial_escape_notice",
     "vial_loss_report",
     "vial_place",
     "vial_release_locked",

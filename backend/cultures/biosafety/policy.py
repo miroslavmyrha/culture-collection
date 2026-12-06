@@ -35,6 +35,7 @@ from .models import (
     GmoAuthorisationKind,
     GmoOrganism,
     GmoPermitRenewal,
+    HealthNotice,
     LabAuthorisation,
     PermitAgent,
     QuantityUnit,
@@ -317,6 +318,14 @@ class DiagnosticDesignationRequired(RuleViolation):
     )
 
 
+class HealthNoticeRequired(RuleViolation):
+    """Act 258/2000 Sb., § 41(1): agents of risk groups 2 to 4 are first used only after the
+    notice to the public health authority, made at least 30 days before (#184)."""
+
+    default_code = "health_notice_required"
+    default_detail = "No notice of the lab to the public health authority covers this group."
+
+
 @dataclass(frozen=True)
 class RatAgent:
     """One RAT restriction as require_notified asks it: its entry (None when its reference names
@@ -332,6 +341,57 @@ def handled_from(notified_on: date) -> date:
     """The first day a notice delivered on `notified_on` covers its agents: the last day of its
     14 days, when the notice was made 14 days before (period_end, #352, Q-SUJB-10)."""
     return period_end(notified_on, RAT_NOTICE_DAYS)
+
+
+# Act 258/2000 Sb., § 41(1): the notice "nejméně 30 dnů před zahájením práce" (#184).
+HEALTH_NOTICE_DAYS = 30
+
+
+def health_from(notified_on: date) -> date:
+    """The first day a public health notice delivered on `notified_on` covers its groups: the
+    last day of its 30 days, the count of the RAT notice (period_end, #352): delivered on
+    1 December, used from 31 December."""
+    return period_end(notified_on, HEALTH_NOTICE_DAYS)
+
+
+def _health_notices(lab_id: int, day: date, workplace_id: int | None) -> list[HealthNotice]:
+    found = HealthNotice.objects.filter(lab_id=lab_id, notified_on__lte=day).filter(
+        Q(ended_on__isnull=True) | Q(ended_on__gt=day)
+    )
+    if workplace_id is not None:
+        found = found.filter(workplace_id=workplace_id)
+    return list(found.order_by("notified_on", "pk"))
+
+
+def require_health_notice(
+    *, lab_id: int, risk_group: int, workplace_id: int | None = None, attr: str | None = None
+) -> None:
+    """Refuse a strain of risk group 2 to 4 the lab may not use today (#184, act 258/2000 Sb.,
+    § 41(1)): a notice of the lab in force today covers the group, made so that today is at
+    least its 30th day after delivery, at `workplace_id` (any workplace of the lab when the use
+    has no place yet). Group 1 needs none. Caller holds the lab lock."""
+    if risk_group < 2:  # noqa: PLR2004 (§ 41(1) names groups 2 to 4)
+        return
+    today = permit_today()
+    where = "at this workplace" if workplace_id is not None else "at any workplace"
+    notices = [
+        n for n in _health_notices(lab_id, today, workplace_id) if n.highest_group >= risk_group
+    ]
+    if any(health_from(n.notified_on) <= today for n in notices):
+        return
+    if notices:
+        first = notices[0]
+        raise HealthNoticeRequired(
+            f"The lab notified {first.authority} of risk group {first.highest_group} on"
+            f" {first.notified_on.isoformat()}: it may use it from"
+            f" {health_from(first.notified_on).isoformat()}.",
+            attr=attr,
+        )
+    raise HealthNoticeRequired(
+        f"No notice of the lab to the public health authority covers risk group {risk_group}"
+        f" {where}.",
+        attr=attr,
+    )
 
 
 def designated(lab_id: int, day: date, workplace_id: int | None = None) -> bool:

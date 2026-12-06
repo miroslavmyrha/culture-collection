@@ -192,6 +192,21 @@ DIAGNOSTIC_DESIGNATION_ENDED = register(
         reason_required=True,
     )
 )
+# #184: a lab's notice to the regional public health authority that a workplace will first use
+# agents of risk groups 2 to 4 (act 258/2000 Sb., § 41(1)), and its end; the notice of an escape:
+# a lost VRAT vial to SÚJB (act 281/2002 Sb., § 13 l)), a lost quarantine pest vial to ÚKZÚZ
+# (Regulation (EU) 2019/829, Art. 8(b)).
+HEALTH_NOTICE_ADDED = register(
+    EventType("health_notice_added", "{actor} recorded a public health notice")
+)
+HEALTH_NOTICE_ENDED = register(
+    EventType("health_notice_ended", "{actor} ended a public health notice", reason_required=True)
+)
+VIAL_ESCAPE_NOTIFIED = register(
+    EventType(
+        "vial_escape_notified", "{actor} recorded the notice of an escape", reason_required=True
+    )
+)
 # #182: a lab's authorisation for contained use of GMOs at a workplace (act 78/2004 Sb., § 4(2)),
 # a GMO a notified workplace takes by a risk assessment (§ 16a(4)), and a permit's renewal
 # (§ 16c(4)).
@@ -879,6 +894,23 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "end_reason",
         ),
     ),
+    "biosafety_healthnotice": RowAudit(
+        label="biosafety.healthnotice",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "workplace_id",
+            "notified_on",
+            "reference",
+            "authority",
+            "highest_group",
+            "ended_on",
+            "end_reason",
+        ),
+    ),
     "biosafety_ratnoticeagent": RowAudit(
         label="biosafety.ratnoticeagent",
         audited=("id", "public_id", "created_at", "updated_at", "notice_id", "list_entry_id"),
@@ -1130,6 +1162,23 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
     ),
     # #159. The police reference names no person; recorded_by is an internal user id, the
     # person is reached only through users_user.
+    "lineage_vialescapenotice": RowAudit(
+        label="lineage.vialescapenotice",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "vial_id",
+            "lost_at",
+            "authority",
+            "notified_on",
+            "reference",
+            "recorded_by_id",
+            "recorded_at",
+        ),
+    ),
     "lineage_viallossreport": RowAudit(
         label="lineage.viallossreport",
         audited=(

@@ -253,6 +253,21 @@ export type LossReportForm = z.input<typeof lossReportSchema>
 /** A new report: reported today, unless the person says another day. */
 export const emptyLossReport = (): LossReportForm => ({ reported_on: today(), reference: '', reason: '' })
 
+/** Who is told of an escape (#184): SÚJB for a VRAT, ÚKZÚZ for a quarantine pest. */
+export type EscapeAuthority = components['schemas']['Issuer']
+export const AUTHORITY_NAMES: Record<EscapeAuthority, string> = { sujb: 'SÚJB', ukzuz: 'ÚKZÚZ' }
+
+/** The notice of an escape a lost vial owes (#184): the day it went and the authority's reference. */
+export const escapeNoticeSchema = z.object({
+  notified_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
+  reference: required('Give the reference the authority gave the notice').max(100, 'Use at most 100 characters'),
+  reason: reasonSchema,
+})
+export type EscapeNoticeForm = z.input<typeof escapeNoticeSchema>
+
+/** A new notice: made today, unless the person says another day. */
+export const emptyEscapeNotice = (): EscapeNoticeForm => ({ notified_on: today(), reference: '', reason: '' })
+
 /** What the scanner sends or a person types to find a vial: its barcode or its label. */
 export const findSchema = z.object({ code: required('Scan or type the label or barcode').max(200, 'Use at most 200 characters') })
 export type FindForm = z.input<typeof findSchema>

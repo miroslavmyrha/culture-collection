@@ -11,6 +11,7 @@ from cultures.biosafety.models import (
     GmoAuthorisation,
     GmoOrganism,
     GmoPermitRenewal,
+    HealthNotice,
     Issuer,
     LabAuthorisation,
     LabGmo,
@@ -25,6 +26,7 @@ from cultures.biosafety.policy import (
     gmo_last_day,
     gmo_start,
     handled_from,
+    health_from,
     written,
 )
 from cultures.biosafety.selectors import Standing
@@ -267,3 +269,41 @@ class GmoAuthorisationOutputSerializer(serializers.ModelSerializer[GmoAuthorisat
         if obj.expires_on is not None and obj.expires_on < today:
             return "renewal_pending" if last == OPEN_END else "in_force"
         return "in_force"
+
+
+class HealthNoticeOutputSerializer(serializers.ModelSerializer[HealthNotice]):
+    """A lab's notice to the public health authority for a workplace (#184), where it stands on
+    the view's Czech day: waiting for its 30 days, in force, or ended."""
+
+    workplace = serializers.CharField(source="workplace.name", read_only=True)
+    # The first day strains of its groups are used: the 30th day after delivery (act 258/2000
+    # Sb., § 41(1); policy.health_from).
+    used_from = serializers.SerializerMethodField()
+    standing = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HealthNotice
+        fields = (
+            "public_id",
+            "workplace",
+            "authority",
+            "reference",
+            "notified_on",
+            "highest_group",
+            "used_from",
+            "standing",
+            "ended_on",
+            "end_reason",
+        )
+        read_only_fields = fields
+
+    @extend_schema_field(serializers.DateField())
+    def get_used_from(self, obj: HealthNotice) -> date:
+        return health_from(obj.notified_on)
+
+    @extend_schema_field(serializers.ChoiceField(choices=NOTICE_STANDINGS))
+    def get_standing(self, obj: HealthNotice) -> str:
+        today: date = self.context["today"]
+        if obj.ended_on is not None and obj.ended_on <= today:
+            return "ended"
+        return "in_force" if self.get_used_from(obj) <= today else "waiting"

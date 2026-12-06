@@ -1,11 +1,13 @@
 import type { MouseEvent } from 'react'
-import type { Batch, BatchCheck, Passage, Vial } from '../schemas'
+import type { Batch, BatchCheck, EscapeAuthority, Passage, Vial } from '../schemas'
 
 /** The dialog of the Material tab that is open, and whether it is still shown or fading out. */
 export type Open =
   | { kind: 'preserve'; open: boolean }
   | { kind: 'subculture'; passage: Passage; open: boolean }
-  | { kind: 'place' | 'status' | 'revive' | 'loss-report'; vial: Vial; open: boolean }
+  | { kind: 'place' | 'status' | 'revive'; vial: Vial; open: boolean }
+  | { kind: 'loss-report'; vial: Vial; open: boolean }
+  | { kind: 'escape-notice'; vial: Vial; authority: EscapeAuthority; open: boolean }
   | { kind: 'place-many'; vials: readonly Vial[]; open: boolean }
   | { kind: 'check'; batch: Batch; checks: readonly BatchCheck[] | undefined; open: boolean }
   | { kind: 'release' | 'hold'; batch: Batch; open: boolean }

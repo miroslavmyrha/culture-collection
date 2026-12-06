@@ -68,6 +68,7 @@ from .serializers import (
     DestructionErrorInputSerializer,
     DestructionInputSerializer,
     DestructionOutputSerializer,
+    EscapeNoticeInputSerializer,
     GmoDiaryCloseInputSerializer,
     GmoDiaryCorrectInputSerializer,
     GmoDiaryDescribeInputSerializer,
@@ -529,6 +530,7 @@ class VialViewSet(LabNested):
         "reveal_location": Perm.VIEW_STRAINS,
         # Managers answer to the authority for regulated agents (labs.permissions).
         "report_loss": Perm.APPROVE_REGULATED,
+        "notify_escape": Perm.APPROVE_REGULATED,
     }
     serializer_class = VialOutputSerializer
     filterset_class = VialFilter
@@ -669,6 +671,41 @@ class VialViewSet(LabNested):
             vial=vial,
             lost_at=values["lost_at"],
             reported_on=values["reported_on"],
+            reference=values["reference"],
+            reason=values["reason"],
+        )
+        return self._detail(vial)
+
+    @extend_schema(
+        request=EscapeNoticeInputSerializer,
+        responses={
+            200: VialOutputSerializer,
+            (400, PROBLEM): OpenApiResponse(
+                ProblemSerializer,
+                "Invalid input on a field: a reference left empty, a day in the future or before"
+                " the loss",
+            ),
+            (409, PROBLEM): OpenApiResponse(
+                ProblemSerializer,
+                "vial_not_lost: the vial was found; loss_changed: found and lost again since it"
+                " was read; escape_not_due: its strain was not of this authority's kind when it"
+                " was lost; escape_notified: this notice is recorded already",
+            ),
+            (422, PROBLEM): RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="escape-notice")
+    def notify_escape(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        vial: Vial = self.get_object()
+        data = EscapeNoticeInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        services.vial_escape_notice(
+            access=access_of(request),
+            vial=vial,
+            lost_at=values["lost_at"],
+            authority=values["authority"],
+            notified_on=values["notified_on"],
             reference=values["reference"],
             reason=values["reason"],
         )

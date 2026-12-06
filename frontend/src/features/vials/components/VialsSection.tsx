@@ -22,8 +22,8 @@ import {
 import { useFocusReturnOnUnmount } from '@/lib/focus'
 import { VIAL_TONES } from '@/lib/tones'
 import type { useBatches, useVialPage } from '../api/queries'
-import { type Batch, nextStates, OUT_OF_A_BOX, type Vial, type VialPage, VIAL_STATUS_LABELS } from '../schemas'
-import { type Open, type Show, type ShowFrom } from './materialOpen'
+import { AUTHORITY_NAMES, type Batch, nextStates, OUT_OF_A_BOX, type Vial, type VialPage, VIAL_STATUS_LABELS } from '../schemas'
+import { type Show, type ShowFrom } from './materialOpen'
 import { MaterialSection } from './MaterialSection'
 import { scrollable } from './scroll'
 import type { VialSelection } from './useVialSelection'
@@ -194,6 +194,7 @@ function VialRow({ vial: v, labId, selection, moves, canHandle, materialDestroye
       <TableCell>
         <StatusChip tone={VIAL_TONES[v.status]}>{VIAL_STATUS_LABELS[v.status]}</StatusChip>
         {v.police_report && <PoliceReport report={v.police_report} />}
+        <EscapeNotices notices={v.escape_notices} />
       </TableCell>
       {/* Wide enough to read a path at 320 px: the table scrolls, the row stays short. */}
       <TableCell sx={{ minWidth: 200 }}>
@@ -215,6 +216,17 @@ function PoliceReport({ report }: { report: NonNullable<Vial['police_report']> }
       {report.reported_on === null ? 'Not reported to the police yet' : `Reported to the police on ${report.reported_on}, reference ${report.reference ?? ''}`}
     </Typography>
   )
+}
+
+/** The notices of an escape a lost VRAT or quarantine pest vial owes (#184): one line each. */
+function EscapeNotices({ notices }: { notices: Vial['escape_notices'] }) {
+  return notices.map((n) => (
+    <Typography key={n.authority} variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+      {n.notified_on === null
+        ? `Escape not notified to ${AUTHORITY_NAMES[n.authority]} yet`
+        : `Escape notified to ${AUTHORITY_NAMES[n.authority]} on ${n.notified_on}, reference ${n.reference ?? ''}`}
+    </Typography>
+  ))
 }
 
 /**
@@ -289,11 +301,11 @@ type ActionsProps = {
  */
 function Actions({ vial, materialDestroyed, canReportLoss, show }: ActionsProps) {
   const items: ActionItem[] = []
-  const add = (label: string, kind: Extract<NonNullable<Open>, { vial: Vial }>['kind']) => items.push({ label, onSelect: show({ kind, vial, open: true }) })
+  const add = (label: string, kind: 'place' | 'status' | 'revive') => items.push({ label, onSelect: show({ kind, vial, open: true }) })
   if (!OUT_OF_A_BOX.includes(vial.status)) add(vial.placed ? 'Move' : 'Place', 'place')
   if (nextStates(vial, materialDestroyed).length > 0) add('Change state', 'status')
   if (vial.status === 'available') add('Revive', 'revive')
-  if (canReportLoss && vial.police_report?.reported_on === null) add('Record the police report', 'loss-report')
+  if (canReportLoss) items.push(...lossItems(vial, show))
   if (items.length === 0)
     return (
       <Typography variant="body2" color="text.secondary">
@@ -301,6 +313,19 @@ function Actions({ vial, materialDestroyed, canReportLoss, show }: ActionsProps)
       </Typography>
     )
   return <ActionMenu label="Actions" name={`Actions for vial ${vial.label}`} items={items} size="small" />
+}
+
+/** For a manager, what a lost vial still owes: the police report (#159) and the escape notices (#184). */
+function lossItems(vial: Vial, show: ShowFrom): ActionItem[] {
+  const police: ActionItem[] =
+    vial.police_report?.reported_on === null ? [{ label: 'Record the police report', onSelect: show({ kind: 'loss-report', vial, open: true }) }] : []
+  const escapes = vial.escape_notices
+    .filter((n) => n.notified_on === null)
+    .map((n) => ({
+      label: `Record the escape notice to ${AUTHORITY_NAMES[n.authority]}`,
+      onSelect: show({ kind: 'escape-notice', vial, authority: n.authority, open: true }),
+    }))
+  return [...police, ...escapes]
 }
 
 /** "230 vials", "Vials 51 to 100 of 230", or for one batch "40 vials of batch 3, of 230 in all". */

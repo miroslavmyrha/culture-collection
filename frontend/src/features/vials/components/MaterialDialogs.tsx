@@ -4,7 +4,7 @@ import type { BoxChoice, Passage, Vial } from '../schemas'
 import { BatchDecisionDialog, CheckErrorDialog, RecordCheckDialog } from './CheckDialogs'
 import type { Open } from './materialOpen'
 import { PlaceVialsDialog } from './PlaceVialsDialog'
-import { LossReportDialog, PlaceVialDialog, PreserveBatchDialog, ReviveDialog, SubcultureDialog, VialStatusDialog } from './VialDialogs'
+import { EscapeNoticeDialog, LossReportDialog, PlaceVialDialog, PreserveBatchDialog, ReviveDialog, SubcultureDialog, VialStatusDialog } from './VialDialogs'
 
 /** What every dialog of the tab takes: where it is, and how it closes. */
 export type DialogCommon = { labId: string; strainId: string; onClose: () => void; onExited: () => void }
@@ -58,10 +58,17 @@ export function VialActionDialogs({
     return <PlaceVialsDialog {...common} vials={open.vials} boxes={boxes} boxesFailed={boxesFailed} open={open.open} onPlaced={onPlacedMany} />
   if (open.kind === 'status')
     return <VialStatusDialog {...common} vial={open.vial} materialDestroyed={materialDestroyed} lossReported={lossReported} open={open.open} />
-  if (open.kind === 'loss-report')
-    return open.vial.status_changed_at !== null && <LossReportDialog {...common} vial={open.vial} lostAt={open.vial.status_changed_at} open={open.open} />
+  if (open.kind === 'loss-report' || open.kind === 'escape-notice') return <LossDialog open={open} common={common} />
   if (open.kind === 'revive') return strainGrowth && <ReviveDialog {...common} vial={open.vial} strainGrowth={strainGrowth} open={open.open} />
   return null
+}
+
+/** The record of a loss's police report (#159) or escape notice (#184): only for a vial that went lost. */
+function LossDialog({ open, common }: { open: Extract<NonNullable<Open>, { kind: 'loss-report' | 'escape-notice' }>; common: DialogCommon }) {
+  const lostAt = open.vial.status_changed_at
+  if (lostAt === null) return null
+  if (open.kind === 'escape-notice') return <EscapeNoticeDialog {...common} vial={open.vial} lostAt={lostAt} authority={open.authority} open={open.open} />
+  return <LossReportDialog {...common} vial={open.vial} lostAt={lostAt} open={open.open} />
 }
 
 type CheckDialogsProps = {

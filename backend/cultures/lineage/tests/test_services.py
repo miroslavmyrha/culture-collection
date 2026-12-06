@@ -748,7 +748,7 @@ DISTRIBUTION_STEPS = {
 STRAIN_STEPS = {"strain_vials_leave_locked"}
 # The report of a loss (#159) needs a manager and a lost VRAT or RAT vial: its strain, demotion
 # and audit-context cases are in test_loss_reports.py.
-LOSS_REPORT = {"vial_loss_report"}
+LOSS_REPORT = {"vial_loss_report", "vial_escape_notice"}
 # The destruction record (#160) needs vials marked to destroy and, for its confirmation, a second
 # manager: its strain, demotion, event and audit-context cases are in test_destructions.py.
 DESTRUCTION = {"destruction_record", "destruction_confirm", "destruction_enter_in_error"}

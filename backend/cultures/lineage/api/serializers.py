@@ -25,6 +25,7 @@ from rest_framework.request import Request
 from cultures.biosafety.models import (
     COUNTED_UNITS,
     DestructionMethod,
+    Issuer,
     QuantityUnit,
     RestrictionKind,
 )
@@ -371,6 +372,15 @@ class PoliceReportSerializer(serializers.Serializer[Vial]):
     reference = serializers.CharField(source="loss_reference", allow_null=True)
 
 
+class EscapeNoticeSerializer(serializers.Serializer[dict[str, Any]]):
+    """A notice of an escape a lost vial owes (#184): to SÚJB for a VRAT, to ÚKZÚZ for a
+    quarantine pest; the day and reference null until a manager records them."""
+
+    authority = serializers.ChoiceField(choices=Issuer.choices)
+    notified_on = serializers.DateField(allow_null=True)
+    reference = serializers.CharField(allow_null=True)
+
+
 class VialOutputSerializer(serializers.ModelSerializer[Vial]):
     """Context: `paths`, the box paths of the rows shown (selectors.box_paths), and
     `may_reveal`, whether the reader holds the lab's location grant: vial_context."""
@@ -385,6 +395,9 @@ class VialOutputSerializer(serializers.ModelSerializer[Vial]):
     can_reveal = serializers.SerializerMethodField()
     # Null unless the vial is lost and was lost while its strain was a VRAT or RAT (#159).
     police_report = serializers.SerializerMethodField()
+    # The notices of an escape the loss owes (#184), empty unless the vial is lost while its
+    # strain was a VRAT or a quarantine pest.
+    escape_notices = serializers.SerializerMethodField()
 
     class Meta:
         model = Vial
@@ -402,6 +415,7 @@ class VialOutputSerializer(serializers.ModelSerializer[Vial]):
             "location_masked",
             "can_reveal",
             "police_report",
+            "escape_notices",
         )
         read_only_fields = fields
 
@@ -434,6 +448,19 @@ class VialOutputSerializer(serializers.ModelSerializer[Vial]):
         if not vars(vial)["loss_reportable"]:
             return None
         return PoliceReportSerializer(vial).data
+
+    @extend_schema_field(EscapeNoticeSerializer(many=True))
+    def get_escape_notices(self, vial: Vial) -> list[dict[str, Any]]:
+        found = vars(vial)
+        return [
+            {
+                "authority": authority,
+                "notified_on": found[f"escape_{authority}_on"],
+                "reference": found[f"escape_{authority}_reference"],
+            }
+            for authority in (Issuer.SUJB, Issuer.UKZUZ)
+            if found.get(f"escape_{authority}_due")
+        ]
 
 
 class PlaceInputSerializer(serializers.Serializer[None]):
@@ -505,6 +532,18 @@ class LossReportInputSerializer(serializers.Serializer[None]):
     reference = serializers.CharField(
         max_length=100,
         help_text="The reference the police gave the report, as they wrote it. Name no person.",
+    )
+    reason = serializers.CharField(help_text=REASON_HELP)
+
+
+class EscapeNoticeInputSerializer(serializers.Serializer[None]):
+    # The vial's status_changed_at as the page read it: which loss is notified.
+    lost_at = serializers.DateTimeField()
+    authority = serializers.ChoiceField(choices=Issuer.choices)
+    notified_on = serializers.DateField()
+    reference = serializers.CharField(
+        max_length=100,
+        help_text="The reference the authority gave the notice, as written. Name no person.",
     )
     reason = serializers.CharField(help_text=REASON_HELP)
 

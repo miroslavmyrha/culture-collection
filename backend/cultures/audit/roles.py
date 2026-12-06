@@ -72,6 +72,7 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     # #181: a RAT notice and a diagnostic designation get only their end; a notice's agents are
     # written once (biosafety 0010).
     "biosafety_ratnotice": ("SELECT", "INSERT", "UPDATE"),
+    "biosafety_healthnotice": ("SELECT", "INSERT", "UPDATE"),
     "biosafety_ratnoticeagent": ("SELECT", "INSERT"),
     "biosafety_diagnosticdesignation": ("SELECT", "INSERT", "UPDATE"),
     # #182: a GMO authorisation gets only its end, a renewal only its decision; the GMOs are
@@ -120,6 +121,7 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     "lineage_batchcheck": ("SELECT", "INSERT", "UPDATE"),
     # #159: a loss report is only added (its trigger refuses UPDATE and DELETE).
     "lineage_viallossreport": ("SELECT", "INSERT"),
+    "lineage_vialescapenotice": ("SELECT", "INSERT"),
     # #160: a destruction record changes once, at its confirmation or when it is entered in error
     # (its trigger); its vials are only added.
     "lineage_destructionrecord": ("SELECT", "INSERT", "UPDATE"),

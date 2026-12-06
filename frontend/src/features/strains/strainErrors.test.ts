@@ -31,6 +31,12 @@ const EXPECTED: [string, string, string][] = [
     'No notice of this lab to SÚJB, made at least 14 days ago, covers this agent. Staff record the notice; until 14 days after it, the strain cannot be added with it.',
   ],
   ['422', 'diagnostic_culture_overdue', 'The 30 days a culture from a diagnostic sample may be held without a notice are over.'],
+  // #184: a strain of risk group 2 to 4 only from the 30th day after the lab's notice to the public health authority.
+  [
+    '422',
+    'health_notice_required',
+    'No notice of this lab to the public health authority, made at least 30 days ago, covers this risk group. Staff record the notice; until 30 days after it, a strain of this group cannot be added.',
+  ],
   // #182: a GMO only under the lab's authorisation that names it.
   [
     '422',
