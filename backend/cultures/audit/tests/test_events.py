@@ -238,9 +238,10 @@ def test_a_batch_skips_users_that_are_already_inactive(audited: AuditContext) ->
 
 # savepoint, read and set the trigger settings, lock them with every active superuser (#225),
 # lock, read their labs (none here: the lab check has its own tests), read the labs of their
-# open VRAT access entries (none here, the same), update, one INSERT for every event, restore
-# the settings, release the savepoint
-BATCH_QUERIES = 11
+# open VRAT access entries (none here, the same), read the labs of their open register keeper
+# designations (none here, #353), update, one INSERT for every event, restore the settings,
+# release the savepoint
+BATCH_QUERIES = 12
 
 
 @pytest.mark.parametrize("count", [2, 6])

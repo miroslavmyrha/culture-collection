@@ -55,7 +55,7 @@ echo "== every job of backend/crontab once"
 jobs_compose exec -T scheduler sh -c \
   "grep -Ev '^(#|$)' /app/crontab | cut -d' ' -f6- | while read -r job; do sh -c \"\$job\" </dev/null || true; done" \
   >/dev/null 2>&1
-for check in prune-login-failures clearsessions audit-reconcile; do
+for check in prune-login-failures clearsessions audit-reconcile audit-chain-verify; do
   pinged "$check/start" || fail "$check: no start ping: $(pings)"
   pinged "$check" || fail "$check: no success ping: $(pings)"
 done

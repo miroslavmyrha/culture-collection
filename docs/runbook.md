@@ -138,6 +138,7 @@ check per row, with the slug, period and grace given here:
 | `clearsessions` | daily 03:17 | 1 day | 2 h | scheduler |
 | `audit-reconcile` | daily 04:17 | 1 day | 2 h | scheduler |
 | `audit-chain-anchor` | daily 04:47 | 1 day | 2 h | scheduler |
+| `audit-chain-verify` | daily 04:57 | 1 day | 2 h | scheduler |
 | `backup` | daily 02:30 | 1 day | 3 h | host timer |
 | `backup-check` | daily, after the backup | 1 day | 3 h | host timer |
 

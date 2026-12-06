@@ -1307,7 +1307,7 @@ listed here so that the test can tell them from a regulated gate without a rule.
 - Quote: „Podpis určené osoby“
 - English: each record carries the signature of the person designated to keep the register.
 - Code: `backend/cultures/labs/models.py::RegisterKeeper`, `backend/cultures/labs/services.py::register_keeper_designate`, `backend/cultures/labs/services.py::register_keeper_end`, `backend/cultures/lineage/services/register.py::register_line_sign`, `backend/cultures/lineage/selectors.py::is_keeper`, `backend/cultures/lineage/api/views.py::_fresh_factor`, `backend/cultures/overview/selectors.py::_register_to_sign`
-- Tests: `backend/cultures/lineage/tests/test_register.py::test_a_keeper_signs_each_line_once_and_pieces_in_any_order`, `backend/cultures/lineage/tests/test_register.py::test_an_ended_designation_signs_nothing`, `backend/cultures/lineage/tests/test_register.py::test_signing_needs_a_fresh_second_factor`, `backend/cultures/lineage/tests/test_register.py::test_home_shows_a_keeper_each_sheet_with_lines_to_sign`, `backend/cultures/labs/tests/test_admin.py::test_staff_designate_a_register_keeper_and_end_the_designation`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_a_keeper_signs_each_line_once_and_pieces_in_any_order`, `backend/cultures/lineage/tests/test_register.py::test_an_ended_designation_signs_nothing`, `backend/cultures/lineage/tests/test_register.py::test_signing_needs_a_fresh_second_factor`, `backend/cultures/lineage/tests/test_register.py::test_home_shows_a_keeper_each_sheet_with_lines_to_sign`, `backend/cultures/labs/tests/test_admin.py::test_staff_designate_a_register_keeper_and_end_the_designation`, `backend/cultures/lineage/tests/test_register.py::test_leaving_the_lab_ends_the_designation_and_coming_back_does_not_restore_it`, `backend/cultures/lineage/tests/test_register.py::test_deactivation_and_erasure_end_the_designation`
 - How: staff designate keepers per lab (an active member, any role) and end them with a reason.
   The app writes each line unsigned; a keeper signs each line once, after a second factor
   within the step-up window (decision of 2026-11-30). Mirek's decision of 2026-12-01: lines in a
@@ -1319,7 +1319,7 @@ listed here so that the test can tell them from a regulated gate without a rule.
 - Kind: own control
 - Source: decisions of 2026-11-30 and Mirek's of 2026-12-01 (#171): the register's unit is the permit's (R-PERMIT-09)
 - Code: `backend/cultures/lineage/services/register.py::_unit_for`, `backend/cultures/lineage/services/register.py::_sheet`, `backend/cultures/lineage/services/register.py::_close`, `backend/cultures/lineage/services/register.py::_measured`, `backend/cultures/lineage/services/register.py::_given`
-- Tests: `backend/cultures/lineage/tests/test_register.py::test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit`, `backend/cultures/lineage/tests/test_register.py::test_the_service_refuses_a_signature_without_a_fresh_second_factor`
 - How: a sheet takes the unit of the permit that covers its agent (a counted one first), and for
   RAT, which no permit covers, ampule counted as vials. In a counted unit the app writes
   received, issued and stock from the vials; in a mass, a volume or CFU they stay empty until the
@@ -1633,7 +1633,7 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
   how they were handled, and a statement on the review of the risk assessment, for the past year.
 - Today: no export. A GMO's destruction records the day, the description and the verification of
   the inactivation that § 8(8) h) asks for (R-END-05, R-END-10).
-- Issue: #160 (part 2, the yearly export only). The operating diary has no issue.
+- Issue: #160 (part 2, the yearly export only), #183 (the operating diary)
 
 ### D-14 A confinement facility keeps records of quarantine material in and out for three years, and notifies the end of its activity a month before
 
@@ -1656,14 +1656,14 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
   confinement facility.
 - Today: a lost vial of a quarantine pest asks for nothing. Whether a lost vial is an escape is
   not verified.
-- Issue: none
+- Issue: #184
 
 ### D-16 The public health authority is notified 30 days before the first use of agents of groups 2 to 4
 
 - Source: act 258/2000 Sb., § 41, as summarised in the lab domain study. Not verified: the text
   is not among the sources read, nor which authority receives the notice.
 - Today: not recorded.
-- Issue: none
+- Issue: #184
 
 ### D-17 A list of the people with access to a workplace that handles a VRAT
 
@@ -1673,7 +1673,7 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
   is handled makes a list of the people who have access to that workplace.
 - Today: kept by the lab outside the app. The app keeps the list of access to the agent
   (R-ACCESS-01); a lab records its workplaces for the register (R-REG-02), not who enters them.
-- Issue: none
+- Issue: #329
 
 ### D-18 Everyone with access to a VRAT is trained every year
 
@@ -1682,7 +1682,7 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
 - English: the permit holder ensures that everyone with access to a highly risky agent or toxin
   is trained every year in securing it against misuse, loss and theft.
 - Today: not recorded. The people it concerns are the open entries of R-ACCESS-01.
-- Issue: none
+- Issue: #330
 
 ## Rules that break a source
 

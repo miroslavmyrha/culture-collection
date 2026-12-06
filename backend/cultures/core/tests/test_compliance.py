@@ -210,7 +210,26 @@ def rule_problems(entry: Entry, index: MarkerIndex, backend: Path) -> list[str]:
     return found
 
 
-def problems(doc: str, index: MarkerIndex, gates: set[str], backend: Path) -> list[str]:
+# Duties with an open issue (#353): the document names it, never "none". Kept here, offline:
+# tests reach no network. A new issue that takes a duty adds its line; its closing changes the
+# duty into rules, and then the line goes.
+DUTY_ISSUES = {
+    "D-12": "#183",
+    "D-15": "#184",
+    "D-16": "#184",
+    "D-17": "#329",
+    "D-18": "#330",
+}
+
+
+def problems(
+    doc: str,
+    index: MarkerIndex,
+    gates: set[str],
+    backend: Path,
+    duty_issues: dict[str, str] | None = None,
+) -> list[str]:
+    duty_issues = DUTY_ISSUES if duty_issues is None else duty_issues
     entries, found = parse(doc)
     seen: set[str] = set()
     named: dict[str, set[str]] = {}  # rule id -> the tests it names
@@ -225,6 +244,8 @@ def problems(doc: str, index: MarkerIndex, gates: set[str], backend: Path) -> li
             named[entry.id] = set(entry.refs("Tests"))
         elif entry.id != "gates" and not entry.fields.get("Issue"):
             found.append(f"{entry.id}: names no issue (write the issue, or none)")
+        elif (issue := duty_issues.get(entry.id)) and issue not in entry.fields.get("Issue", ""):
+            found.append(f"{entry.id}: its issue is {issue}, the document does not name it")
     for ref, ids in sorted(index.tests.items()):
         for rule in sorted(ids):
             if rule not in named:
@@ -358,3 +379,13 @@ def test_the_index_reads_markers_from_decorators_only(backend: Path) -> None:
         "backend/cultures/x/tests/test_x.py::test_plain": set(),
     }
     assert found.stray == ["backend/cultures/x/tests/test_x.py:10"]
+
+
+def test_a_duty_with_an_open_issue_names_it(backend: Path) -> None:
+    """#353: "Issue: none" on a duty an open issue takes is refused."""
+    markers = index(test_it={"R-TEST-01"})
+    named = {"D-01": "#1"}
+    assert problems(GOOD, markers, GATES, backend, named) == []
+    doc = GOOD.replace("- Issue: #1", "- Issue: none", 1)
+    found = problems(doc, markers, GATES, backend, named)
+    assert found == ["D-01: its issue is #1, the document does not name it"]

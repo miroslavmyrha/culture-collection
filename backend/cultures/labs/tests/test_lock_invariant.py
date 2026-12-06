@@ -153,6 +153,13 @@ def vrat_access_end_for_users(lab: Lab) -> Callable[[], object]:
     return lambda: labs.vrat_access_end_for_users(users=[second], reason=REASON)
 
 
+def register_keepers_end_for_users(lab: Lab) -> Callable[[], object]:
+    """#353: its callers lock the users first (user_deactivate, users_deactivate)."""
+    first, second = _two_managers(lab)
+    labs.register_keeper_designate(lab=lab, user=second, by=first, reason=REASON)
+    return lambda: labs.register_keepers_end_for_users(users=[second], reason=REASON)
+
+
 def users_deactivation_check(lab: Lab) -> Callable[[], object]:
     first, _ = _two_managers(lab)
     return lambda: labs.users_deactivation_check(users=[first])
@@ -177,6 +184,7 @@ SCENARIOS: dict[str, Scenario] = {
         vrat_access_grant,
         vrat_access_end,
         vrat_access_end_for_users,
+        register_keepers_end_for_users,
     )
 }
 
@@ -273,6 +281,8 @@ def test_the_lab_lock_comes_before_the_managers_are_read(
     user_lock = first(statements, locks("users_user"))
     assert (user_lock is not None) == (name in LOCKS_USER), f"{name}: user lock {user_lock}"
     assert user_lock is None or user_lock < lab_lock, f"{name} locks a user after a lab"
+    keeper_lock = first(statements, locks("labs_registerkeeper"))
+    assert keeper_lock is None or keeper_lock > lab_lock, f"{name} locks a keeper before the lab"
     entry_lock = first(statements, locks("labs_vrataccess"))
     assert (entry_lock is not None) == (name in ENDS_VRAT_ACCESS), f"{name}: entry {entry_lock}"
     assert entry_lock is None or entry_lock > lab_lock, f"{name} locks an entry before the lab"

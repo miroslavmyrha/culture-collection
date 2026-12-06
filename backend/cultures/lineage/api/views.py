@@ -883,9 +883,12 @@ class RegisterLineViewSet(RegisterNested):
         line: RegisterLine = self.get_object()
         data = RegisterSignInputSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        _fresh_factor(request)
+        # The service checks the second factor of the signature itself (#353).
         signed = services.register_line_sign(
-            access=access_of(request), line=line, quantity=data.validated_data.get("quantity")
+            access=access_of(request),
+            line=line,
+            factor_at=request.session.get(signin.VERIFIED_AT),
+            quantity=data.validated_data.get("quantity"),
         )
         return self._fresh(signed)
 

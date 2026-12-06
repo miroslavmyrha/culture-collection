@@ -213,6 +213,8 @@ def membership_delete(*, membership: Membership) -> None:
         _revoke_open_grant(lab_id, locked.user, LEFT_THE_LAB)
         # Before the delete: the guard at commit (labs 0006) finds no open entry of a member gone.
         _end_open_vrat_access(lab_id, locked.user, LEFT_THE_LAB)
+        # #353: the register's designation goes with the membership, as the VRAT access does.
+        _end_open_keeper(lab_id, locked.user, LEFT_THE_LAB)
         locked.delete()
         record_event(
             MEMBER_REMOVED,
@@ -728,18 +730,56 @@ def register_keeper_end(*, keeper: RegisterKeeper, reason: str) -> RegisterKeepe
             raise NotFound
         if locked.ended_at is not None:
             raise KeeperEnded
-        locked.ended_at = timezone.now()
-        locked.ended_by = current_context().actor
-        locked.end_reason = reason
-        locked.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
-        record_event(
-            REGISTER_KEEPER_ENDED,
-            Change(
-                "register_keeper",
-                locked.public_id,
-                {"user": [_user_id(locked.user), None]},
-                lab_id=locked.lab_id,
-            ),
-            reason=reason,
-        )
+        _end_keeper(locked, reason)
     return locked
+
+
+def _end_keeper(keeper: RegisterKeeper, reason: str) -> None:
+    """Caller holds the lab lock and the keeper's row."""
+    keeper.ended_at = timezone.now()
+    keeper.ended_by = current_context().actor
+    keeper.end_reason = reason
+    keeper.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
+    record_event(
+        REGISTER_KEEPER_ENDED,
+        Change(
+            "register_keeper",
+            keeper.public_id,
+            {"user": [_user_id(keeper.user), None]},
+            lab_id=keeper.lab_id,
+        ),
+        reason=reason,
+    )
+
+
+def _end_open_keeper(lab_id: int, user: User, reason: str) -> None:
+    """With the membership (#353): caller holds the lab lock."""
+    keeper = (
+        RegisterKeeper.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(lab_id=lab_id, user=user, ended_at__isnull=True)
+        .first()
+    )
+    if keeper is not None:
+        _end_keeper(keeper, reason)
+
+
+def register_keepers_end_for_users(*, users: Collection[User], reason: str) -> int:
+    """End every open register designation of these users, before they become inactive (#353):
+    a designation is for an active member of the lab (decree 474/2002 Sb., § 4 odst. 1), and a
+    person active again is no keeper without a new one. Caller holds the users' rows locked;
+    locks the labs by pk, then the designations. Returns how many ended."""
+    open_keepers = RegisterKeeper.objects.filter(
+        user_id__in=[user.pk for user in users], ended_at__isnull=True
+    )
+    lab_ids = sorted(set(open_keepers.values_list("lab_id", flat=True)))
+    if not lab_ids:
+        return 0
+    for lab_id in lab_ids:
+        lock_lab(lab_id)
+    keepers = list(
+        open_keepers.select_for_update(of=("self",)).select_related("user").order_by("pk")
+    )
+    for keeper in keepers:
+        _end_keeper(keeper, reason)
+    return len(keepers)

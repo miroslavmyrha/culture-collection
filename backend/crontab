@@ -19,3 +19,7 @@
 # A qualified timestamp over each chain's head (ADR 0009). Fails every day until
 # AUDIT_TIMESTAMP_BACKEND names an authority: that is the gap it reports, not noise.
 47 4 * * * python tools/run_job.py audit-chain-anchor --timeout 600 -- python manage.py audit_chain_anchor
+
+# The hash chains of the audit recomputed end to end (ADR 0009, #353): a changed or removed
+# event or row change fails it the next morning, not at the next restore drill.
+57 4 * * * python tools/run_job.py audit-chain-verify --timeout 3600 -- python manage.py audit_chain_verify

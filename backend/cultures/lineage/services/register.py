@@ -35,6 +35,7 @@ from cultures.labs.locks import lock_lab
 from cultures.labs.models import Workplace
 from cultures.storage.models import StorageUnit
 from cultures.strains.models import Strain, StrainRestriction
+from cultures.users.signin import fresh_at
 
 from ..models import (
     REGISTER_BOOKS,
@@ -59,6 +60,14 @@ LINE = "register_line"
 IN_STOCK: frozenset[VialStatus] = frozenset(
     {VialStatus.AVAILABLE, VialStatus.RESERVED, VialStatus.QUARANTINED, VialStatus.TO_DESTROY}
 )
+
+
+class StaleSecondFactor(Forbidden):
+    """A signature without a second factor within the step-up window (#353): the service checks
+    it, not only the view, so no other caller signs without one."""
+
+    default_code = "step_up_required"
+    default_detail = "Confirm with your second factor first."
 
 
 class NotARegisterKeeper(Forbidden):
@@ -484,12 +493,20 @@ def _locked_line(line: RegisterLine) -> RegisterLine:
 
 
 def register_line_sign(
-    *, access: Access, line: RegisterLine, quantity: Decimal | None = None
+    *,
+    access: Access,
+    line: RegisterLine,
+    factor_at: object,
+    quantity: Decimal | None = None,
 ) -> RegisterLine:
     """A register keeper signs a line (the column "Podpis určené osoby"), the earlier lines of
     its sheet signed first. In a measured unit the keeper gives the quantity the line moved (the
     opening: the stock), and the stock follows from the line before. In a counted unit the app
-    knows it and a quantity given is refused. The view asked a fresh second factor."""
+    knows it and a quantity given is refused. A signature takes a second factor within the
+    step-up window: `factor_at` is the session's VERIFIED_AT (#353), checked here and recorded
+    in the event."""
+    if not fresh_at(factor_at):
+        raise StaleSecondFactor
     with audited_atomic():
         lock_lab(line.lab_id)
         _require_keeper(access, line.lab_id)
@@ -520,7 +537,11 @@ def register_line_sign(
             Change(
                 LINE,
                 locked.public_id,
-                {"signed_by": [None, str(access.user.public_id)], **changes},
+                {
+                    "signed_by": [None, str(access.user.public_id)],
+                    "fresh_second_factor": [None, True],
+                    **changes,
+                },
                 lab_id=locked.lab_id,
             ),
         )
