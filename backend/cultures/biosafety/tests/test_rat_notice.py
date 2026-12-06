@@ -25,6 +25,8 @@ from cultures.biosafety.policy import (
     NoticeRequired,
     RatAgent,
     designated,
+    handled_from,
+    period_end,
     require_designated_for,
     require_notified,
 )
@@ -94,26 +96,34 @@ def test_no_notice_refuses_the_rat_with_its_code_on_the_field(bare: Lab) -> None
 
 
 @pytest.mark.rule("R-RAT-01")
-def test_a_notice_lets_its_agents_in_from_its_fourteenth_day(bare: Lab) -> None:
-    """Delivered on day 1, handled from day 14 (Mirek's decision of 2026-12-02, Q-SUJB-10)."""
-    notice(bare, TODAY - timedelta(days=12))
+def test_a_notice_lets_its_agents_in_14_days_after_its_delivery(bare: Lab) -> None:
+    """Counted by the administrative code, the delivery day not counted (Mirek's decision of
+    2026-12-05, #352, Q-SUJB-10): delivered 13 days ago is refused, 14 days ago passes."""
+    notice(bare, TODAY - timedelta(days=13))
     with pytest.raises(NoticeRequired) as refused:
         require_notified(lab_id=bare.pk, agents=[RatAgent(entry(TETANI))])
     assert refused.value.detail == (
-        f"The lab notified SÚJB of {TETANI} on 2026-06-03: it may handle it from 2026-06-16."
+        f"The lab notified SÚJB of {TETANI} on 2026-06-02: it may handle it from 2026-06-16."
     )
-    notice(bare, TODAY - timedelta(days=13))
+    notice(bare, TODAY - timedelta(days=14))
     assert passes(bare, RatAgent(entry(TETANI)))
 
 
 @pytest.mark.rule("R-RAT-01")
 def test_the_fourteen_days_count_in_czech_days(bare: Lab) -> None:
     notice(bare, date(2026, 6, 1))
-    # Day 14 is 14 June. 22:30 UTC on the 13th is 00:30 on the 14th in Prague: day 14 there.
-    with time_machine.travel(datetime(2026, 6, 13, 22, 30, tzinfo=UTC), tick=False):
+    # Handled from 15 June. 22:30 UTC on the 14th is 00:30 on the 15th in Prague.
+    with time_machine.travel(datetime(2026, 6, 14, 22, 30, tzinfo=UTC), tick=False):
         assert passes(bare, RatAgent(entry(TETANI)))
-    with time_machine.travel(datetime(2026, 6, 13, 21, 30, tzinfo=UTC), tick=False):
+    with time_machine.travel(datetime(2026, 6, 14, 21, 30, tzinfo=UTC), tick=False):
         assert not passes(bare, RatAgent(entry(TETANI)))
+
+
+def test_one_count_for_the_rat_notice_and_the_gmo_notification() -> None:
+    """#352: delivered on 1 December, a RAT notice covers from 15 December; filed on 1 October,
+    a category 2 GMO notification from 16 November ("po uplynutí 45 dnů")."""
+    assert handled_from(date(2026, 12, 1)) == date(2026, 12, 15)
+    assert period_end(date(2026, 10, 1), 45) == date(2026, 11, 15)
 
 
 @pytest.mark.rule("R-RAT-01")

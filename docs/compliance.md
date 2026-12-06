@@ -630,7 +630,7 @@ and the rules and duties it decides are changed in the same commit.
 
 ### RAT notices to SÚJB
 
-#### R-RAT-01 A RAT is handled only from day 14 of the lab's notice that names it
+#### R-RAT-01 A RAT is handled only 14 days after the lab's notice that names it
 
 - Kind: law
 - Source: act 281/2002 Sb., § 17a(1), (3) a)
@@ -638,12 +638,16 @@ and the rules and duties it decides are changed in the same commit.
 - English: a person who intends to handle a risky agent or toxin for the first time notifies the
   Office 14 days before; the notice names the kind of agent.
 - Code: `backend/cultures/biosafety/policy.py::require_notified`, `backend/cultures/biosafety/policy.py::notice_since`, `backend/cultures/strains/services/accession.py::strain_create`, `backend/cultures/strains/services/restrictions.py::strain_restriction_add`, `backend/cultures/lineage/services/_shared.py::require_permit_scope`, `backend/cultures/overview/selectors.py::_rat_without_notice`
-- Tests: `backend/cultures/biosafety/tests/test_rat_notice.py::test_no_notice_refuses_the_rat_with_its_code_on_the_field`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_notice_lets_its_agents_in_from_its_fourteenth_day`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_the_fourteen_days_count_in_czech_days`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_notice_covers_only_its_agents`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_an_ended_notice_covers_nothing_from_its_end`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_rat_without_its_entry_is_refused_with_an_example`, `backend/cultures/lineage/tests/test_register.py::test_a_rat_held_after_its_notice_ended_takes_no_new_work`, `backend/cultures/overview/tests/test_waiting.py::test_a_rat_held_without_a_notice_in_force_waits_for_managers`, `backend/cultures/biosafety/tests/test_api.py::test_a_manager_reads_a_notice_with_its_day_of_handling_and_agents`, `backend/cultures/strains/tests/test_services.py::test_an_added_rat_needs_the_labs_notice`
+- Tests: `backend/cultures/biosafety/tests/test_rat_notice.py::test_no_notice_refuses_the_rat_with_its_code_on_the_field`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_notice_lets_its_agents_in_14_days_after_its_delivery`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_the_fourteen_days_count_in_czech_days`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_notice_covers_only_its_agents`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_an_ended_notice_covers_nothing_from_its_end`, `backend/cultures/biosafety/tests/test_rat_notice.py::test_a_rat_without_its_entry_is_refused_with_an_example`, `backend/cultures/lineage/tests/test_register.py::test_a_rat_held_after_its_notice_ended_takes_no_new_work`, `backend/cultures/overview/tests/test_waiting.py::test_a_rat_held_without_a_notice_in_force_waits_for_managers`, `backend/cultures/biosafety/tests/test_api.py::test_a_manager_reads_a_notice_with_its_day_of_handling_and_agents`, `backend/cultures/strains/tests/test_services.py::test_an_added_rat_needs_the_labs_notice`
 - How: a notice (biosafety.RatNotice) names its agents by their entry of annex 2 of decree
   474/2002 Sb. and the day it reached SÚJB. Accession, a new restriction, a passage, a revival
   and a preservation of a RAT are refused, with the entry and the day on the field, until a
-  notice of the lab in force names the agent and today is at least its day 14, the delivery
-  day counted as day 1 (Mirek's decision of 2026-12-02; how SÚJB counts is Q-SUJB-10). A RAT
+  notice of the lab in force names the agent and 14 days have passed since its delivery,
+  counted by the administrative code (act 500/2004 Sb., § 40(1) a), the delivery day not
+  counted: delivered 1 December, handled from 15 December). Mirek's decision of 2026-12-05
+  (#352) gives the RAT notice the count of the GMO notification (R-GMO-03), one count for every
+  period (`policy.period_end`); it replaces his day-14 count of 2026-12-02. How SÚJB counts is
+  Q-SUJB-10. A RAT
   restriction must name its entry, so the notice can be matched. RAT held without such a notice
   takes no new work: shipment and destruction stay open (Mirek's decision of 2026-12-01), and
   Home shows the managers each strain.
@@ -1737,9 +1741,9 @@ reference, and change what it decides.
   workplace's designation with its basis as written, and the exception holds only there
   (R-RAT-03, decisions of 2026-12-01 and 2026-12-02).
 - Q-SUJB-10 How does SÚJB count „14 dnů před uskutečněním tohoto nakládání" (§ 17a(1)): may a
-  notice delivered on day 1 be followed by handling on day 14, or only on day 15? Waits: nothing
-  in the app; it lets a notice's agents in from day 14, the delivery day being day 1 (R-RAT-01,
-  decision of 2026-12-02).
+  notice delivered on 1 December be followed by handling on 14 December, or only on 15 December?
+  Waits: nothing in the app; it counts by the administrative code and lets the agents in from
+  15 December (R-RAT-01, decision of 2026-12-05, #352).
 - Q-SUJB-7 Is the quantity of a permit stated in ampule or another piece compared with the
   vials the lab holds, one vial one piece, and is a quantity in a mass, a volume or CFU the
   lab's to keep within? Waits: nothing in the app; it counts vials against pieces and asks a

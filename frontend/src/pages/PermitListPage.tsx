@@ -31,7 +31,7 @@ export function PermitListPage() {
                 </Typography>
                 <Typography sx={{ mb: 2 }}>
                   A lab notifies SÚJB 14 days before it first handles a risky agent (RAT), for the workplace where it handles it. A RAT is accepted, grown and
-                  preserved only from day 14 of the notice that names it, the day it reached SÚJB being day 1.
+                  preserved only 14 days after the notice that names it reached SÚJB, that day not counted: delivered on 1 December, handled from 15 December.
                 </Typography>
                 <RatNotices labId={labId} />
                 <Typography component="h2" variant="h5" sx={{ mt: 4, mb: 1 }}>

@@ -56,9 +56,9 @@ from cultures.biosafety.policy import (
     EXPIRES_SOON_DAYS,
     GMO_EXPIRY_WARN_DAYS,
     NEEDS_PERMIT,
-    NOTICE_HANDLED_FROM_DAY,
     OPEN_END,
     PERMIT_TIME_ZONE,
+    RAT_NOTICE_DAYS,
     diagnostic_until,
     gmo_covers,
     gmo_ended,
@@ -598,7 +598,7 @@ def _rat_restrictions(today: date) -> tuple[QuerySet[StrainRestriction], Exists]
         notice__lab_id=OuterRef("lab_id"),
         list_entry__list__code=OuterRef("list_entry__list__code"),
         list_entry__code=OuterRef("list_entry__code"),
-        notice__notified_on__lte=today - timedelta(days=NOTICE_HANDLED_FROM_DAY - 1),
+        notice__notified_on__lte=today - timedelta(days=RAT_NOTICE_DAYS),
     ).filter(Q(notice__ended_on__isnull=True) | Q(notice__ended_on__gt=today))
     rats = StrainRestriction.objects.filter(
         strain=OuterRef("batch__strain"), ended_at__isnull=True, kind=RestrictionKind.CZ_RAT
