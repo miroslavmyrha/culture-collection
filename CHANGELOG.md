@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- The GMO operating diary of each authorisation: movements write their entries (a move between workplaces in both diaries), people write inspections, incidents, deviations and primary data, a register keeper signs each entry, a correction keeps the original, every entry keeps the names of who wrote, decided and signed it even after the person is erased (a GMO moves only by someone with a recorded name; Home shows managers who lacks one), and the diary closes with the final report and is kept five years (#183).
 - A sign-in by a security key no longer leaves a row change without an event: its sign count and updated_at join the per-use columns kept out of the row audit, as a TOTP device's last step (#333).
 - A restriction added after accession is tested against the RAT notice, the diagnostic culture's 30 days from the deposit and the GMO authorisation: the 30 survivors of the night in the strains restrictions area are killed (#308).
 - Fixes from the audit of 2026-12-05 (#353): leaving the lab, deactivation and erasure end a register keeper's designation; `audit_chain_verify` runs daily with its Healthchecks ping; the register signature's second factor is checked in the service and recorded in its event; docs/compliance.md names the issues of D-12 and D-15 to D-18, and its test refuses "none" for a duty an open issue takes.

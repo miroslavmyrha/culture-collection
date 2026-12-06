@@ -12,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from cultures.biosafety.models import DestructionMethod
+from cultures.biosafety.models import DestructionMethod, GmoAuthorisation
 from cultures.core.api import ScopedReadOnlyViewSet
 from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
 from cultures.core.errors import ProblemSerializer
@@ -26,6 +26,7 @@ from cultures.lineage.filters import (
     BatchCheckFilter,
     BatchFilter,
     DestructionFilter,
+    GmoDiaryEntryFilter,
     PassageFilter,
     RegisterLineFilter,
     VialFilter,
@@ -39,6 +40,8 @@ from cultures.lineage.models import (
     CheckStage,
     CheckUnit,
     DestructionRecord,
+    GmoDiary,
+    GmoDiaryEntry,
     Method,
     Passage,
     Purpose,
@@ -65,6 +68,13 @@ from .serializers import (
     DestructionErrorInputSerializer,
     DestructionInputSerializer,
     DestructionOutputSerializer,
+    GmoDiaryCloseInputSerializer,
+    GmoDiaryCorrectInputSerializer,
+    GmoDiaryDescribeInputSerializer,
+    GmoDiaryEntryInputSerializer,
+    GmoDiaryEntryOutputSerializer,
+    GmoDiaryOpenInputSerializer,
+    GmoDiaryOutputSerializer,
     GrowthOverrideInputSerializer,
     LocationSerializer,
     LossReportInputSerializer,
@@ -913,5 +923,235 @@ class RegisterLineViewSet(RegisterNested):
             received=values.get("received"),
             issued=values.get("issued"),
             note=values["note"],
+        )
+        return self._fresh(written, status.HTTP_201_CREATED)
+
+
+# --- the GMO operating diary (#183) -------------------------------------------------------------
+
+DIARY_REFUSED = OpenApiResponse(
+    ProblemSerializer,
+    "not_a_diary_writer: only a member who handles the lab's vials or a register keeper writes;"
+    " not_a_register_keeper: only a keeper signs, describes or closes; step_up_required: confirm"
+    " with your second factor first",
+)
+DIARY_RULE = OpenApiResponse(
+    ProblemSerializer,
+    "gmo_diary_entry_signed; invalid on kind, text, result, reason, occurred_on, decided_by,"
+    " description, closed_on, final_report or assessment",
+)
+DIARY_CLOSED = OpenApiResponse(ProblemSerializer, "gmo_diary_closed: the diary is closed")
+
+
+class DiaryNested(LabNested, abstract=True):
+    """Members who handle the lab's vials read and write its GMO diaries; its register keepers
+    too, whatever their role."""
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        if super().has_perm(perm, obj):
+            return True
+        return perm == Perm.HANDLE_VIALS and selectors.is_keeper(
+            self.lab.pk, access_of(self.request).user.pk
+        )
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        return {
+            **super().get_serializer_context(),
+            "keeper": selectors.is_keeper(self.lab.pk, access_of(self.request).user.pk),
+        }
+
+
+def _gmo_authorisation(lab: Lab, public_id: Any) -> GmoAuthorisation:
+    found = GmoAuthorisation.objects.filter(lab=lab, public_id=public_id).first()
+    if found is None:
+        raise services.InvalidDiaryEntry(
+            "Invalid authorisation.", code="does_not_exist", attr="authorisation"
+        )
+    return found
+
+
+@extend_schema(parameters=[LAB_PARAMETER])
+class GmoDiaryViewSet(DiaryNested):
+    model = GmoDiary
+    action_perms = {
+        "list": Perm.HANDLE_VIALS,
+        "retrieve": Perm.HANDLE_VIALS,
+        "open": Perm.HANDLE_VIALS,
+        "describe": Perm.HANDLE_VIALS,
+        "close": Perm.HANDLE_VIALS,
+    }
+    serializer_class = GmoDiaryOutputSerializer
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.gmo_diaries(access=access_of(self.request), lab=self.lab)
+
+    def _fresh(self, diary: GmoDiary, code: int = status.HTTP_200_OK) -> Response:
+        fresh = self.scoped_queryset().get(pk=diary.pk)
+        return Response(
+            GmoDiaryOutputSerializer(fresh, context=self.get_serializer_context()).data,
+            status=code,
+        )
+
+    @extend_schema(
+        request=GmoDiaryOpenInputSerializer,
+        responses={200: GmoDiaryOutputSerializer, (403, PROBLEM): DIARY_REFUSED},
+    )
+    @action(detail=False, methods=["post"], url_path="open")
+    def open(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Open the diary of a GMO authorisation of the lab (its own when it has one)."""
+        lab = self.lab
+        data = GmoDiaryOpenInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        authorisation = _gmo_authorisation(lab, data.validated_data["authorisation"])
+        diary = services.gmo_diary_open(access=access_of(request), authorisation=authorisation)
+        return self._fresh(diary)
+
+    @extend_schema(
+        request=GmoDiaryDescribeInputSerializer,
+        responses={
+            200: GmoDiaryOutputSerializer,
+            (403, PROBLEM): DIARY_REFUSED,
+            (409, PROBLEM): DIARY_CLOSED,
+            (422, PROBLEM): DIARY_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="describe")
+    def describe(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        diary: GmoDiary = self.get_object()
+        data = GmoDiaryDescribeInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        described = services.gmo_diary_describe(
+            access=access_of(request),
+            diary=diary,
+            description=data.validated_data["description"],
+            factor_at=request.session.get(signin.VERIFIED_AT),
+        )
+        return self._fresh(described)
+
+    @extend_schema(
+        request=GmoDiaryCloseInputSerializer,
+        responses={
+            200: GmoDiaryOutputSerializer,
+            (403, PROBLEM): DIARY_REFUSED,
+            (409, PROBLEM): DIARY_CLOSED,
+            (422, PROBLEM): DIARY_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="close")
+    def close(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        diary: GmoDiary = self.get_object()
+        data = GmoDiaryCloseInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        closed = services.gmo_diary_close(
+            access=access_of(request),
+            diary=diary,
+            closed_on=values["closed_on"],
+            final_report=values["final_report"],
+            assessment=values["assessment"],
+            factor_at=request.session.get(signin.VERIFIED_AT),
+        )
+        return self._fresh(closed)
+
+
+@extend_schema(parameters=[LAB_PARAMETER])
+class GmoDiaryEntryViewSet(DiaryNested):
+    model = GmoDiaryEntry
+    action_perms = {
+        "list": Perm.HANDLE_VIALS,
+        "retrieve": Perm.HANDLE_VIALS,
+        "create": Perm.HANDLE_VIALS,
+        "sign": Perm.HANDLE_VIALS,
+        "correct": Perm.HANDLE_VIALS,
+    }
+    serializer_class = GmoDiaryEntryOutputSerializer
+    filterset_class = GmoDiaryEntryFilter
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.gmo_diary_entries(access=access_of(self.request), lab=self.lab)
+
+    def _fresh(self, entry: GmoDiaryEntry, code: int = status.HTTP_200_OK) -> Response:
+        fresh = self.scoped_queryset().get(pk=entry.pk)
+        return Response(GmoDiaryEntryOutputSerializer(fresh).data, status=code)
+
+    @extend_schema(
+        request=GmoDiaryEntryInputSerializer,
+        responses={
+            201: GmoDiaryEntryOutputSerializer,
+            (403, PROBLEM): DIARY_REFUSED,
+            (409, PROBLEM): DIARY_CLOSED,
+            (422, PROBLEM): DIARY_RULE,
+        },
+    )
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        lab = self.lab
+        data = GmoDiaryEntryInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        diary = (
+            selectors.gmo_diaries(access=access_of(request), lab=lab)
+            .filter(public_id=values["diary"])
+            .first()
+        )
+        if diary is None:
+            raise services.InvalidDiaryEntry("Invalid diary.", code="does_not_exist", attr="diary")
+        entry = services.gmo_diary_entry_write(
+            access=access_of(request),
+            diary=diary,
+            entry=services.ManualEntry(
+                kind=values["kind"],
+                text=values["text"],
+                result=values["result"],
+                reason=values["reason"],
+                occurred_on=values["occurred_on"],
+            ),
+        )
+        return self._fresh(entry, status.HTTP_201_CREATED)
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: GmoDiaryEntryOutputSerializer,
+            (403, PROBLEM): DIARY_REFUSED,
+            (422, PROBLEM): DIARY_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="sign")
+    def sign(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        entry: GmoDiaryEntry = self.get_object()
+        signed = services.gmo_diary_entry_sign(
+            access=access_of(request),
+            entry=entry,
+            factor_at=request.session.get(signin.VERIFIED_AT),
+        )
+        return self._fresh(signed)
+
+    @extend_schema(
+        request=GmoDiaryCorrectInputSerializer,
+        responses={
+            201: GmoDiaryEntryOutputSerializer,
+            (403, PROBLEM): DIARY_REFUSED,
+            (409, PROBLEM): DIARY_CLOSED,
+            (422, PROBLEM): DIARY_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="correct")
+    def correct(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        entry: GmoDiaryEntry = self.get_object()
+        data = GmoDiaryCorrectInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        member = (
+            Membership.objects.filter(lab=self.lab, public_id=values["decided_by"])
+            .select_related("user")
+            .first()
+        )
+        decided_by = member.user if member is not None else None
+        written = services.gmo_diary_entry_correct(
+            access=access_of(request),
+            entry=entry,
+            text=values["text"],
+            reason=values["reason"],
+            decided_by=decided_by,
         )
         return self._fresh(written, status.HTTP_201_CREATED)

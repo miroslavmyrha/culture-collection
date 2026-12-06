@@ -58,6 +58,11 @@ const ITEM_LINKS: Record<ItemTarget, (labId: string, id: string, vial: string | 
       {children}
     </Link>
   ),
+  gmo_diary: (labId, id, _vial, children) => (
+    <Link to="/labs/$labId/gmo-diaries/$diaryId" params={{ labId, diaryId: id }}>
+      {children}
+    </Link>
+  ),
   mta_template: (labId, id, _vial, children) => (
     <Link to="/labs/$labId/mta-templates/$templateId" params={{ labId, templateId: id }}>
       {children}

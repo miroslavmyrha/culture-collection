@@ -27,7 +27,7 @@ from cultures.audit.registry import (
     REGISTER_SHEET_CLOSED,
     REGISTER_SHEET_OPENED,
 )
-from cultures.biosafety.models import COUNTED_UNITS, PermitAgent, QuantityUnit
+from cultures.biosafety.models import COUNTED_UNITS, PermitAgent, QuantityUnit, RestrictionKind
 from cultures.biosafety.policy import covering, permit_today
 from cultures.core.exceptions import Conflict, Forbidden, NotFound, RuleViolation
 from cultures.labs.access import Access
@@ -177,6 +177,11 @@ def _resolve(vial: Vial) -> tuple[Workplace | None, str]:
     return None, UNIT_WITHOUT_WORKPLACE if placement is not None else NO_PLACE
 
 
+def resolve_workplace(vial: Vial) -> Workplace | None:
+    """The workplace a vial counts in, or None (the GMO diary, #183, takes any of the lab)."""
+    return _resolve(vial)[0]
+
+
 def _workplace_of(vial: Vial, attr: str | None = None) -> Workplace:
     workplace, reason = _resolve(vial)
     if workplace is None:
@@ -239,6 +244,11 @@ def _held_vials(lab_id: int, key: str, workplace: Workplace) -> int:
     return count
 
 
+def _diary_text(movement: Movement) -> str:
+    """A movement as the GMO diary says it (#183): its note and its document."""
+    return " ".join(part for part in (movement.note, movement.document) if part) or "Moved"
+
+
 def _same(a: Workplace | None, b: Workplace | None) -> bool:
     return (a.pk if a else None) == (b.pk if b else None)
 
@@ -255,7 +265,25 @@ def register_movement_locked(
     """The lines of one movement of the strain's vials, after their status changed: per agent of
     the strain and per workplace the vials count in, one line with their count. The caller holds
     the lab lock. A strain with no VRAT or RAT restriction writes nothing."""
-    restrictions = _agents(strain)
+    from .diary import diary_movement_locked  # noqa: PLC0415 (diary reads this module)
+
+    # One read of the strain's active restrictions serves the register and the GMO diary (#183).
+    active = list(
+        StrainRestriction.objects.filter(
+            strain=strain, kind__in=(*REGISTER_BOOKS, RestrictionKind.GMO), ended_at__isnull=True
+        )
+        .select_related("list_entry__list")
+        .order_by("pk")
+    )
+    diary_movement_locked(
+        access=access,
+        strain=strain,
+        vials=vials,
+        received=received,
+        text=_diary_text(movement),
+        restrictions=[r for r in active if r.kind == RestrictionKind.GMO],
+    )
+    restrictions = [r for r in active if r.kind in REGISTER_BOOKS]
     if not restrictions or not vials:
         return []
     by_workplace: dict[int, list[Vial]] = defaultdict(list)
@@ -719,9 +747,12 @@ def register_workplaces_locked(vials: Sequence[Vial]) -> dict[int, Workplace | N
     the lab lock); None for one that counted nowhere yet. Vials of other strains are left out
     with one query, whatever their number."""
     strain_ids = {vial.batch.strain_id for vial in vials}
+    # A GMO strain's vials too: its operating diary records a move between workplaces (#183).
     registered = set(
         StrainRestriction.objects.filter(
-            strain_id__in=strain_ids, kind__in=REGISTER_BOOKS, ended_at__isnull=True
+            strain_id__in=strain_ids,
+            kind__in=(*REGISTER_BOOKS, RestrictionKind.GMO),
+            ended_at__isnull=True,
         ).values_list("strain_id", flat=True)
     )
     return {vial.pk: _resolve(vial)[0] for vial in vials if vial.batch.strain_id in registered}
@@ -738,11 +769,50 @@ def register_transfer_locked(
     workplace's sheet (an issue) and enter the new one's (a receipt), per agent, naming the
     other workplace, in the caller's transaction (act 281/2002 Sb., § 16 odst. 2). Where they
     go must be a workplace (Mirek's decision of 2026-12-01)."""
+    from .diary import diary_transfer_locked  # noqa: PLC0415 (diary reads this module)
+
+    if not before:
+        return []
+    active = _moved_restrictions(vials, before)
+    diary_transfer_locked(
+        access=access,
+        vials=vials,
+        before=before,
+        restrictions=[r for r in active if r.kind == RestrictionKind.GMO],
+    )
+    books = [r for r in active if r.kind in REGISTER_BOOKS]
     lines: list[RegisterLine] = []
-    for (strain, old, new), moved in _transfers(vials, before, attr):
-        for restriction in _agents(strain):
+    for (strain, old, new), moved in _transfers(vials, _in_books(vials, before, books), attr):
+        for restriction in (r for r in books if r.strain_id == strain.pk):
             lines.extend(_transfer_lines(access, strain, restriction, old, new, moved))
     return lines
+
+
+def _moved_restrictions(
+    vials: Sequence[Vial], before: dict[int, Workplace | None]
+) -> list[StrainRestriction]:
+    """One read of the moved strains' VRAT, RAT and GMO restrictions, for the register and the
+    GMO diary (#183)."""
+    strain_ids = {vial.batch.strain_id for vial in vials if vial.pk in before}
+    return list(
+        StrainRestriction.objects.filter(
+            strain_id__in=strain_ids,
+            kind__in=(*REGISTER_BOOKS, RestrictionKind.GMO),
+            ended_at__isnull=True,
+        )
+        .select_related("list_entry__list")
+        .order_by("pk")
+    )
+
+
+def _in_books(
+    vials: Sequence[Vial],
+    before: dict[int, Workplace | None],
+    books: Sequence[StrainRestriction],
+) -> dict[int, Workplace | None]:
+    """Where the vials of a VRAT or RAT strain counted before the move: the register's part."""
+    strains = {r.strain_id for r in books}
+    return {v.pk: before[v.pk] for v in vials if v.pk in before and v.batch.strain_id in strains}
 
 
 Transfer = tuple[Strain, Workplace | None, Workplace]

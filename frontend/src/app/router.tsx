@@ -14,6 +14,7 @@ import { labDetailRoute, labListRoute, vratAccessRoute } from '@/routes/labs'
 import { loginRoute } from '@/routes/login'
 import { mediaListRoute } from '@/routes/media'
 import { permitListRoute } from '@/routes/permits'
+import { gmoDiariesRoute, gmoDiaryRoute } from '@/routes/gmo-diaries'
 import { registerRoute, registerSheetRoute } from '@/routes/register'
 import { revealListRoute } from '@/routes/reveals'
 import { securityRoute } from '@/routes/account'
@@ -46,6 +47,8 @@ export const routeTree = rootRoute.addChildren([
     permitListRoute,
     registerRoute,
     registerSheetRoute,
+    gmoDiariesRoute,
+    gmoDiaryRoute,
     mediaListRoute,
     revealListRoute,
     vratAccessRoute,

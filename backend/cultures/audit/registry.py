@@ -460,6 +460,19 @@ REGISTER_LINE_WRITTEN = register(
     EventType("register_line_written", "{actor} wrote a register line")
 )
 REGISTER_LINE_SIGNED = register(EventType("register_line_signed", "{actor} signed a register line"))
+# #183. The GMO operating diary of an authorisation: opened, described once, entries written by
+# a movement or by a person, signed by a register keeper, closed once with the final report.
+GMO_DIARY_OPENED = register(EventType("gmo_diary_opened", "{actor} opened a GMO diary"))
+GMO_DIARY_DESCRIBED = register(
+    EventType("gmo_diary_described", "{actor} described the handling of a GMO diary")
+)
+GMO_DIARY_CLOSED = register(EventType("gmo_diary_closed", "{actor} closed a GMO diary"))
+GMO_DIARY_ENTRY_WRITTEN = register(
+    EventType("gmo_diary_entry_written", "{actor} wrote a GMO diary entry")
+)
+GMO_DIARY_ENTRY_SIGNED = register(
+    EventType("gmo_diary_entry_signed", "{actor} signed a GMO diary entry")
+)
 # Checks of a batch and its release (#17, ADR 0008, D16). Every event names the strain. A batch
 # moved by a check records its status change with the check's words as the reason.
 BATCH_CHECK_RECORDED = register(
@@ -1295,6 +1308,54 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "ordinal",
             "closed_at",
         ),
+    ),
+    # #183. The GMO operating diary and its entries.
+    "lineage_gmodiary": RowAudit(
+        label="lineage.gmodiary",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "authorisation_id",
+            "description",
+            "described_by_id",
+            "closed_on",
+            "final_report",
+            "assessment",
+            "closed_by_id",
+            "keep_until",
+        ),
+        personal=("described_by_name", "closed_by_name"),
+    ),
+    "lineage_gmodiaryentry": RowAudit(
+        label="lineage.gmodiaryentry",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "diary_id",
+            "number",
+            "kind",
+            "entered_on",
+            "text",
+            "result",
+            "reason",
+            "occurred_on",
+            "strain_id",
+            "gmo_id",
+            "vials",
+            "received",
+            "corrects_id",
+            "decided_by_id",
+            "written_by_id",
+            "signed_by_id",
+            "signed_at",
+        ),
+        personal=("decided_by_name", "written_by_name", "signed_by_name"),
     ),
     "lineage_registerline": RowAudit(
         label="lineage.registerline",

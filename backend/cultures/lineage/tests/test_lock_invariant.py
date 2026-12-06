@@ -193,6 +193,9 @@ EXEMPT: dict[str, str] = {
     "register_line_correct": "a keeper's correction (#171), lab lock first: test_register.py",
     "register_open": "a keeper opens sheets (#171), lab lock first: test_register.py",
     "register_workplaces_locked": "a read the moves call under their lab lock (#171)",
+    "resolve_workplace": (
+        "a read of a vial's workplace, called under the movement's lab lock (#183)"
+    ),
     "register_transfer_locked": (
         "the register's step of a move (#171), called by vial and unit moves under their lab"
         " lock: test_register.py"
@@ -201,6 +204,26 @@ EXEMPT: dict[str, str] = {
         "the deaccession's step, called under its lab and strain locks"
         " (strains/tests/test_lock_invariant.py)"
     ),
+    "diary_movement_locked": (
+        "the GMO diary's step (#183), called by the register's step under the movement's lab"
+        " lock: test_gmo_diary.py"
+    ),
+    "diary_transfer_locked": (
+        "the GMO diary's step of a move (#183), called by the register's transfer step under the"
+        " move's lab lock: test_gmo_diary.py"
+    ),
+    "diary_accession_locked": (
+        "the GMO diary's step of an accession (#183), called by strain_create under its lab"
+        " lock: test_gmo_diary.py"
+    ),
+    "gmo_diary_open": "opens a GMO diary (#183), lab lock first: test_gmo_diary.py",
+    "gmo_diary_entry_write": "a member's entry (#183), lab lock first: test_gmo_diary.py",
+    "gmo_diary_entry_correct": "a correction (#183), lab lock first: test_gmo_diary.py",
+    "gmo_diary_entry_sign": "a keeper's signature (#183), lab lock first: test_gmo_diary.py",
+    "gmo_diary_describe": "a keeper's description (#183), lab lock first: test_gmo_diary.py",
+    "gmo_diary_close": "a keeper closes a diary (#183), lab lock first: test_gmo_diary.py",
+    "keep_until": "a rule on a date, no query (#183)",
+    "may_write": "a read of who may write a GMO diary (#183)",
 }
 # Services that write nothing to a lineage table (the reveal writes only its event).
 NO_LINEAGE_WRITE = {"vial_reveal_location"}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canHandleDeposits, canImportCatalogue, canManageMedia, canSeeReveals } from './roles'
+import { canHandleDeposits, canImportCatalogue, canManageMedia, canSeeGmoDiaries, canSeeReveals } from './roles'
 
 describe('canHandleDeposits (invariant)', () => {
   it.each([
@@ -46,5 +46,17 @@ describe('canImportCatalogue (invariant)', () => {
     [undefined, false],
   ] as const)('%s: %s', (role, expected) => {
     expect(canImportCatalogue(role)).toBe(expected)
+  })
+})
+
+describe('canSeeGmoDiaries (invariant)', () => {
+  it.each([
+    ['viewer', false],
+    ['technician', true],
+    ['curator', true],
+    ['manager', true],
+    [undefined, false],
+  ] as const)('%s: %s', (role, expected) => {
+    expect(canSeeGmoDiaries(role)).toBe(expected)
   })
 })

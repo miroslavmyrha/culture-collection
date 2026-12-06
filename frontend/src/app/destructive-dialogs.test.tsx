@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { LeaveDialog } from '@/components/UnsavedGuard'
 import { RejectDialog } from '@/features/deposits/components/DepositDialogs'
+import { CloseDiaryDialog } from '@/features/gmo-diary/components/DiaryDialogs'
 import { CancelDialog, ConfirmShipmentDialog, DepositorAnswerDialog, WithdrawShipmentDialog } from '@/features/distribution/components/RequestDialogs'
 import { EndPermitDialog } from '@/features/distribution/components/RequesterDialogs'
 import { RetireMediumDialog } from '@/features/growth/components/MediumDialogs'
@@ -16,6 +17,7 @@ import {
   makeCheck,
   makeDeposit,
   makeDestruction,
+  makeGmoDiary,
   makeMedium,
   makeMember,
   makePermit,
@@ -39,6 +41,11 @@ import { renderWithProviders } from '@/test/render'
  */
 type Entry = { render: () => ReactElement; name: string; consequence: string }
 const DESTRUCTIVE: Record<string, Entry | Entry[]> = {
+  '/src/features/gmo-diary/components/DiaryDialogs.tsx': {
+    render: () => <CloseDiaryDialog labId="00000000-0000-4000-8000-00000000000a" diary={makeGmoDiary()} open onClose={() => {}} onExited={() => {}} />,
+    name: 'Close the diary',
+    consequence: 'The diary closes with the final report and takes no new entry.',
+  },
   '/src/components/UnsavedGuard.tsx': {
     render: () => <LeaveDialog open onStay={() => {}} onLeave={() => {}} />,
     name: 'Leave without saving?',

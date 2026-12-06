@@ -126,6 +126,10 @@ def make_user(username: str, **fields: Any) -> User:
 
 
 def member_of(lab: Lab, role: Role, username: str, **fields: Any) -> User:
+    """A member of the lab with a first and last name: the GMO diary keeps the names of who moves
+    a GMO (#183), and the test labs hold a GMO permit. Pass empty names to test a member without."""
+    fields.setdefault("first_name", "Test")
+    fields.setdefault("last_name", username)
     user = make_user(username, **fields)
     baker.make(Membership, user=user, lab=lab, role=role)
     return user

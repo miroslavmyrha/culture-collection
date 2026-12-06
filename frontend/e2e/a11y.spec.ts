@@ -450,6 +450,7 @@ test.describe('keyboard walk through every page', () => {
       'a:Classification',
       'a:Permits',
       'a:Register',
+      'a:GMO diaries',
       'a:Reveals',
       `button:Change role of ${username}`,
       `button:Revoke regulated locations for ${username}`,
@@ -490,6 +491,7 @@ test.describe('keyboard walk through every page', () => {
       'a:Classification',
       'a:Permits',
       'a:Register',
+      'a:GMO diaries',
       'a:Reveals',
       'button:Add a freezer or tank',
       // The unit's name ends with its counts (#80), which other specs change by adding vials.
@@ -522,6 +524,7 @@ test.describe('keyboard walk through every page', () => {
       'a:Classification',
       'a:Permits',
       'a:Register',
+      'a:GMO diaries',
       'a:Reveals',
       'a:Storage of E2E lab',
       'a:E2E freezer',

@@ -407,3 +407,23 @@ test('M17 read the register of the regulated agents and download a sheet', async
   w.note('The sheet is read on screen and downloaded as CSV: no printed page in the layout of the SÚJB sheet yet')
   await w.done()
 })
+
+test('M18 read the operating diary of a GMO authorisation', async ({ browser }, info) => {
+  // #183: seed_dev gives BAC a GMO notification for its suite and opens its diary, the handling
+  // described and one inspection signed by bac-curator, its register keeper.
+  const w = await Walk.as(browser, info, 'bac-manager', manager('M18', 'Read the operating diary of a GMO authorisation'))
+  await w.start()
+  await openLab(w, BAC)
+  await w.click(w.page.getByRole('navigation', { name: 'Lab sections' }).getByRole('link', { name: 'GMO diaries', exact: true }))
+  await expect(w.page.getByRole('heading', { level: 1, name: /^GMO diaries of / })).toBeVisible()
+  const diaries = w.page.getByRole('table', { name: 'GMO diaries' })
+  await w.read(diaries)
+  await w.click(diaries.getByRole('link', { name: /MŽP\/DEV\/GMO\/0001/ }))
+  const entries = w.page.getByRole('table', { name: 'GMO diary entries' })
+  await w.read(entries)
+  await expect(entries.getByRole('row').filter({ hasText: 'Inspection or check' }).first()).toContainText('Result: Sealed and clean.')
+  // A manager reads and writes the diary; bac-curator keeps the register and signs its entries.
+  await expect(w.page.getByRole('button', { name: /^Sign entry/ })).toHaveCount(0)
+  await expect(w.page.getByRole('button', { name: 'Print the diary' })).toBeVisible()
+  await w.done()
+})

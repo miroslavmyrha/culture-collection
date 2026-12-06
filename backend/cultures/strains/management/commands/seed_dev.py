@@ -96,6 +96,7 @@ from cultures.biosafety import seeding as seed_biosafety
 from cultures.biosafety.models import (
     AuthorisationKind,
     DestructionMethod,
+    GmoAuthorisation,
     QuantityUnit,
     RestrictionKind,
 )
@@ -381,12 +382,22 @@ class Command(BaseCommand):
                 organisms=tuple((name, category) for name, category in gmo["organisms"]),
             )
         if "register_keeper" in row:
+            keeper = User.objects.get(username=lab_username(lab.code, Role(row["register_keeper"])))
             seed_labs.register_keeper(
                 lab,
-                User.objects.get(username=lab_username(lab.code, Role(row["register_keeper"]))),
+                keeper,
                 by=User.objects.get(username=lab_username(lab.code, Role.MANAGER)),
                 reason="Keeps the register of the lab (invented example).",
             )
+            # #183: the diary of each GMO authorisation, its handling described and one inspection
+            # the keeper writes and signs.
+            for gmo in GmoAuthorisation.objects.filter(lab=lab).order_by("pk"):
+                seed_lineage.gmo_diary(
+                    gmo,
+                    keeper=keeper,
+                    writer=keeper,
+                    description=f"Contained use under {gmo.reference}.",
+                )
         return lab
 
     def _second_factors(self, lab_by_code: dict[str, Lab]) -> None:

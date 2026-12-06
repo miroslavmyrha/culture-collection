@@ -1,7 +1,16 @@
 import django_filters
 from django.db.models import QuerySet
 
-from .models import Batch, BatchCheck, DestructionRecord, Passage, RegisterLine, Vial, VialStatus
+from .models import (
+    Batch,
+    BatchCheck,
+    DestructionRecord,
+    GmoDiaryEntry,
+    Passage,
+    RegisterLine,
+    Vial,
+    VialStatus,
+)
 from .selectors import vials_by_code
 
 
@@ -67,3 +76,14 @@ class RegisterLineFilter(django_filters.FilterSet):  # type: ignore[misc]
     class Meta:
         model = RegisterLine
         fields = ("sheet", "unsigned")
+
+
+class GmoDiaryEntryFilter(django_filters.FilterSet):  # type: ignore[misc]
+    diary = django_filters.UUIDFilter(field_name="diary__public_id")
+    unsigned = django_filters.BooleanFilter(field_name="signed_by", lookup_expr="isnull")
+    entered_from = django_filters.DateFilter(field_name="entered_on", lookup_expr="gte")
+    entered_to = django_filters.DateFilter(field_name="entered_on", lookup_expr="lte")
+
+    class Meta:
+        model = GmoDiaryEntry
+        fields = ("diary", "unsigned", "entered_from", "entered_to")

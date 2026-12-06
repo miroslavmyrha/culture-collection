@@ -48,3 +48,9 @@ export const canImportCatalogue = (role: Role | undefined): boolean => role === 
  * register keeper of another role reads it too, reaching it from Home: the server decides.
  */
 export const canSeeRegister = (role: Role | undefined): boolean => role === 'curator' || role === 'manager'
+
+/**
+ * Technicians, curators and managers read and write the lab's GMO operating diaries (vials.handle,
+ * #183). A register keeper of another role signs them too, reaching them from Home.
+ */
+export const canSeeGmoDiaries = (role: Role | undefined): boolean => role === 'technician' || role === 'curator' || role === 'manager'

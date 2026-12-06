@@ -32,6 +32,8 @@ export const KIND_TITLES: Record<Kind, string> = {
   vials_to_destroy: 'Vials to destroy',
   destruction_to_confirm: 'Destructions to confirm',
   register_to_sign: 'Register lines to sign',
+  gmo_diary_to_sign: 'GMO diaries to sign or describe',
+  gmo_handler_without_name: 'Members who handle GMO without a name on record',
 }
 
 export const ACTION_LABELS: Record<Action, string> = {

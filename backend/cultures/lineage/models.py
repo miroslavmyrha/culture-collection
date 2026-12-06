@@ -958,3 +958,191 @@ class RegisterLine(PublicModel):
 
     def __str__(self) -> str:
         return f"register line {self.number} of {self.sheet_id}"
+
+
+# The GMO operating diary (#183): decree 209/2004 Sb., § 8 odst. 3, act 78/2004 Sb., § 19 b).
+GMO_DIARY_ENTRY_NUMBER_UNIQUE = "lineage_gmodiaryentry_number_uniq"
+# The documentation of contained use is kept at least 5 years after the use ends (act 78/2004
+# Sb., § 19 b)).
+GMO_DIARY_KEEP_YEARS = 5
+
+
+class GmoDiary(PublicModel):
+    """The operating diary of one GMO authorisation (#182), so of one workplace (decree 209/2004
+    Sb., § 8 odst. 3: "Provozní deník, který se vede v průběhu nakládání s geneticky
+    modifikovanými organismy"; one per authorisation, Mirek's decision of 2026-12-05). Opened by
+    its first entry or by staff; its description of the handling (§ 8 odst. 3 a)) is set once;
+    it closes once with the final report the expert adviser assessed positively (§ 8 odst. 8),
+    and the app keeps it to `keep_until`. Never deleted (a trigger)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    authorisation = models.OneToOneField(
+        "biosafety.GmoAuthorisation", on_delete=models.PROTECT, related_name="diary"
+    )
+    description = models.TextField(blank=True, db_default="")
+    described_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    # Names as they were when written, kept on the record: erasing a person (user_erase) clears
+    # the user's names, the diary keeps them five years (Mirek's decision of 2026-12-05; GDPR
+    # Art. 6(1)(c), 17(3)(b)).
+    described_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    closed_on = models.DateField(null=True, blank=True)
+    final_report = models.CharField(max_length=100, blank=True, db_default="")
+    assessment = models.TextField(blank=True, db_default="")
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    closed_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    keep_until = models.DateField(null=True, blank=True)
+
+    objects = LabScopedQuerySet["GmoDiary"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=Q(
+                    closed_on__isnull=True,
+                    final_report="",
+                    assessment="",
+                    closed_by__isnull=True,
+                    keep_until__isnull=True,
+                )
+                | (
+                    Q(closed_on__isnull=False, closed_by__isnull=False, keep_until__isnull=False)
+                    & ~Q(final_report="")
+                    & ~Q(assessment="")
+                ),
+                name="lineage_gmodiary_close_complete",
+            ),
+            models.CheckConstraint(
+                condition=Q(description="", described_by__isnull=True)
+                | (~Q(description="") & Q(described_by__isnull=False)),
+                name="lineage_gmodiary_description_complete",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"GMO diary of {self.authorisation_id}"
+
+
+class GmoDiaryEntryKind(models.TextChoices):
+    """What an entry records (decree 209/2004 Sb., § 8 odst. 3 b) to e))."""
+
+    MOVEMENT = "movement", "Movement of material"
+    INSPECTION = "inspection", "Inspection or check"
+    INCIDENT = "incident", "Incident or accident"
+    DEVIATION = "deviation", "Deviation from the description"
+    DATA = "data", "Primary data or note"
+    CORRECTION = "correction", "Correction"
+
+
+MANUAL_DIARY_KINDS: tuple[str, ...] = (
+    GmoDiaryEntryKind.INSPECTION,
+    GmoDiaryEntryKind.INCIDENT,
+    GmoDiaryEntryKind.DEVIATION,
+    GmoDiaryEntryKind.DATA,
+)
+
+
+class GmoDiaryEntry(PublicModel):
+    """One entry of a GMO diary, numbered per diary, never changed or deleted (a trigger): a
+    mistake is corrected by a new entry that names it, the original readable, with the reason and
+    who decided (decree 209/2004 Sb., § 8 odst. 6). A movement of a GMO strain's vials writes its
+    entry itself; people write the others. The one later write is the signature of a register
+    keeper of the lab, once (Mirek's decision of 2026-12-05: signed like the SÚJB register)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # No index of its own: the unique (diary, number) leads with it.
+    diary = models.ForeignKey(
+        GmoDiary, on_delete=models.PROTECT, related_name="entries", db_index=False
+    )
+    number = models.PositiveIntegerField()
+    kind = models.CharField(max_length=20, choices=GmoDiaryEntryKind.choices)
+    # The Czech day of the entry (§ 8 odst. 3 f)).
+    entered_on = models.DateField()
+    text = models.TextField()
+    # An inspection's result (§ 8 odst. 3 d)).
+    result = models.TextField(blank=True, db_default="")
+    # A deviation's or a correction's reason (§ 8 odst. 5, 6).
+    reason = models.TextField(blank=True, db_default="")
+    # The day a deviation was decided or happened (§ 8 odst. 5).
+    occurred_on = models.DateField(null=True, blank=True)
+    # A movement: the strain, its GMO, the vials and their direction.
+    strain = models.ForeignKey(
+        Strain, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    gmo = models.ForeignKey(
+        "biosafety.LabGmo", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    vials = models.PositiveIntegerField(null=True, blank=True)
+    received = models.BooleanField(null=True, blank=True)
+    corrects = models.ForeignKey(
+        "self", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    # Who decided the correction (§ 8 odst. 6: "jméno a podpis osoby, která o změně rozhodla").
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    written_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    signed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    signed_at = models.DateTimeField(null=True, blank=True)
+    # The names of who decided, wrote and signed, as they were then, kept on the entry (§ 8 odst.
+    # 3 f), 6: "jméno a podpis"; Mirek's decision of 2026-12-05): erasing a person clears the
+    # user's names, never these. The user keys stay for the access checks.
+    decided_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    written_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    signed_by_name = models.CharField(max_length=301, blank=True, db_default="")
+
+    objects = LabScopedQuerySet["GmoDiaryEntry"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["diary", "number"], name=GMO_DIARY_ENTRY_NUMBER_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(number__gte=1), name="lineage_gmodiaryentry_number_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=GmoDiaryEntryKind.values),
+                name="lineage_gmodiaryentry_kind_valid",
+            ),
+            models.CheckConstraint(condition=~Q(text=""), name="lineage_gmodiaryentry_text"),
+            models.CheckConstraint(
+                condition=~Q(kind=GmoDiaryEntryKind.INSPECTION) | ~Q(result=""),
+                name="lineage_gmodiaryentry_inspection_result",
+            ),
+            models.CheckConstraint(
+                condition=~Q(kind=GmoDiaryEntryKind.DEVIATION)
+                | (~Q(reason="") & Q(occurred_on__isnull=False)),
+                name="lineage_gmodiaryentry_deviation_reason_day",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    kind=GmoDiaryEntryKind.CORRECTION,
+                    corrects__isnull=False,
+                    decided_by__isnull=False,
+                )
+                & ~Q(reason="")
+                | (~Q(kind=GmoDiaryEntryKind.CORRECTION) & Q(corrects__isnull=True)),
+                name="lineage_gmodiaryentry_correction_names_entry",
+            ),
+            models.CheckConstraint(
+                condition=~Q(kind=GmoDiaryEntryKind.MOVEMENT)
+                | Q(strain__isnull=False, vials__isnull=False, received__isnull=False),
+                name="lineage_gmodiaryentry_movement_material",
+            ),
+            models.CheckConstraint(
+                condition=Q(signed_by__isnull=True, signed_at__isnull=True, signed_by_name="")
+                | (Q(signed_by__isnull=False, signed_at__isnull=False) & ~Q(signed_by_name="")),
+                name="lineage_gmodiaryentry_signature_complete",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"GMO diary entry {self.number} of {self.diary_id}"

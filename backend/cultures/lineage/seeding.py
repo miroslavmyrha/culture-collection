@@ -7,16 +7,20 @@ as listed gets no more. A release is made only for a batch still pending its che
 found by its path when its batch is made.
 """
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+from cultures.biosafety.models import GmoAuthorisation
 from cultures.growth import seeding as seed_growth
-from cultures.labs.access import Access
+from cultures.labs.access import Access, access_for
 from cultures.labs.models import Lab
 from cultures.storage.seeding import unit_at
 from cultures.strains.models import Strain
+from cultures.users import services as user_services
+from cultures.users.models import User
 
 from . import services
 from .models import (
@@ -28,6 +32,7 @@ from .models import (
     CheckResult,
     CheckStage,
     CheckUnit,
+    GmoDiary,
     Method,
     Passage,
     Purpose,
@@ -172,3 +177,39 @@ def released_batch(
             ),
         )
     services.batch_release(access=curator, batch=batch, reason=reason)
+
+
+def gmo_diary(
+    authorisation: GmoAuthorisation, *, keeper: User, writer: User, description: str
+) -> GmoDiary:
+    """The diary of a GMO authorisation (#183), opened once, its handling described and one
+    signed inspection entry, through the services and their events. The keeper and the writer
+    get invented names first: the diary keeps the names of who writes and signs."""
+    keeper = named(keeper, "Klára", "Příkladná")
+    writer = keeper if writer.pk == keeper.pk else named(writer, "Tomáš", "Vzorový")
+    diary = services.gmo_diary_open(access=access_for(writer), authorisation=authorisation)
+    if not diary.description:
+        diary = services.gmo_diary_describe(
+            access=access_for(keeper), diary=diary, description=description, factor_at=time.time()
+        )
+    if not diary.entries.filter(kind="inspection").exists():
+        entry = services.gmo_diary_entry_write(
+            access=access_for(writer),
+            diary=diary,
+            entry=services.ManualEntry(
+                kind="inspection",
+                text="Check of the contained space and its seals (invented example).",
+                result="Sealed and clean.",
+            ),
+        )
+        services.gmo_diary_entry_sign(access=access_for(keeper), entry=entry, factor_at=time.time())
+    return diary
+
+
+def named(user: User, first: str, last: str) -> User:
+    """The user with a first and last name, invented ones set when none is recorded."""
+    if user.first_name and user.last_name:
+        return user
+    return user_services.user_update(
+        user=user, changes={"first_name": f"{first} (invented)", "last_name": last}
+    )

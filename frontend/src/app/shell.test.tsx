@@ -230,7 +230,7 @@ describe('the lab tabs', () => {
         within(nav)
           .getAllByRole('link')
           .map((link) => link.textContent),
-      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media', 'Register']),
+      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media', 'Register', 'GMO diaries']),
     )
   })
 
@@ -246,7 +246,20 @@ describe('the lab tabs', () => {
         within(nav)
           .getAllByRole('link')
           .map((link) => link.textContent),
-      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media', 'Classification', 'Permits', 'Register', 'Reveals']),
+      ).toEqual([
+        'Strains',
+        'Storage',
+        'Requests',
+        'Deposits',
+        'Depositors',
+        'MTA templates',
+        'Media',
+        'Classification',
+        'Permits',
+        'Register',
+        'GMO diaries',
+        'Reveals',
+      ]),
     )
     expect(within(nav).getByRole('link', { name: 'Classification' })).toHaveAttribute('href', `/labs/${LAB_ID}/classification`)
     expect(within(nav).getByRole('link', { name: 'Permits' })).toHaveAttribute('href', `/labs/${LAB_ID}/permits`)

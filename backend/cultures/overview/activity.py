@@ -228,6 +228,13 @@ HIDDEN: dict[str, str] = {
     "register_sheet_closed": "the register, read on its own page",
     "register_line_written": "repeats the movement's own event, read on the register page",
     "register_line_signed": "the register, read on its own page",
+    # #183: the GMO diary is read on its own page, by the members who handle the vials and the
+    # keepers; a movement's entry repeats the movement's own event.
+    "gmo_diary_opened": "the GMO diary, read on its own page",
+    "gmo_diary_described": "the GMO diary, read on its own page",
+    "gmo_diary_closed": "the GMO diary, read on its own page",
+    "gmo_diary_entry_written": "the GMO diary, read on its own page",
+    "gmo_diary_entry_signed": "the GMO diary, read on its own page",
     "user_deactivated": "about a user account, no lab",
     "users_deactivated": "about user accounts, no lab",
     "user_created": "about a user account, no lab",
