@@ -9,6 +9,7 @@ import { renderApp } from '@/test/render'
 const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const PERMITS = '/api/v1/labs/{lab_public_id}/permits/'
 const NOTICES = '/api/v1/labs/{lab_public_id}/rat-notices/'
+const HEALTH_NOTICES = '/api/v1/labs/{lab_public_id}/health-notices/'
 const DESIGNATIONS = '/api/v1/labs/{lab_public_id}/diagnostic-designations/'
 const GMO_AUTHORISATIONS = '/api/v1/labs/{lab_public_id}/gmo-authorisations/'
 const signedIn = (role: 'viewer' | 'technician' | 'curator' | 'manager') => {
@@ -20,6 +21,7 @@ describe('the permits page', () => {
   it('shows a manager the permits and says that staff change them in the Django admin', async () => {
     signedIn('manager')
     mockApi('get', NOTICES, [])
+    mockApi('get', HEALTH_NOTICES, [])
     mockApi('get', DESIGNATIONS, [])
     mockApi('get', GMO_AUTHORISATIONS, [])
     mockApi('get', PERMITS, [

@@ -24,6 +24,7 @@ from cultures.biosafety.models import (
     DiagnosticDesignation,
     GmoAuthorisation,
     GmoPermitRenewal,
+    HealthNotice,
     QuantityUnit,
     RatNotice,
 )
@@ -234,6 +235,25 @@ def rat_notice_end(f: Fixtures) -> Callable[[], object]:
     return lambda: biosafety.rat_notice_end(notice=notice, ended_on=date(2026, 5, 1), reason="r")
 
 
+def health_notice_create(f: Fixtures) -> Callable[[], object]:
+    lab = f[0]
+    place = Workplace.objects.get(lab=lab)
+    return lambda: biosafety.health_notice_create(
+        lab=lab,
+        workplace=place,
+        notified_on=date(2026, 1, 1),
+        reference="KHS/1",
+        authority="KHS",
+        highest_group=2,
+    )
+
+
+def health_notice_end(f: Fixtures) -> Callable[[], object]:
+    notice = HealthNotice.objects.filter(lab=f[0]).first()
+    assert notice is not None
+    return lambda: biosafety.health_notice_end(notice=notice, ended_on=date(2026, 5, 1), reason="r")
+
+
 def diagnostic_designation_create(f: Fixtures) -> Callable[[], object]:
     lab = f[0]
     place = Workplace.objects.get(lab=lab)
@@ -339,6 +359,8 @@ SCENARIOS: dict[str, Scenario] = {
         authorisation_agents_record,
         rat_notice_create,
         rat_notice_end,
+        health_notice_create,
+        health_notice_end,
         diagnostic_designation_create,
         diagnostic_designation_end,
         gmo_authorisation_create,

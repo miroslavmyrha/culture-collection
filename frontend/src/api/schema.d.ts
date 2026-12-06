@@ -1175,6 +1175,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/health-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_health_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/health-notices/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_health_notices_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/location-grants/": {
         parameters: {
             query?: never;
@@ -2525,6 +2557,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/vials/{public_id}/escape-notice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_vials_escape_notice_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/vials/{public_id}/loss-report/": {
         parameters: {
             query?: never;
@@ -3855,6 +3907,27 @@ export interface components {
             username: string;
             valid_hours: number;
         };
+        /**
+         * @description A notice of an escape a lost vial owes (#184): to SÚJB for a VRAT, to ÚKZÚZ for a
+         *     quarantine pest; the day and reference null until a manager records them.
+         */
+        EscapeNotice: {
+            authority: components["schemas"]["Issuer"];
+            /** Format: date */
+            notified_on: string | null;
+            reference: string | null;
+        };
+        EscapeNoticeInputRequest: {
+            /** Format: date-time */
+            lost_at: string;
+            authority: components["schemas"]["Issuer"];
+            /** Format: date */
+            notified_on: string;
+            /** @description The reference the authority gave the notice, as written. Name no person. */
+            reference: string;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         FactorResetInputRequest: {
             reason: string;
             /**
@@ -4087,6 +4160,26 @@ export interface components {
             growth?: components["schemas"]["GrowthInputRequest"] | null;
         };
         /**
+         * @description A lab's notice to the public health authority for a workplace (#184), where it stands on
+         *     the view's Czech day: waiting for its 30 days, in force, or ended.
+         */
+        HealthNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly authority: string;
+            readonly reference: string;
+            /** Format: date */
+            readonly notified_on: string;
+            readonly highest_group: number;
+            /** Format: date */
+            readonly used_from: string;
+            readonly standing: components["schemas"]["RatNoticeStanding"];
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+        };
+        /**
          * @description One line of a strain's history (#19): a line of Home's activity without the lab, which
          *     is the strain's.
          */
@@ -4125,7 +4218,7 @@ export interface components {
          *     * `ukzuz` - ÚKZÚZ
          * @enum {string}
          */
-        IssuerEnum: "sujb" | "ukzuz";
+        Issuer: "sujb" | "ukzuz";
         /** @description The browser's answer to a WebAuthn ceremony, as @simplewebauthn/browser returns it. */
         KeyEnrolInputRequest: {
             credential: unknown;
@@ -4152,7 +4245,7 @@ export interface components {
             readonly public_id: string;
             readonly kind: components["schemas"]["LabPermitOutputKindEnum"];
             readonly kind_label: string;
-            readonly issuer: components["schemas"]["IssuerEnum"];
+            readonly issuer: components["schemas"]["Issuer"];
             readonly issuer_label: string;
             readonly permit_reference: string;
             /** Format: date */
@@ -6085,6 +6178,7 @@ export interface components {
             readonly location_masked: boolean;
             readonly can_reveal: boolean;
             readonly police_report: components["schemas"]["PoliceReport"] | null;
+            readonly escape_notices: components["schemas"]["EscapeNotice"][];
         };
         /**
          * @description * `available` - Available
@@ -6151,6 +6245,7 @@ export interface components {
         };
         /**
          * @description * `loss_to_report` - loss_to_report
+         *     * `escape_to_notify` - escape_to_notify
          *     * `deposit_received` - deposit_received
          *     * `deposit_checking` - deposit_checking
          *     * `batch_checks_missing` - batch_checks_missing
@@ -6164,6 +6259,7 @@ export interface components {
          *     * `lab_permit_agents_missing` - lab_permit_agents_missing
          *     * `vials_under_ended_permit` - vials_under_ended_permit
          *     * `rat_without_notice` - rat_without_notice
+         *     * `health_notice_missing` - health_notice_missing
          *     * `gmo_without_authorisation` - gmo_without_authorisation
          *     * `gmo_permit_expiring` - gmo_permit_expiring
          *     * `diagnostic_culture_due` - diagnostic_culture_due
@@ -6174,7 +6270,7 @@ export interface components {
          *     * `gmo_handler_without_name` - gmo_handler_without_name
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -10839,6 +10935,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabGmoOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_health_notices_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthNoticeOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_health_notices_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthNoticeOutput"];
                 };
             };
             401: {
@@ -18138,6 +18341,91 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_vials_escape_notice_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscapeNoticeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VialOutput"];
+                };
+            };
+            /** @description Invalid input on a field: a reference left empty, a day in the future or before the loss */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vial_not_lost: the vial was found; loss_changed: found and lost again since it was read; escape_not_due: its strain was not of this authority's kind when it was lost; escape_notified: this notice is recorded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

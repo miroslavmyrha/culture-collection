@@ -23,6 +23,7 @@ from cultures.biosafety.policy import (
     require_authorisation,
     require_contained,
     require_designated_for,
+    require_health_notice,
     require_notified,
 )
 from cultures.core.constraints import save_arbitrated
@@ -254,6 +255,9 @@ def strain_create(*, access: Access, lab: Lab, data: NewStrain) -> Strain:
         _require_rat_notices(
             locked_lab.pk, data.restrictions, entries, data.received_on or permit_today()
         )
+        # #184: a strain of risk group 2 to 4 only after the lab's notice to the public health
+        # authority (act 258/2000 Sb., § 41(1)), at any workplace: the strain has no place yet.
+        require_health_notice(lab_id=locked_lab.pk, risk_group=data.risk_group, attr="risk_group")
         # #182: a GMO only under the lab's authorisation for its contained use (act 78/2004 Sb.,
         # § 4(2)), at any workplace: the strain has no place yet.
         require_contained(

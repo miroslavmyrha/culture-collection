@@ -7,7 +7,7 @@ import { isApiError } from '@/lib/api'
 import { applyServerErrors } from '@/lib/forms'
 import type { components } from '@/api/schema'
 import { type CountryCode, type LabGmo, type StrainFactsForm as Values, type StrainFactsValues, strainFactsSchema, restrictionBody } from '../schemas'
-import { permitRefusalText, problemField, RISK_GROUP_4_REFUSED, strainError } from '../strainErrors'
+import { HEALTH_NOTICE_REQUIRED, permitRefusalText, problemField, RISK_GROUP_4_REFUSED, strainError } from '../strainErrors'
 import { BiosafetyFields, IdentityFields, OriginFields, RestrictionFields } from './StrainFactsFields'
 import { today } from '@/lib/dates'
 
@@ -89,13 +89,20 @@ function permitRefusal(
   return true
 }
 
+/** Refusals of the risk group itself: group 4 (ADR 0009) and a group no notice to the public health authority covers (#184). */
+const RISK_GROUP_REFUSALS: Partial<Record<string, string>> = {
+  risk_group_4_refused: RISK_GROUP_4_REFUSED,
+  health_notice_required: HEALTH_NOTICE_REQUIRED,
+}
+
 /**
  * Refusals the form owns go on the field they are about, never in the server's words. Returns
  * the message for the form when no field took the failure.
  */
 function placeFailure(error: unknown, restrictions: StrainFactsValues['restrictions'], setError: UseFormSetError<Values>): string | undefined {
-  if (isApiError(error) && error.code === 'risk_group_4_refused') {
-    setError('risk_group', { type: 'server', message: RISK_GROUP_4_REFUSED }, { shouldFocus: true })
+  const onGroup = isApiError(error) && error.code !== undefined ? RISK_GROUP_REFUSALS[error.code] : undefined
+  if (onGroup !== undefined) {
+    setError('risk_group', { type: 'server', message: onGroup }, { shouldFocus: true })
     return undefined
   }
   const nested = restrictions.flatMap((_, i) => RESTRICTION_FIELDS.map((name) => `restrictions.${i}.${name}` as const))

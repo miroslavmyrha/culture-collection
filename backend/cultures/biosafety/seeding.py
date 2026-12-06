@@ -15,6 +15,7 @@ from .models import (
     AuthorisationKind,
     DestructionMethod,
     GmoAuthorisation,
+    HealthNotice,
     LabAuthorisation,
     PermitAgent,
     RatNotice,
@@ -69,6 +70,28 @@ def rat_notice(
     found = RatNotice.objects.filter(lab=lab, reference=reference).first()
     return found or services.rat_notice_create(
         lab=lab, workplace=place, notified_on=notified_on, reference=reference, agents=agents
+    )
+
+
+def health_notice(
+    lab: Lab,
+    place: Workplace,
+    *,
+    reference: str,
+    notified_on: date,
+    authority: str,
+    highest_group: int,
+) -> HealthNotice:
+    """The lab's notice to the public health authority for `place` (#184), recorded once, with
+    its event."""
+    found = HealthNotice.objects.filter(lab=lab, reference=reference).first()
+    return found or services.health_notice_create(
+        lab=lab,
+        workplace=place,
+        notified_on=notified_on,
+        reference=reference,
+        authority=authority,
+        highest_group=highest_group,
     )
 
 

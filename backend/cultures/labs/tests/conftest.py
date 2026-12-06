@@ -26,6 +26,7 @@ from cultures.biosafety.models import (
     GmoAuthorisation,
     GmoAuthorisationKind,
     GmoOrganism,
+    HealthNotice,
     LabGmo,
     RatNotice,
     RatNoticeAgent,
@@ -58,6 +59,13 @@ NOTICE_REFERENCE = "SÚJB notice of the test lab"
 NOTICE_DAY = date(2020, 1, 1)
 
 
+# The notice every test lab made to its public health authority long ago for its workplace
+# (#184), covering risk groups up to 4, so a strain of group 2 to 4 is used as before the notice
+# existed. A test of the notice itself makes its lab with health_notice=False.
+HEALTH_NOTICE_REFERENCE = "KHS notice of the test lab"
+HEALTH_AUTHORITY = "KHS of the test region"
+
+
 # The GMO permit every test lab holds for its workplace (#182), naming the GMOs the tests use, of
 # category 4 so any category of them is covered. A test of the GMO authorisations themselves makes
 # its lab with gmo_authorisation=False.
@@ -70,6 +78,7 @@ def make_lab(
     workplace: bool = True,
     rat_notice: bool = True,
     gmo_authorisation: bool = True,
+    health_notice: bool = True,
     **fields: Any,
 ) -> Lab:
     n = next(_seq)
@@ -80,6 +89,8 @@ def make_lab(
             notify_all_rat(lab, place)
         if gmo_authorisation:
             authorise_test_gmos(lab, place)
+        if health_notice:
+            notify_health(lab, place)
     return lab
 
 
@@ -118,6 +129,20 @@ def notify_all_rat(lab: Lab, place: Workplace, day: date = NOTICE_DAY) -> RatNot
         ).order_by("pk")
     )
     return notice
+
+
+def notify_health(
+    lab: Lab, place: Workplace, day: date = NOTICE_DAY, highest_group: int = 4
+) -> HealthNotice:
+    """A notice of `place` to the public health authority up to `highest_group`, made on `day`."""
+    return HealthNotice.objects.create(
+        lab=lab,
+        workplace=place,
+        notified_on=day,
+        reference=f"{HEALTH_NOTICE_REFERENCE} {place.pk}",
+        authority=HEALTH_AUTHORITY,
+        highest_group=highest_group,
+    )
 
 
 def make_user(username: str, **fields: Any) -> User:

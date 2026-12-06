@@ -11,6 +11,7 @@ import time_machine
 from cultures.biosafety.api.views import (
     DiagnosticDesignationViewSet,
     GmoAuthorisationViewSet,
+    HealthNoticeViewSet,
     LabGmoViewSet,
     PermitViewSet,
     RatNoticeViewSet,
@@ -20,6 +21,7 @@ from cultures.biosafety.models import (
     DiagnosticDesignation,
     GmoAuthorisation,
     GmoPermitRenewal,
+    HealthNotice,
     LabAuthorisation,
     LabGmo,
     RatNotice,
@@ -252,6 +254,42 @@ class TestRatNoticeContract(ViewsetContract):
 
     def test_list_is_scoped(self, obj: RatNotice, reader: User, outsider: User) -> None:
         assert str(obj.public_id) in [row["public_id"] for row in rows(reader, NOTICES_URL)]
+        assert_problem(logged_in(outsider).get(self.url), 404, "not_found")
+
+
+HEALTH_NOTICES_URL = f"{LAB_URL}health-notices/"
+
+
+class TestHealthNoticeContract(ViewsetContract):
+    """#184: read by managers like the permits; nobody writes them here (staff use the admin)."""
+
+    viewset = HealthNoticeViewSet
+    url = HEALTH_NOTICES_URL
+    writes = ()
+
+    @pytest.fixture
+    def obj(self, lab: Lab) -> HealthNotice:
+        found = HealthNotice.objects.filter(lab=lab).first()
+        assert found is not None  # every test lab notified its authority (labs/tests/conftest.py)
+        return found
+
+    @pytest.fixture
+    def reader(self, manager: User) -> User:
+        return manager
+
+    @pytest.fixture
+    def writer(self, manager: User) -> User:
+        return manager
+
+    def test_list_is_scoped(self, obj: HealthNotice, reader: User, outsider: User) -> None:
+        [row] = [
+            r for r in rows(reader, HEALTH_NOTICES_URL) if r["public_id"] == str(obj.public_id)
+        ]
+        assert (row["highest_group"], row["standing"], row["used_from"]) == (
+            4,
+            "in_force",
+            "2020-01-31",
+        )
         assert_problem(logged_in(outsider).get(self.url), 404, "not_found")
 
 

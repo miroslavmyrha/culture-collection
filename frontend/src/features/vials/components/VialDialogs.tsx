@@ -7,10 +7,15 @@ import { CheckboxField, ConfirmDialog, SelectField, Stack, TextField, Typography
 import { isApiError, readProblem } from '@/lib/api'
 import { placeError, REASON_HINT } from '@/lib/forms'
 import { type Growth, type GrowthBody, type GrowthForm, GROWTH_FIELDS, growthBody, growthDefaults, growthSchema, mediaListOptions } from '@/lib/growth'
-import { usePlace, usePreserve, useReportLoss, useRevive, useSetVialStatus, useSubculture } from '../api/mutations'
+import { useNotifyEscape, usePlace, usePreserve, useReportLoss, useRevive, useSetVialStatus, useSubculture } from '../api/mutations'
 import {
+  AUTHORITY_NAMES,
   type BoxChoice,
+  emptyEscapeNotice,
   emptyLossReport,
+  type EscapeAuthority,
+  type EscapeNoticeForm,
+  escapeNoticeSchema,
   emptyPreserve,
   DESTROYED_BY_RECORD,
   LOSS_DUTY,
@@ -281,6 +286,68 @@ export function LossReportDialog({ labId, strainId, vial, lostAt, open, onClose,
         <TextField
           label="Police reference"
           hint="As the police wrote it. Name no person."
+          autoComplete="off"
+          error={formState.errors.reference?.message}
+          {...register('reference')}
+        />
+        <TextField label="Reason" hint={REASON_HINT} multiline minRows={2} error={formState.errors.reason?.message} {...register('reason')} />
+      </Stack>
+    </ConfirmDialog>
+  )
+}
+
+type EscapeNoticeProps = LossReportProps & { authority: EscapeAuthority }
+
+/** Every loss of a VRAT or quarantine pest vial is an escape its authority is told of (#184). */
+const ESCAPE_SOURCES: Record<EscapeAuthority, string> = {
+  sujb: 'Act 281/2002 Sb., § 13 l): an escape of a highly risky agent is notified to SÚJB without undue delay.',
+  ukzuz: 'Regulation (EU) 2019/829, Art. 8(b): an escape of quarantine material is notified to ÚKZÚZ immediately.',
+}
+
+export function EscapeNoticeDialog({ labId, strainId, vial, lostAt, authority, open, onClose, onExited }: EscapeNoticeProps) {
+  const notify = useNotifyEscape(labId, strainId)
+  const formId = useId()
+  const [failure, setFailure] = useState<string>()
+  const { register, handleSubmit, formState, setError } = useForm<EscapeNoticeForm>({
+    resolver: zodResolver(escapeNoticeSchema),
+    defaultValues: emptyEscapeNotice(),
+  })
+  const name = AUTHORITY_NAMES[authority]
+  const onSubmit = handleSubmit((values) => {
+    setFailure(undefined)
+    notify.mutate(
+      { vialId: vial.public_id, lost_at: lostAt, authority, notified_on: values.notified_on, reference: values.reference.trim(), reason: values.reason.trim() },
+      {
+        onSuccess: onClose,
+        onError: (error) => setFailure(placeError(error, ['notified_on', 'reference', 'reason'], setError, vialError, 'reason')),
+      },
+    )
+  })
+  return (
+    <ConfirmDialog
+      open={open}
+      title={`Record the escape notice of vial ${vial.label} to ${name}`}
+      description={`${ESCAPE_SOURCES[authority]} A lost vial counts as an escape. Record when it was notified and the reference ${name} gave.`}
+      confirmLabel="Record notice"
+      form={formId}
+      pending={notify.isPending}
+      error={failure}
+      onClose={onClose}
+      onExited={onExited}
+    >
+      <Stack component="form" id={formId} onSubmit={onSubmit} noValidate aria-label="Escape notice" spacing={2} sx={{ mt: 2 }}>
+        <TextField
+          label="Notified on"
+          hint="YYYY-MM-DD"
+          autoComplete="off"
+          // oxlint-disable-next-line jsx-a11y/no-autofocus -- a form dialog opens on its first field (WAI-ARIA dialog)
+          autoFocus
+          error={formState.errors.notified_on?.message}
+          {...register('notified_on')}
+        />
+        <TextField
+          label={`${name} reference`}
+          hint="As the authority wrote it. Name no person."
           autoComplete="off"
           error={formState.errors.reference?.message}
           {...register('reference')}

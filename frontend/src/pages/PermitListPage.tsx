@@ -3,6 +3,7 @@ import { PageTitle, Typography } from '@/components/ui'
 import { LabGate } from '@/features/labs/components/LabGate'
 import { PermitList } from '@/features/permits/components/PermitList'
 import { GmoAuthorisations } from '@/features/permits/components/GmoAuthorisations'
+import { HealthNotices } from '@/features/permits/components/HealthNotices'
 import { Designations, RatNotices } from '@/features/permits/components/RatNotices'
 import { canSeePermits } from '@/lib/roles'
 
@@ -34,6 +35,15 @@ export function PermitListPage() {
                   preserved only 14 days after the notice that names it reached SÚJB, that day not counted: delivered on 1 December, handled from 15 December.
                 </Typography>
                 <RatNotices labId={labId} />
+                <Typography component="h2" variant="h5" sx={{ mt: 4, mb: 1 }}>
+                  Notices to the public health authority
+                </Typography>
+                <Typography sx={{ mb: 2 }}>
+                  A lab notifies the regional public health authority at least 30 days before it first uses agents of risk groups 2 to 4, for the workplace (act
+                  258/2000 Sb., § 41(1)). A strain of such a group is accepted, grown and preserved only 30 days after the notice that covers its group reached
+                  the authority, that day not counted: delivered on 1 December, used from 31 December.
+                </Typography>
+                <HealthNotices labId={labId} />
                 <Typography component="h2" variant="h5" sx={{ mt: 4, mb: 1 }}>
                   Reference or diagnostic workplaces
                 </Typography>

@@ -25,6 +25,8 @@ from cultures.audit.registry import (
     GMO_ORGANISM_ADDED,
     GMO_PERMIT_RENEWAL_DECIDED,
     GMO_PERMIT_RENEWAL_REQUESTED,
+    HEALTH_NOTICE_ADDED,
+    HEALTH_NOTICE_ENDED,
     LAB_AUTHORISATION_ADDED,
     LAB_AUTHORISATION_AGENTS_RECORDED,
     LAB_AUTHORISATION_ENDED,
@@ -42,6 +44,7 @@ from .models import (
     GMO_AUTHORISATION_UNIQUE,
     GMO_ORGANISM_UNIQUE,
     GMO_RENEWAL_UNIQUE,
+    HEALTH_NOTICE_UNIQUE,
     ISSUER_OF,
     RAT_NOTICE_UNIQUE,
     AuthorisationKind,
@@ -51,6 +54,7 @@ from .models import (
     GmoAuthorisationKind,
     GmoOrganism,
     GmoPermitRenewal,
+    HealthNotice,
     LabAuthorisation,
     LabGmo,
     PermitAgent,
@@ -870,5 +874,115 @@ def gmo_permit_renewal_decide(
                 },
                 lab_id=authorisation.lab_id,
             ),
+        )
+    return locked
+
+
+# --- the public health notice (#184) ---------------------------------------------------------
+
+HEALTH_NOTICE = "health_notice"
+HEALTH_NOTICE_TEXT = 100
+HEALTH_AUTHORITY_TEXT = 200
+
+
+class InvalidHealthNotice(DomainError):
+    default_code = "invalid_health_notice"
+
+
+def _health_text(value: str, attr: str, empty: str, limit: int) -> str:
+    text = " ".join(value.split())
+    if not text:
+        raise InvalidHealthNotice(empty, attr=attr)
+    if len(text) > limit:
+        raise InvalidHealthNotice(f"At most {limit} characters.", code="max_length", attr=attr)
+    return text
+
+
+def health_notice_create(
+    *,
+    lab: Lab,
+    workplace: Workplace,
+    notified_on: date,
+    reference: str,
+    authority: str,
+    highest_group: int,
+) -> HealthNotice:
+    """The lab's notice to the public health authority, delivered on `notified_on`, that
+    `workplace` will first use agents up to risk group `highest_group` (act 258/2000 Sb.,
+    § 41(1)). Strains of those groups are used there from its 30th day (policy.health_from)."""
+    reference = _health_text(
+        reference, "reference", "Enter the authority's reference of the notice.", HEALTH_NOTICE_TEXT
+    )
+    authority = _health_text(
+        authority, "authority", "Name the public health authority.", HEALTH_AUTHORITY_TEXT
+    )
+    if highest_group not in (2, 3, 4):
+        raise InvalidHealthNotice("Choose the highest risk group, 2 to 4.", attr="highest_group")
+    if workplace.lab_id != lab.pk:
+        raise InvalidHealthNotice("Choose a workplace of this lab.", attr="workplace")
+    if notified_on > permit_today():
+        raise InvalidHealthNotice("This date is in the future.", attr="notified_on")
+    with audited_atomic():
+        lock_lab(lab.pk)
+        notice = HealthNotice(
+            lab=lab,
+            workplace=workplace,
+            notified_on=notified_on,
+            reference=reference,
+            authority=authority,
+            highest_group=highest_group,
+        )
+        save_arbitrated(
+            notice,
+            {
+                HEALTH_NOTICE_UNIQUE: InvalidHealthNotice(
+                    "The lab has this notice recorded already.", code="unique", attr="reference"
+                )
+            },
+        )
+        record_event(
+            HEALTH_NOTICE_ADDED,
+            Change(
+                HEALTH_NOTICE,
+                notice.public_id,
+                {
+                    "workplace": [None, workplace.name],
+                    "notified_on": [None, notified_on.isoformat()],
+                    "reference": [None, reference],
+                    "authority": [None, authority],
+                    "highest_group": [None, highest_group],
+                },
+                lab_id=lab.pk,
+            ),
+        )
+    return notice
+
+
+def health_notice_end(*, notice: HealthNotice, ended_on: date, reason: str) -> HealthNotice:
+    """The notice stops covering its groups on `ended_on`: entered in error, or the workplace
+    stopped the work. The reason says why, never who."""
+    reason = reason.strip()
+    if not reason:
+        raise InvalidHealthNotice("Say why the notice ended.", attr="end_reason")
+    with audited_atomic():
+        lock_lab(notice.lab_id)
+        locked = HealthNotice.objects.select_for_update().filter(pk=notice.pk).first()
+        if locked is None:
+            raise NotFound
+        if locked.ended_on is not None:
+            raise AlreadyEnded("This notice has ended already.")
+        if ended_on < locked.notified_on:
+            raise InvalidHealthNotice("The end comes before the notice.", attr="ended_on")
+        locked.ended_on, locked.end_reason = ended_on, reason
+        locked.save(update_fields=["ended_on", "end_reason", "updated_at"])
+        record_event(
+            HEALTH_NOTICE_ENDED,
+            Change(
+                HEALTH_NOTICE,
+                locked.public_id,
+                {"ended_on": [None, ended_on.isoformat()]},
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
         )
     return locked

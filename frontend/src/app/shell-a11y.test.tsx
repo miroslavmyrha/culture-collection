@@ -40,6 +40,7 @@ const REQUESTERS = '/api/v1/labs/{lab_public_id}/requesters/'
 const MEDIA = '/api/v1/labs/{lab_public_id}/media/'
 const PERMITS = '/api/v1/labs/{lab_public_id}/permits/'
 const NOTICES = '/api/v1/labs/{lab_public_id}/rat-notices/'
+const HEALTH_NOTICES = '/api/v1/labs/{lab_public_id}/health-notices/'
 const DESIGNATIONS = '/api/v1/labs/{lab_public_id}/diagnostic-designations/'
 const GMO_AUTHORISATIONS = '/api/v1/labs/{lab_public_id}/gmo-authorisations/'
 const REVEALS = '/api/v1/labs/{public_id}/reveals/'
@@ -184,6 +185,7 @@ describe('page titles (WCAG 2.4.2)', () => {
         lab({ my_role: 'manager' }),
         mockApi('get', PERMITS, []),
         mockApi('get', NOTICES, []),
+        mockApi('get', HEALTH_NOTICES, []),
         mockApi('get', DESIGNATIONS, []),
         mockApi('get', GMO_AUTHORISATIONS, [])
       ),
@@ -197,6 +199,7 @@ describe('page titles (WCAG 2.4.2)', () => {
         mockApi('get', VRAT, []),
         mockApi('get', PERMITS, []),
         mockApi('get', NOTICES, []),
+        mockApi('get', HEALTH_NOTICES, []),
         mockApi('get', DESIGNATIONS, []),
         mockApi('get', GMO_AUTHORISATIONS, [])
       ),

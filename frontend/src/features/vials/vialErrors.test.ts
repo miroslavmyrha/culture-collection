@@ -63,6 +63,15 @@ const EXPECTED: [string, string, string][] = [
     'rat_notice_required',
     "No notice of the lab to SÚJB, made at least 14 days ago, covers this strain's RAT at this workplace: nothing new is grown or preserved from it until staff record one (act 281/2002 Sb., § 17a(1)).",
   ],
+  // #184: a strain of risk group 2 to 4 only under the lab's notice to the public health authority.
+  [
+    '422',
+    'health_notice_required',
+    "No notice of the lab to the public health authority, made at least 30 days ago, covers this strain's risk group at this workplace: nothing new is grown or preserved from it until staff record one (act 258/2000 Sb., § 41(1)).",
+  ],
+  // #184: an escape notice once, of a loss its authority owes.
+  ['409', 'escape_notified', 'The notice of this escape to this authority is recorded already. Reload to see it.'],
+  ['409', 'escape_not_due', 'Its strain was not of this authority when the vial was lost: no notice of an escape is due to it.'],
   [
     '422',
     'diagnostic_culture_overdue',

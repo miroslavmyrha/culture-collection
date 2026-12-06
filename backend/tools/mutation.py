@@ -127,6 +127,8 @@ EXTRA: dict[str, Area] = {
     "cultures/strains/services/restrictions.py": Area(
         (), _tests("strains", "test_list_entries.py")
     ),
+    # The escape notice of a lost vial lives beside the police report (#184).
+    "cultures/lineage/services/losses.py": Area((), _tests("lineage", "test_escape_notices.py")),
 }
 
 

@@ -28,6 +28,7 @@ from cultures.labs.querysets import LabScopedQuerySet
 AUTHORISATION_UNIQUE = "biosafety_labauthorisation_lab_kind_reference_uniq"
 PERMIT_AGENT_UNIQUE = "biosafety_permitagent_authorisation_entry_uniq"
 RAT_NOTICE_UNIQUE = "biosafety_ratnotice_lab_reference_uniq"
+HEALTH_NOTICE_UNIQUE = "biosafety_healthnotice_reference_once"
 RAT_NOTICE_AGENT_UNIQUE = "biosafety_ratnoticeagent_notice_entry_uniq"
 GMO_AUTHORISATION_UNIQUE = "biosafety_gmoauthorisation_lab_reference_uniq"
 GMO_ORGANISM_UNIQUE = "biosafety_gmoorganism_authorisation_gmo_uniq"
@@ -345,6 +346,64 @@ class DiagnosticDesignation(PublicModel):
 
     def __str__(self) -> str:
         return self.basis
+
+
+class HealthNotice(PublicModel):
+    """A lab's notice to the regional public health authority (krajská hygienická stanice) that
+    a workplace will first use biological agents of risk groups 2 to 4 (#184; act 258/2000 Sb.,
+    § 41(1): "Zaměstnavatel je povinen ohlásit příslušnému orgánu ochrany veřejného zdraví, že
+    budou poprvé používány biologické činitele skupin 2 až 4 ... nejméně 30 dnů před zahájením
+    práce a dále vždy, když dojde ke změně ohlášených údajů"). Mirek's decision of 2026-12-06
+    gates it like a RAT notice (#181): it belongs to a workplace and covers groups up to
+    `highest_group`; a strain of such a group is used there from the 30th day after delivery
+    (policy.require_health_notice). Never deleted; ended only with its reason."""
+
+    lab = models.ForeignKey(
+        Lab, on_delete=models.PROTECT, related_name="health_notices", db_index=False
+    )
+    workplace = models.ForeignKey("labs.Workplace", on_delete=models.PROTECT, related_name="+")
+    # The day the notice reached the authority, as the lab's copy or the receipt states it.
+    notified_on = models.DateField()
+    # The authority's reference of the notice (or the lab's own, when it gave none).
+    reference = models.CharField(max_length=100)
+    # The authority, as named on the notice ("KHS Jihomoravského kraje").
+    authority = models.CharField(max_length=200)
+    # The highest risk group the notice covers: 2, 3 or 4.
+    highest_group = models.PositiveSmallIntegerField()
+    ended_on = models.DateField(null=True, blank=True)
+    end_reason = models.TextField(blank=True)
+
+    objects = LabScopedQuerySet["HealthNotice"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["lab", "reference"], name=HEALTH_NOTICE_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(reference__regex=r"^\S(.*\S)?$"),
+                name="biosafety_healthnotice_reference_trimmed",
+            ),
+            models.CheckConstraint(
+                condition=Q(authority__regex=r"^\S(.*\S)?$"),
+                name="biosafety_healthnotice_authority_trimmed",
+            ),
+            models.CheckConstraint(
+                condition=Q(highest_group__gte=2, highest_group__lte=4),
+                name="biosafety_healthnotice_group_2_to_4",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True) | Q(ended_on__gte=F("notified_on")),
+                name="biosafety_healthnotice_ends_after_notice",
+            ),
+            models.CheckConstraint(
+                condition=Q(ended_on__isnull=True, end_reason="")
+                | Q(ended_on__isnull=False, end_reason__regex=r"\S"),
+                name="biosafety_healthnotice_end_has_reason",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.reference
 
 
 class LabGmo(PublicModel):

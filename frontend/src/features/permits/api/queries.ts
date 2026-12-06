@@ -46,3 +46,14 @@ export const gmoAuthorisationListOptions = (labId: string) =>
 export function useGmoAuthorisationList(labId: string) {
   return useQuery(gmoAuthorisationListOptions(labId))
 }
+
+/** The lab's notices to the public health authority (#184), read by managers like the permits. */
+export const healthNoticeListOptions = (labId: string) =>
+  queryOptions({
+    queryKey: permitKeys.healthNotices(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/health-notices/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+export function useHealthNoticeList(labId: string) {
+  return useQuery(healthNoticeListOptions(labId))
+}

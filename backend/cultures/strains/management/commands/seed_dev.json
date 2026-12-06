@@ -103,6 +103,9 @@
    "gmo_authorisations": [
      {"workplace": "Bacteriology suite", "reference": "MŽP/DEV/GMO/0001 (invented example)", "kind": "notification", "category": 1, "filed_on": "2023-01-16", "organisms": [["Escherichia coli K-12 pUC19 (invented example)", 1]]}
    ],
+   "health_notices": [
+     {"workplace": "Bacteriology suite", "reference": "KHS-JMK/2025/0118 (invented example)", "notified_on": "2025-02-03", "authority": "KHS Jihomoravského kraje (invented example)", "highest_group": 2}
+   ],
    "register_keeper": "curator"
   },
   {
@@ -189,6 +192,15 @@
       }
      ]
     }
+   ],
+   "workplaces": [
+    {
+     "name": "Mycology lab",
+     "location": "Example Street 1, room 201 (invented example)"
+    }
+   ],
+   "health_notices": [
+     {"workplace": "Mycology lab", "reference": "KHS-JMK/2025/0120 (invented example)", "notified_on": "2025-02-03", "authority": "KHS Jihomoravského kraje (invented example)", "highest_group": 2}
    ]
   },
   {
@@ -254,6 +266,9 @@
    "rat_notices": [
      {"workplace": "BSL-3 suite", "reference": "SÚJB/RAT/2026/0007 (invented example)", "notified_on": "2026-01-12", "agents": ["annex-2 I.II 3"]}
    ],
+   "health_notices": [
+     {"workplace": "BSL-3 suite", "reference": "KHS-JMK/2025/0119 (invented example)", "notified_on": "2025-02-03", "authority": "KHS Jihomoravského kraje (invented example)", "highest_group": 3}
+   ],
    "register_keeper": "curator"
   },
   {
@@ -305,6 +320,15 @@
       }
      ]
     }
+   ],
+   "workplaces": [
+    {
+     "name": "Environmental lab",
+     "location": "Example Street 1, room 202 (invented example)"
+    }
+   ],
+   "health_notices": [
+     {"workplace": "Environmental lab", "reference": "KHS-JMK/2025/0121 (invented example)", "notified_on": "2025-02-03", "authority": "KHS Jihomoravského kraje (invented example)", "highest_group": 2}
    ]
   }
  ],

@@ -33,6 +33,7 @@ from .models import (
     GmoAuthorisation,
     GmoOrganism,
     GmoPermitRenewal,
+    HealthNotice,
     LabAuthorisation,
     LabGmo,
     PermitAgent,
@@ -56,7 +57,11 @@ if TYPE_CHECKING:
     GmoOrganismFormBase = forms.ModelForm[GmoOrganism]
     LabGmoAdminBase = admin.ModelAdmin[LabGmo]
     RenewalAdminBase = admin.ModelAdmin[GmoPermitRenewal]
+    HealthFormBase = forms.ModelForm[HealthNotice]
+    HealthAdminBase = admin.ModelAdmin[HealthNotice]
 else:
+    HealthFormBase = forms.ModelForm
+    HealthAdminBase = admin.ModelAdmin
     AuthorisationFormBase = forms.ModelForm
     AuthorisationAdminBase = admin.ModelAdmin
     AgentFormBase = forms.ModelForm
@@ -393,6 +398,82 @@ class RatNoticeAdmin(NoticeAdminBase):
             return
         if data.get("ended_on") and "ended_on" in form.changed_data:
             services.rat_notice_end(
+                notice=obj, ended_on=data["ended_on"], reason=data.get("end_reason") or ""
+            )
+
+
+class HealthNoticeForm(HealthFormBase):
+    """A notice to the public health authority (#184); afterwards only its end."""
+
+    class Meta:
+        model = HealthNotice
+        fields = (
+            "lab",
+            "workplace",
+            "notified_on",
+            "reference",
+            "authority",
+            "highest_group",
+            "ended_on",
+            "end_reason",
+        )
+        help_texts = {
+            "notified_on": "The day the notice reached the authority. Strains of its groups are"
+            " used from the 30th day after it.",
+            "reference": "The authority's reference of the notice.",
+            "authority": "The public health authority, for example 'KHS Jihomoravského kraje'.",
+            "highest_group": "The highest risk group the notice covers: 2, 3 or 4.",
+            "end_reason": "Why the notice ended, for example 'entered in error'. Name no person.",
+        }
+
+
+@admin.register(HealthNotice)
+class HealthNoticeAdmin(HealthAdminBase):
+    form = HealthNoticeForm
+    list_display = ("lab", "workplace", "authority", "reference", "notified_on", "highest_group")
+    search_fields = ("reference", "authority", "lab__name", "lab__code")
+    ordering = ("lab__name", "-notified_on")
+    FIXED = ("lab", "workplace", "notified_on", "reference", "authority", "highest_group")
+
+    def get_fields(self, request: HttpRequest, obj: HealthNotice | None = None) -> tuple[str, ...]:
+        return self.FIXED if obj is None else (*self.FIXED, "ended_on", "end_reason")
+
+    def get_readonly_fields(
+        self, request: HttpRequest, obj: HealthNotice | None = None
+    ) -> list[str]:
+        if obj is None:
+            return []
+        fixed = list(self.FIXED)
+        return [*fixed, "ended_on", "end_reason"] if obj.ended_on is not None else fixed
+
+    def has_delete_permission(self, request: HttpRequest, obj: HealthNotice | None = None) -> bool:
+        return False
+
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        with _in_audit(request):
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(self, request: HttpRequest, obj: HealthNotice, form: Any, change: bool) -> None:
+        data = form.cleaned_data
+        if not change:
+            created = services.health_notice_create(
+                lab=data["lab"],
+                workplace=data["workplace"],
+                notified_on=data["notified_on"],
+                reference=data["reference"],
+                authority=data["authority"],
+                highest_group=data["highest_group"],
+            )
+            obj.pk, obj.public_id = created.pk, created.public_id
+            return
+        if data.get("ended_on") and "ended_on" in form.changed_data:
+            services.health_notice_end(
                 notice=obj, ended_on=data["ended_on"], reason=data.get("end_reason") or ""
             )
 

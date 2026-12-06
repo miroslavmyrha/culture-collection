@@ -13,6 +13,7 @@ from cultures.biosafety.models import (
     AuthorisationKind,
     GmoAuthorisation,
     GmoOrganism,
+    HealthNotice,
     LabGmo,
     RatNotice,
     RestrictionKind,
@@ -62,6 +63,9 @@ def test_every_kind_has_a_permission() -> None:
 # KIND_PERM that lets another role see a kind fails here, not only where the table is read.
 LOWEST: dict[Kind, Role] = {
     Kind.LOSS_TO_REPORT: Role.MANAGER,
+    # #184: the managers notify an escape and the public health authority.
+    Kind.ESCAPE_TO_NOTIFY: Role.MANAGER,
+    Kind.HEALTH_NOTICE_MISSING: Role.MANAGER,
     Kind.DEPOSIT_RECEIVED: Role.CURATOR,
     Kind.DEPOSIT_CHECKING: Role.CURATOR,
     Kind.BATCH_CHECKS_MISSING: Role.TECHNICIAN,
@@ -197,6 +201,7 @@ def make_one(
     soon = today + timedelta(days=5)
     return {
         Kind.LOSS_TO_REPORT: lost,
+        Kind.ESCAPE_TO_NOTIFY: lambda: escape(supply, mockia, curator),
         Kind.DEPOSIT_RECEIVED: lambda: void(make_deposit()),
         Kind.DEPOSIT_CHECKING: lambda: void(make_deposit("checking")),
         Kind.BATCH_CHECKS_MISSING: lambda: void(batch()),
@@ -223,6 +228,7 @@ def make_one(
         ),
         Kind.VIALS_UNDER_ENDED_PERMIT: under_ended,
         Kind.RAT_WITHOUT_NOTICE: no_notice,
+        Kind.HEALTH_NOTICE_MISSING: lambda: no_health_notice(supply, mockia, lab, curator),
         Kind.DIAGNOSTIC_CULTURE_DUE: diagnostic_due,
         Kind.GMO_WITHOUT_AUTHORISATION: lambda: no_gmo_authorisation(supply, mockia, lab, curator),
         Kind.GMO_PERMIT_EXPIRING: lambda: gmo_permit_expiring(lab),
@@ -231,6 +237,27 @@ def make_one(
         # #183: the test lab holds a GMO permit; a technician without a name handles its vials.
         Kind.GMO_HANDLER_WITHOUT_NAME: unnamed_handler,
     }
+
+
+def escape(supply: Supply, mockia: Taxon, curator: User) -> None:
+    """A quarantine pest's vial lost: an escape ÚKZÚZ is told of (#184)."""
+    strain = supply(mockia, restrictions=[PEST], release=False)
+    with as_actor(curator):
+        lineage.vial_transition(
+            access=access_for(curator),
+            vial=vials_of(Batch.objects.get(strain=strain))[0],
+            status=VialStatus.LOST,
+            reason="Not in its box.",
+        )
+
+
+def no_health_notice(supply: Supply, mockia: Taxon, lab: Lab, curator: User) -> None:
+    """A group 2 strain's vial, the lab's notice to the public health authority ended today
+    (#184)."""
+    supply(mockia, release=False, risk_group=2)
+    with as_actor(curator):
+        for notice in HealthNotice.objects.filter(lab=lab):
+            biosafety.health_notice_end(notice=notice, ended_on=permit_today(), reason="Ended.")
 
 
 def no_gmo_authorisation(supply: Supply, mockia: Taxon, lab: Lab, curator: User) -> None:

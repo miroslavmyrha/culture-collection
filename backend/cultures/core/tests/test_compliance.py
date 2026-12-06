@@ -215,8 +215,6 @@ def rule_problems(entry: Entry, index: MarkerIndex, backend: Path) -> list[str]:
 # duty into rules, and then the line goes.
 DUTY_ISSUES = {
     "D-12": "#183",
-    "D-15": "#184",
-    "D-16": "#184",
     "D-17": "#329",
     "D-18": "#330",
 }

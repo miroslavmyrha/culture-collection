@@ -28,6 +28,9 @@ export const RAT_NOTICE_REQUIRED =
 export const DIAGNOSTIC_CULTURE_OVERDUE = 'The 30 days a culture from a diagnostic sample may be held without a notice are over.'
 export const DIAGNOSTIC_DESIGNATION_REQUIRED =
   'Only a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice. Untick it, or staff record the designation.'
+/** #184: act 258/2000 Sb., § 41(1). */
+export const HEALTH_NOTICE_REQUIRED =
+  'No notice of this lab to the public health authority, made at least 30 days ago, covers this risk group. Staff record the notice; until 30 days after it, a strain of this group cannot be added.'
 export const AGENT_REFUSED = 'No valid permit of this lab covers this agent.'
 /** #182: a GMO only under the lab's authorisation for its contained use that names it, of its category, in force today. */
 export const GMO_AUTHORISATION_REQUIRED =
@@ -73,6 +76,7 @@ export const STRAIN_ERRORS: ErrorTable = {
   '422:diagnostic_culture_overdue': DIAGNOSTIC_CULTURE_OVERDUE,
   '422:diagnostic_designation_required': DIAGNOSTIC_DESIGNATION_REQUIRED,
   '422:gmo_authorisation_required': GMO_AUTHORISATION_REQUIRED,
+  '422:health_notice_required': HEALTH_NOTICE_REQUIRED,
   '*:risk_group_4_refused': RISK_GROUP_4_REFUSED,
   '*:risk_group_above_box_cap': RISK_GROUP_ABOVE_BOX_CAP,
   '409:accession_taken': 'Another strain took this number at the same moment. Save again.',

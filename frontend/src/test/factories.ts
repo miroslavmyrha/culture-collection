@@ -342,6 +342,7 @@ export function makeVial(overrides: Partial<VialRow> = {}): VialRow {
     barcode: null,
     status: 'available',
     status_changed_at: null,
+    escape_notices: [],
     placed: false,
     location: null,
     location_masked: false,

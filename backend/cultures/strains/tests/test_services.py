@@ -14,12 +14,14 @@ from model_bakery import baker
 
 from cultures.audit.context import AuditContext, MissingAuditContext
 from cultures.audit.models import AuditEvent, RowChange
+from cultures.biosafety import services as biosafety_services
 from cultures.biosafety.models import (
     AuthorisationKind,
     DiagnosticDesignation,
     GmoAuthorisation,
     GmoAuthorisationKind,
     GmoOrganism,
+    HealthNotice,
     LabGmo,
     RatNotice,
     RestrictionKind,
@@ -31,6 +33,7 @@ from cultures.biosafety.policy import (
     DiagnosticCultureOverdue,
     DiagnosticDesignationRequired,
     GmoAuthorisationRequired,
+    HealthNoticeRequired,
     NoticeRequired,
     permit_today,
 )
@@ -1196,3 +1199,26 @@ def test_an_added_gmo_above_the_category_it_is_named_with_is_refused(
         "gmo",
     )
     assert str(error.detail).startswith("Low GMO (invented example) is of risk category 2")
+
+
+# #184: the notice to the public health authority (act 258/2000 Sb., § 41(1)).
+
+
+@pytest.mark.rule("R-KHS-01")
+def test_an_accession_of_group_2_needs_the_labs_health_notice(
+    as_curator: AuditContext, curator_access: Access, lab: Lab, exempli: Taxon
+) -> None:
+    for notice in HealthNotice.objects.filter(lab=lab):
+        biosafety_services.health_notice_end(
+            notice=notice, ended_on=date(2020, 1, 1), reason="Entered in error."
+        )
+    error = refused(
+        HealthNoticeRequired,
+        "health_notice_required",
+        lambda: create(curator_access, lab, exempli, risk_group=2),
+        "risk_group",
+    )
+    assert error.detail == (
+        "No notice of the lab to the public health authority covers risk group 2 at any workplace."
+    )
+    assert create(curator_access, lab, exempli, risk_group=1).risk_group == 1

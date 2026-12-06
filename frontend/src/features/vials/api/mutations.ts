@@ -68,6 +68,13 @@ export function useReportLoss(labId: string, strainId: string) {
   )
 }
 
+/** Records that the loss of a VRAT or quarantine pest vial was notified to its authority as an escape (#184), managers only. */
+export function useNotifyEscape(labId: string, strainId: string) {
+  return useStrainWrite(labId, strainId, ({ vialId, ...body }: Schemas['EscapeNoticeInputRequest'] & { vialId: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/escape-notice/', { params: vial(labId, vialId), body })),
+  )
+}
+
 export function useRevive(labId: string, strainId: string) {
   return useStrainWrite(labId, strainId, ({ vialId, growth }: { vialId: string; growth: GrowthBody | undefined }) =>
     unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/revive/', { params: vial(labId, vialId), body: growth ? { growth } : {} })),

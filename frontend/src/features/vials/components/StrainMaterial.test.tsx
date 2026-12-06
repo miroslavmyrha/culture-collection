@@ -684,6 +684,42 @@ describe('StrainMaterial', () => {
     })
   })
 
+  it('shows the escape notice a lost VRAT vial owes and a manager records it (#184)', async () => {
+    const due = makeVial({
+      label: 'MYC 42 / 1 / 8',
+      status: 'lost',
+      status_changed_at: '2026-10-02T10:00:00.123456Z',
+      escape_notices: [{ authority: 'sujb', notified_on: null, reference: null }],
+    })
+    mockMaterial([due])
+    const calls = mockApi('post', '/api/v1/labs/{lab_public_id}/vials/{public_id}/escape-notice/', {
+      ...due,
+      escape_notices: [{ authority: 'sujb', notified_on: '2026-10-02', reference: 'SÚJB-ESC-1' }],
+    })
+    await renderWithProviders(<Material canHandle lossReported kinds={['cz_vrat']} canReportLoss />)
+    const vials = await screen.findByRole('table', { name: 'Vials' })
+    expect(within(vials).getAllByRole('row')[1]).toHaveTextContent('LostEscape not notified to SÚJB yet')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Actions for vial MYC 42 / 1 / 8' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Record the escape notice to SÚJB' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Record the escape notice of vial MYC 42 / 1 / 8 to SÚJB' })
+    expect(dialog).toHaveAccessibleDescription(/Act 281\/2002 Sb\., § 13 l\)/)
+    const day = within(dialog).getByRole('textbox', { name: 'Notified on' })
+    await user.clear(day)
+    await user.type(day, '2026-10-02')
+    await user.type(within(dialog).getByRole('textbox', { name: 'SÚJB reference' }), ' SÚJB-ESC-1 ')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Notified by the data box.')
+    await user.click(within(dialog).getByRole('button', { name: 'Record notice' }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(calls[0]?.body).toEqual({
+      lost_at: '2026-10-02T10:00:00.123456Z',
+      authority: 'sujb',
+      notified_on: '2026-10-02',
+      reference: 'SÚJB-ESC-1',
+      reason: 'Notified by the data box.',
+    })
+  })
+
   it('offers the record of a police report to managers only (#159)', async () => {
     const due = makeVial({
       label: 'MYC 42 / 1 / 6',

@@ -141,6 +141,19 @@ class LossReported(Conflict):
     default_detail = "The report of this loss is recorded already."
 
 
+class EscapeNotDue(Conflict):
+    default_code = "escape_not_due"
+    default_detail = (
+        "Its strain was not a highly risky agent or a quarantine pest of this authority when the"
+        " vial was lost: no notice of an escape is due to it."
+    )
+
+
+class EscapeNotified(Conflict):
+    default_code = "escape_notified"
+    default_detail = "The notice of this escape to this authority is recorded already."
+
+
 # The destruction record (#160).
 
 

@@ -212,6 +212,23 @@ describe('StrainFactsForm', () => {
     }
   })
 
+  it('shows the missing notice to the public health authority on the risk group, focused, in its own words (#184)', async () => {
+    mockApiError('post', PATH, 422, {
+      ...problem(422, { code: 'health_notice_required', detail: 'server words' }),
+      errors: [{ attr: 'risk_group', code: 'health_notice_required', detail: 'server words' }],
+    })
+    const { user } = await setup()
+    await fillRequired(user)
+    await user.selectOptions(select('Risk group'), '2')
+    await submit(user)
+    await waitFor(() => expect(select('Risk group')).toHaveAttribute('aria-invalid', 'true'))
+    expect(select('Risk group')).toHaveAccessibleDescription(
+      /No notice of this lab to the public health authority, made at least 30 days ago, covers this risk group\. Staff record the notice; until 30 days after it, a strain of this group cannot be added\.$/,
+    )
+    expect(select('Risk group')).toHaveFocus()
+    expect(screen.queryByText('server words')).not.toBeInTheDocument()
+  })
+
   it('shows the risk group 4 refusal on the risk group, focused, in its own words', async () => {
     // The domain code on top, as the API sends it for this refusal.
     mockApiError('post', PATH, 400, {

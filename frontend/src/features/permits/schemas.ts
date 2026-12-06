@@ -63,6 +63,22 @@ export const noticeDetail = (n: RatNotice): string => {
 export const designationLine = (d: Designation): string =>
   `${d.workplace}: ${d.basis}, from ${d.valid_from}${d.ended_on ? `, ended on ${d.ended_on}: ${d.end_reason}` : ''}.`
 
+export type HealthNotice = components['schemas']['HealthNoticeOutput']
+
+/** Where a notice to the public health authority stands today (#184): its groups are used from the 30th day after it. */
+export const HEALTH_STANDING_LABELS: Record<RatNoticeStanding, string> = {
+  waiting: 'Waiting for its 30 days',
+  in_force: 'In force',
+  ended: 'Ended',
+}
+
+/** The sentence under a health notice's status: from when its groups are used, or when it ended and why. */
+export const healthDetail = (n: HealthNotice): string => {
+  if (n.standing !== 'ended') return `Strains up to risk group ${n.highest_group} are used from ${n.used_from}.`
+  const reason = n.end_reason.trim()
+  return `Ended on ${n.ended_on ?? ''}: ${reason}${reason.endsWith('.') ? '' : '.'}`
+}
+
 export type GmoAuthorisation = components['schemas']['GmoAuthorisationOutput']
 export type GmoAuthorisationStanding = components['schemas']['GmoAuthorisationStanding']
 

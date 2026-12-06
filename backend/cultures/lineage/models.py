@@ -19,6 +19,7 @@ from django.db.models.lookups import Exact
 
 from cultures.biosafety.models import (
     DestructionMethod,
+    Issuer,
     LabAuthorisation,
     QuantityUnit,
     RestrictionKind,
@@ -582,6 +583,56 @@ class VialLossReport(PublicModel):
 
     def __str__(self) -> str:
         return f"loss report of {self.vial_id}"
+
+
+# #184: every loss of a VRAT vial is an escape SÚJB is told of (act 281/2002 Sb., § 13 l)), and of a
+# quarantine pest vial one ÚKZÚZ is told of (Regulation (EU) 2019/829, Art. 8(b)): Mirek's
+# decision of 2026-12-06. A strain that is both owes both.
+ESCAPE_NOTIFIED_KINDS: dict[str, str] = {
+    RestrictionKind.CZ_VRAT: Issuer.SUJB,
+    RestrictionKind.QUARANTINE_PEST: Issuer.UKZUZ,
+}
+ESCAPE_NOTICE_ONE_PER_LOSS = "lineage_vialescapenotice_one_per_loss"
+
+
+class VialEscapeNotice(PublicModel):
+    """That the loss of a VRAT or quarantine pest vial was notified to its authority as an escape
+    (#184): SÚJB without undue delay (act 281/2002 Sb., § 13 l)), ÚKZÚZ immediately (Regulation
+    (EU) 2019/829, Art. 8(b)). The Czech day and the authority's reference, one per loss and
+    authority, the loss named as in VialLossReport. Added once, never changed or deleted (the
+    trigger). The reason is the event's."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+")
+    # No index of its own: the unique (vial, lost_at, authority) leads with it.
+    vial = models.ForeignKey(
+        Vial, on_delete=models.PROTECT, related_name="escape_notices", db_index=False
+    )
+    lost_at = models.DateTimeField()
+    authority = models.CharField(max_length=10, choices=Issuer.choices)
+    notified_on = models.DateField()
+    # The reference the authority gave the notice. Names no person.
+    reference = models.CharField(max_length=100)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField()
+
+    objects = LabScopedQuerySet["VialEscapeNotice"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["vial", "lost_at", "authority"], name=ESCAPE_NOTICE_ONE_PER_LOSS
+            ),
+            models.CheckConstraint(
+                condition=Q(reference__regex=TRIMMED),
+                name="lineage_vialescapenotice_reference_trimmed",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"escape notice of {self.vial_id} to {self.authority}"
 
 
 # The destruction of material (#160, ADR 0008 and ADR 0009 amendments of 2026-11-03; study s12,

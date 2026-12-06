@@ -13,6 +13,7 @@ export { actorLabel, moment } from '@/lib/activity'
 /** The heading of each group on Home, in the server's order (overview/selectors.py, Kind). */
 export const KIND_TITLES: Record<Kind, string> = {
   loss_to_report: 'Losses to report to the police',
+  escape_to_notify: 'Escapes to notify to SÚJB or ÚKZÚZ',
   deposit_received: 'Deposits received',
   deposit_checking: 'Deposits in checking',
   batch_checks_missing: 'Batches waiting for their checks',
@@ -26,6 +27,7 @@ export const KIND_TITLES: Record<Kind, string> = {
   lab_permit_agents_missing: 'Lab permits without their agents',
   vials_under_ended_permit: 'Vials held after their permit ended',
   rat_without_notice: 'RAT held without a notice to SÚJB',
+  health_notice_missing: 'Risk group 2 to 4 held without a notice to the public health authority',
   gmo_without_authorisation: 'GMO held without an authorisation for contained use',
   gmo_permit_expiring: 'GMO permits near their last day',
   diagnostic_culture_due: 'Diagnostic cultures at the end of their 30 days',

@@ -45,6 +45,8 @@ from cultures.biosafety.models import (
     GmoAuthorisation,
     GmoAuthorisationKind,
     GmoOrganism,
+    HealthNotice,
+    Issuer,
     LabAuthorisation,
     PermitAgent,
     RatNoticeAgent,
@@ -92,7 +94,13 @@ from cultures.lineage.models import (
     Vial,
     VialStatus,
 )
-from cultures.lineage.selectors import latest_result, loss_reports_of_this_loss, reportable_loss
+from cultures.lineage.selectors import (
+    escape_due,
+    escape_notices_of_this_loss,
+    latest_result,
+    loss_reports_of_this_loss,
+    reportable_loss,
+)
 from cultures.storage.selectors import free_positions
 from cultures.strains.models import Strain, StrainRestriction
 from cultures.strains.selectors import diagnostic_start
@@ -114,6 +122,7 @@ class Kind(StrEnum):
     destruction and its confirmation."""
 
     LOSS_TO_REPORT = "loss_to_report"
+    ESCAPE_TO_NOTIFY = "escape_to_notify"
     DEPOSIT_RECEIVED = "deposit_received"
     DEPOSIT_CHECKING = "deposit_checking"
     BATCH_CHECKS_MISSING = "batch_checks_missing"
@@ -127,6 +136,7 @@ class Kind(StrEnum):
     LAB_PERMIT_AGENTS_MISSING = "lab_permit_agents_missing"
     VIALS_UNDER_ENDED_PERMIT = "vials_under_ended_permit"
     RAT_WITHOUT_NOTICE = "rat_without_notice"
+    HEALTH_NOTICE_MISSING = "health_notice_missing"
     GMO_WITHOUT_AUTHORISATION = "gmo_without_authorisation"
     GMO_PERMIT_EXPIRING = "gmo_permit_expiring"
     DIAGNOSTIC_CULTURE_DUE = "diagnostic_culture_due"
@@ -142,6 +152,8 @@ class Kind(StrEnum):
 KIND_PERM: dict[Kind, Perm] = {
     # Act 281/2002 Sb., § 5(5) (#159): the managers answer to the authority, as for a permit.
     Kind.LOSS_TO_REPORT: Perm.APPROVE_REGULATED,
+    # #184: every loss of a VRAT or quarantine pest vial is an escape its authority is told of.
+    Kind.ESCAPE_TO_NOTIFY: Perm.APPROVE_REGULATED,
     Kind.DEPOSIT_RECEIVED: Perm.MANAGE_DEPOSITS,
     Kind.DEPOSIT_CHECKING: Perm.MANAGE_DEPOSITS,
     Kind.BATCH_CHECKS_MISSING: Perm.HANDLE_VIALS,
@@ -161,6 +173,9 @@ KIND_PERM: dict[Kind, Perm] = {
     # run out (act 281/2002 Sb., § 17a(1), (4) b)): the managers answer to SÚJB for both.
     Kind.RAT_WITHOUT_NOTICE: Perm.APPROVE_REGULATED,
     Kind.DIAGNOSTIC_CULTURE_DUE: Perm.APPROVE_REGULATED,
+    # #184: a strain of risk group 2 to 4 held with no notice to the public health authority
+    # (act 258/2000 Sb., § 41(1)).
+    Kind.HEALTH_NOTICE_MISSING: Perm.APPROVE_REGULATED,
     # #182: a GMO held with no authorisation for its contained use, and a GMO permit whose last
     # day comes within 90 days (act 78/2004 Sb., § 4(2), § 16c(4)): the managers answer for both.
     Kind.GMO_WITHOUT_AUTHORISATION: Perm.APPROVE_REGULATED,
@@ -651,6 +666,49 @@ def _rat_without_notice(access: Access, today: date) -> list[tuple[Item, int]]:
     return items
 
 
+def _health_notice_missing(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Vials of a strain of risk group 2 to 4 the lab holds that no notice to the public health
+    authority in force covers (#184, act 258/2000 Sb., § 41(1)): nothing new is done with them
+    until staff record the notice. One item per strain."""
+    scoped = _scoped(Vial, access, [Kind.HEALTH_NOTICE_MISSING])
+    if scoped is None:
+        return []
+    covering = HealthNotice.objects.filter(
+        lab_id=OuterRef("lab_id"),
+        notified_on__lte=today,
+        highest_group__gte=OuterRef("batch__strain__risk_group"),
+    ).filter(Q(ended_on__isnull=True) | Q(ended_on__gt=today))
+    rows = list(
+        scoped.filter(status__in=sorted(HELD), batch__strain__risk_group__gte=2)
+        .exclude(Exists(covering))
+        .values(
+            "lab_id",
+            "batch__strain__public_id",
+            "batch__strain__accession_number",
+            "batch__strain__risk_group",
+        )
+        .annotate(vials=Count("pk"), since=Min("created_at"))
+        .order_by("since", "batch__strain__accession_number")
+    )
+    items = []
+    for row in rows[:WAITING_LIMIT]:
+        vials = row["vials"]
+        item = Item(
+            Kind.HEALTH_NOTICE_MISSING,
+            row["lab_id"],
+            row["batch__strain__accession_number"] or "A strain without a number",
+            f"{vials} vial{'s' if vials != 1 else ''} of risk group"
+            f" {row['batch__strain__risk_group']} no notice to the public health authority"
+            " covers: staff record the notice; until then nothing new is done with it (act"
+            " 258/2000 Sb., § 41(1))",
+            row["since"],
+            Target.STRAIN,
+            row["batch__strain__public_id"],
+        )
+        items.append((item, len(rows)))
+    return items
+
+
 def _diagnostic_due(row: Any, today: date) -> tuple[date, int, int, UUID, Strain] | None:
     """One strain's diagnostic culture when its last day without a notice is within
     DIAGNOSTIC_WARN_DAYS or past: (last day, lab, vials, strain id, strain)."""
@@ -916,6 +974,46 @@ def _losses_to_report(access: Access) -> list[tuple[Item, int]]:
     return items
 
 
+ESCAPE_TEXT = {
+    Issuer.SUJB: "Lost, so escaped: notify SÚJB without undue delay (act 281/2002 Sb., § 13 l)),"
+    " then record the day and the reference",
+    Issuer.UKZUZ: "Lost, so escaped: notify ÚKZÚZ immediately (Regulation (EU) 2019/829,"
+    " Art. 8(b)), then record the day and the reference",
+}
+
+
+def _escapes_to_notify(access: Access) -> list[tuple[Item, int]]:
+    """Vials lost while their strain was a VRAT or a quarantine pest whose notice of the escape
+    is not recorded (#184, lineage.selectors.escape_due), one item per vial and authority, the
+    oldest loss first."""
+    scoped = _scoped(Vial, access, [Kind.ESCAPE_TO_NOTIFY])
+    if scoped is None:
+        return []
+    items = []
+    for authority, text in ESCAPE_TEXT.items():
+        rows = _capped(
+            scoped.filter(escape_due(authority))
+            .exclude(Exists(escape_notices_of_this_loss(authority)))
+            .select_related("batch__strain"),
+            partition=[],
+            order=[F("status_changed_at").asc(), F("pk").asc()],
+        )
+        for v in rows:
+            strain = v.batch.strain
+            item = Item(
+                Kind.ESCAPE_TO_NOTIFY,
+                v.lab_id,
+                f"{_number(strain)} / {v.batch.number} / {v.seq}",
+                text,
+                v.status_changed_at,
+                Target.STRAIN,
+                strain.public_id,
+                vial_id=v.public_id,
+            )
+            items.append((item, vars(v)["total"]))
+    return items
+
+
 def _lines_waiting(count: int) -> str:
     return f"{count} {'line waits' if count == 1 else 'lines wait'} for a keeper's signature"
 
@@ -1070,12 +1168,14 @@ def waiting(*, access: Access) -> list[Group]:
             *_permits_without_agents(access, today),
             *_vials_under_ended_permits(access, today),
             *_rat_without_notice(access, today),
+            *_health_notice_missing(access, today),
             *_diagnostic_cultures_due(access, today),
             *_gmo_without_authorisation(access, today),
             *_gmo_permits_expiring(access, today),
             *_vials_to_destroy(access),
             *_destructions_to_confirm(access),
             *_losses_to_report(access),
+            *_escapes_to_notify(access),
             *_register_to_sign(access, keeps),
             *_gmo_diary_to_sign(access, keeps),
             *_gmo_handlers_without_name(access),
