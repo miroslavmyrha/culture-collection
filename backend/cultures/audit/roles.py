@@ -155,6 +155,8 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     "labs_registerkeeper": ("SELECT", "INSERT", "UPDATE"),
     "lineage_registersheet": ("SELECT", "INSERT", "UPDATE"),
     "lineage_registerline": ("SELECT", "INSERT", "UPDATE"),
+    "lineage_gmodiary": ("SELECT", "INSERT", "UPDATE"),
+    "lineage_gmodiaryentry": ("SELECT", "INSERT", "UPDATE"),
     # Storage units are retired, never deleted: events and, from #16, placements point at
     # them. Box types are referenced by boxes. A trigger refuses deletes too.
     "storage_boxtype": ("SELECT", "INSERT", "UPDATE"),

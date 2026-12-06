@@ -243,6 +243,8 @@ E2E_RAT_NOTICE = "SÚJB/RAT/2026/0042 (invented example)"
 # names: the specs that accession a GMO name it so.
 E2E_GMO_NOTIFICATION = "MŽP/GMO/2026/0042 (invented example)"
 E2E_GMO = "Escherichia coli K-12 pUC19 (invented example)"
+# #183: the handling its diary describes.
+E2E_GMO_HANDLING = "Cloning of a reporter gene in E. coli K-12, category 1 (invented example)."
 STANDARD = "bacillus-subtilis-168"
 MTA = seed_deposits.SeedMta(
     "Standard MTA (invented example)",
@@ -333,7 +335,7 @@ class Command(BaseCommand):
                 agents=(TETANI_CODES[1], PERFRINGENS_CODES[1]),
             )
             # #182: and the ministry of its GMO, of category 1, for that workplace.
-            seed_biosafety.gmo_authorisation(
+            notification = seed_biosafety.gmo_authorisation(
                 lab,
                 place,
                 reference=E2E_GMO_NOTIFICATION,
@@ -344,6 +346,17 @@ class Command(BaseCommand):
             )
             seed_labs.register_keeper(
                 lab, User.objects.get(username=CURATOR), by=user, reason=KEEPER_REASON
+            )
+            # #183: the GMO notification's diary, its handling described and one inspection the
+            # curator writes and signs (only the curator gets a name: the other specs read the
+            # rest by username).
+            # e2e-user, the manager, accessions GMO in the specs: the diary keeps its name too.
+            seed_lineage.named(user, "Martin", "Ukázkový")
+            seed_lineage.gmo_diary(
+                notification,
+                keeper=User.objects.get(username=CURATOR),
+                writer=User.objects.get(username=CURATOR),
+                description=E2E_GMO_HANDLING,
             )
             self._regulated(
                 lab, curator=User.objects.get(username=CURATOR), manager=user, approver=approver

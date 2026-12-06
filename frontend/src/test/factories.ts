@@ -958,3 +958,55 @@ export function makeRegisterLine(overrides: Partial<RegisterLineRow> = {}): Regi
     ...overrides,
   }
 }
+
+type GmoDiaryRow = components['schemas']['GmoDiaryOutput']
+type GmoDiaryEntryRow = components['schemas']['GmoDiaryEntryOutput']
+
+export function makeGmoDiary(overrides: Partial<GmoDiaryRow> = {}): GmoDiaryRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    authorisation: uuid(n + 1000),
+    reference: 'MZP/2026/7',
+    category: 2,
+    workplace: 'BSL-2 suite',
+    workplace_location: 'Example Street 1',
+    description: 'Cloning in E. coli K-12 (invented).',
+    described_by_name: 'Klára Klíčová',
+    entry_count: 2,
+    unsigned: 1,
+    closed_on: null,
+    final_report: '',
+    assessment: '',
+    closed_by_name: '',
+    keep_until: null,
+    can_sign: false,
+    created_at: '2026-12-01T09:00:00Z',
+    ...overrides,
+  }
+}
+
+export function makeGmoDiaryEntry(overrides: Partial<GmoDiaryEntryRow> = {}): GmoDiaryEntryRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    diary: uuid(1),
+    number: 1,
+    kind: 'movement',
+    entered_on: '2026-12-01',
+    text: 'Accessioned as MYC 1',
+    result: '',
+    reason: '',
+    occurred_on: null,
+    strain: 'MYC 1',
+    gmo: 'E. coli K-12 pUC19 (invented)',
+    vials: 0,
+    received: true,
+    corrects: null,
+    decided_by_name: '',
+    written_by_name: 'Tomáš Vzorový',
+    signed_by_name: '',
+    signed_at: null,
+    ...overrides,
+  }
+}

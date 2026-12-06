@@ -282,6 +282,15 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "rat_notice_added",  # #181: the lab's notice to SÚJB of its two RAT
         "gmo_authorisation_added",  # #182: and its notification of contained use of its GMO
         "register_keeper_designated",
+        # #183: the manager and the curator get invented names (the diary keeps the names of who
+        # moves and signs), then the notification's diary, its handling described, one
+        # inspection written and signed.
+        "user_changed",
+        "user_changed",
+        "gmo_diary_opened",
+        "gmo_diary_described",
+        "gmo_diary_entry_written",
+        "gmo_diary_entry_signed",
         "deposit_received",
         "deposit_check_started",
         "strain_created",

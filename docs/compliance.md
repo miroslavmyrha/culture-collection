@@ -811,6 +811,81 @@ and the rules and duties it decides are changed in the same commit.
   so it stops until a curator ends its restriction and records it again with the GMO picked from
   the list (kept by Mirek on 2026-12-03).
 
+#### R-GMO-08 Every movement of a GMO's material writes an entry in its authorisation's diary
+
+- Kind: law
+- Source: decree 209/2004 Sb., § 8(3) a), b), f); act 78/2004 Sb., § 19 b)
+- Quote: „Provozní deník, který se vede v průběhu nakládání s geneticky modifikovanými organismy, obsahuje a) popis nakládání s geneticky modifikovanými organismy, b) údaje o průběhu nakládání s geneticky modifikovanými organismy, zejména každou odlišnost od popisu uvedeného v písmenu a), ... f) datum každého záznamu, jméno a podpis osoby, která jej provedla.“ and „vést dokumentaci o nakládání s geneticky modifikovanými organismy pro každé pracoviště“
+- English: the operating diary, kept during the handling, holds the description of the handling,
+  its course and every deviation from the description, and the day, name and signature of each
+  entry; the documentation is kept per workplace.
+- Code: `backend/cultures/lineage/services/diary.py::diary_movement_locked`, `backend/cultures/lineage/services/diary.py::diary_accession_locked`, `backend/cultures/lineage/services/diary.py::diary_transfer_locked`, `backend/cultures/lineage/services/diary.py::gmo_diary_describe`
+- Tests: `backend/cultures/lineage/tests/test_gmo_diary.py::test_an_accession_and_a_preservation_write_their_entries_in_the_authorisations_diary`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_material_leaving_writes_an_issue_entry`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_the_handling_is_described_once_by_a_keeper`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_a_gmo_vial_moved_to_another_workplace_leaves_one_diary_and_enters_the_other`
+- How: one diary per GMO authorisation (#182), so per workplace (Mirek's decision of
+  2026-12-05). A GMO strain's accession and every movement of its vials (preservation, a revival
+  or passage that uses vials, shipment, loss, destruction, entered in error) write an entry by
+  themselves, in the transaction of the movement and beside its SÚJB register lines: the day, the
+  strain, its GMO, the vials and their direction, and who moved them. The entry goes in the
+  diary of each authorisation that names the GMO at the vials' workplace and covers it, or, for
+  material no authorisation covers any more (shipment and destruction stay open, R-GMO-07), the
+  latest that named it.
+  A vial moved to another workplace, another contained space, writes "moved to" in the old
+  authorisation's diary and "moved from" in the new one's, in the move's transaction, like the
+  register's transfer lines (Mirek's decision of 2026-12-06). A keeper writes the description of the handling once; a later change is
+  a deviation entry (§ 8(5)).
+
+#### R-GMO-09 People write inspections, incidents, deviations and primary data
+
+- Kind: law
+- Source: decree 209/2004 Sb., § 8(3) b) to e), (5)
+- Quote: „c) primární údaje získané během nakládání s geneticky modifikovanými organismy, d) zápisy o veškerých provedených inspekcích, kontrolách a jejich výsledcích, e) zápisy o veškerých mimořádných událostech a haváriích“ and „Pokud během nakládání s geneticky modifikovanými organismy dojde ke změně oproti popisu nakládání, je třeba uvést v provozním deníku důvod změny a datum, kdy bylo o změně rozhodnuto nebo kdy nastala.“
+- English: the diary holds primary data, every inspection and check with its result, and every
+  incident and accident; a change from the description is entered with its reason and the day it
+  was decided or happened.
+- Code: `backend/cultures/lineage/services/diary.py::gmo_diary_entry_write`
+- Tests: `backend/cultures/lineage/tests/test_gmo_diary.py::test_people_write_inspections_incidents_deviations_and_data`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_a_manual_entry_takes_the_fields_of_its_kind`
+- How: a member who handles the lab's vials, or a register keeper, writes an entry of one of
+  four kinds: an inspection with its result, an incident, a deviation with its reason and day, or
+  primary data and notes. Each kind takes only its fields.
+
+#### R-GMO-10 A register keeper signs each entry; a correction keeps the original readable
+
+- Kind: law
+- Source: decree 209/2004 Sb., § 8(3) f), (6), (7); decision of 2026-12-05 (signed like the SÚJB register)
+- Quote: „V záznamu musí být uvedeno jméno a podpis osoby, která záznam učinila, a datum záznamu. Jakékoli změny v původních údajích ... se zapisují tak, aby byl čitelný původní záznam, v takovém případě musí být připojen důvod změny údaje, jméno a podpis osoby, která o změně rozhodla a která změnu provedla, a datum“
+- English: an entry carries the name and signature of who made it and its day; a change keeps the
+  original readable and states the reason, who decided it, who made it and the day.
+- Code: `backend/cultures/lineage/services/diary.py::gmo_diary_entry_sign`, `backend/cultures/lineage/services/diary.py::gmo_diary_entry_correct`, `backend/cultures/overview/selectors.py::_gmo_handlers_without_name`
+- Tests: `backend/cultures/lineage/tests/test_gmo_diary.py::test_a_register_keeper_signs_each_entry_once_in_any_order`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_a_correction_names_the_entry_and_keeps_it_readable`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_the_names_stay_on_the_entry_when_the_person_is_erased`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_signing_or_writing_by_hand_needs_a_recorded_name`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_a_signature_without_a_fresh_second_factor_is_refused`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_a_member_without_a_name_moves_no_gmo_and_home_tells_the_managers`
+- How: every entry is written unsigned, then a register keeper of the lab (#171) signs it with a
+  fresh second factor, in any order, once (Mirek's decision of 2026-12-05: like the register;
+  Q-MZP-2 asks the ministry whether this counts as „podpis“). Home shows the keepers the
+  entries to sign. A correction is a new entry that names the corrected one, with its reason and
+  the member who decided it; who made it is its writer. The first and last names of who wrote,
+  decided and signed are kept on the entry as they were then (Mirek's decision of 2026-12-05):
+  erasing the person later (users.services.user_erase) clears the user's names, never the
+  diary's, kept for the five years the law asks (GDPR Art. 6(1)(c), 17(3)(b), as for a shipment
+  recipient's contact). Moving a GMO, a hand-written entry, a decision on a correction, signing,
+  describing and closing all need a recorded first and last name, refused with `name_missing`
+  otherwise (Mirek's decision of 2026-12-06: no username in its place); Home shows the managers
+  each member who handles the vials of a lab with a GMO authorisation and has no name. The
+  service checks the signer's fresh second factor itself, as the register's since #353. The
+  diary shows and prints the kept names, never a username.
+
+#### R-GMO-11 The diary closes once with the final report and is kept five years
+
+- Kind: law
+- Source: decree 209/2004 Sb., § 8(8); act 78/2004 Sb., § 19 b)
+- Quote: „Dokumentace nakládání s geneticky modifikovanými organismy se ukončí závěrečnou zprávou ... kladně posouzenou odborným poradcem.“ and „uchovávat ji po dobu nejméně 5 let od ukončení nakládání v případě uzavřeného nakládání“
+- English: the documentation ends with a final report the expert adviser assessed positively; it
+  is kept at least five years after the contained use ends.
+- Code: `backend/cultures/lineage/services/diary.py::gmo_diary_close`, `backend/cultures/lineage/services/diary.py::keep_until`
+- Tests: `backend/cultures/lineage/tests/test_gmo_diary.py::test_the_diary_closes_once_with_its_final_report_and_is_kept_five_years`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_the_database_keeps_every_entry_and_the_diary`
+- How: a keeper closes the diary with the day, the final report's reference and the adviser's
+  assessment, every entry signed; a closed diary takes no entry and never changes. The diary
+  shows its keep-until day, five years from the close (a close on 29 February keeps to 1 March).
+  Nothing is ever deleted (triggers).
+
 ### Where regulated material is stored
 
 #### R-MASK-01 A regulated vial's location is masked in every list, detail and write answer
@@ -1637,7 +1712,8 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
   how they were handled, and a statement on the review of the risk assessment, for the past year.
 - Today: no export. A GMO's destruction records the day, the description and the verification of
   the inactivation that § 8(8) h) asks for (R-END-05, R-END-10).
-- Issue: #160 (part 2, the yearly export only), #183 (the operating diary)
+- Issue: #160 (part 2, the yearly export only). The operating diary is kept since #183
+  (R-GMO-08 to R-GMO-11).
 
 ### D-14 A confinement facility keeps records of quarantine material in and out for three years, and notifies the end of its activity a month before
 
@@ -1757,6 +1833,10 @@ reference, and change what it decides.
   § 16a(3)) as the administrative code does (act 500/2004 Sb., § 40(1) a)): the 45 days from the
   day after filing, the use from the day after the 45th (filed on 1 October: from 16 November)?
   Waits: nothing in the app; it counts so (R-GMO-03, decision of 2026-12-03), for confirmation.
+- Q-MZP-2 Is an operating diary kept in the app, each entry signed by a register keeper with a
+  second factor and printed with names, the diary „jméno a podpis osoby" of decree 209/2004
+  Sb., § 8(3) f) and (6) asks? Waits: nothing in the app; it writes and signs the entries
+  (R-GMO-10), and the paper diary stays the documentation until the ministry answers.
 
 ### ÚKZÚZ
 

@@ -298,6 +298,12 @@ def strain_create(*, access: Access, lab: Lab, data: NewStrain) -> Strain:
                 strain_id=strain.public_id,
             ),
         )
+        # #183: a GMO accessioned is the first entry of its authorisation's diary.
+        from cultures.lineage.services.diary import (  # noqa: PLC0415 (lineage reads strains)
+            diary_accession_locked,
+        )
+
+        diary_accession_locked(access=access, strain=strain)
     return strain
 
 

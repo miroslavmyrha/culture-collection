@@ -214,6 +214,8 @@ def test_reclassify_risk_group_and_restrictions_through_the_actions(
     )
     assert list(events) == [
         "strain_created",
+        "gmo_diary_opened",  # #183: the GMO's accession is the first entry of its diary
+        "gmo_diary_entry_written",
         "strain_reclassified",
         "strain_risk_group_changed",
         "strain_restriction_added",

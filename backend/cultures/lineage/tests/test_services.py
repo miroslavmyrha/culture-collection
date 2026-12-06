@@ -762,6 +762,23 @@ REGISTER = {
     "register_open",
     "register_transfer_locked",
     "register_workplaces_locked",
+    "resolve_workplace",
+}
+# The GMO operating diary (#183): written by the movements and an accession under their locks,
+# by members, and signed, described and closed by a keeper; its events, refusals and triggers in
+# test_gmo_diary.py.
+GMO_DIARY = {
+    "diary_accession_locked",
+    "diary_movement_locked",
+    "diary_transfer_locked",
+    "gmo_diary_close",
+    "gmo_diary_describe",
+    "gmo_diary_entry_correct",
+    "gmo_diary_entry_sign",
+    "gmo_diary_entry_write",
+    "gmo_diary_open",
+    "keep_until",
+    "may_write",
 }
 # Viewers may reveal (strains.view): the grant decides, tested in test_masking.py.
 VIEWER_MAY = {"vial_reveal_location"}
@@ -779,6 +796,7 @@ def test_every_service_has_a_scenario_here() -> None:
         - LOSS_REPORT
         - DESTRUCTION
         - REGISTER
+        - GMO_DIARY
         == (set(SCENARIOS) | set(CHECK_SCENARIOS))
     )
     assert not set(SCENARIOS) & set(CHECK_SCENARIOS)

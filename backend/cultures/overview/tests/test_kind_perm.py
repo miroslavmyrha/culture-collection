@@ -84,9 +84,14 @@ LOWEST: dict[Kind, Role] = {
     # #171: the register's readers; its lines wait only for the lab's keepers, a person and not a
     # role (lineage/tests/test_register.py::test_home_shows_a_keeper_each_sheet_with_lines_to_sign).
     Kind.REGISTER_TO_SIGN: Role.CURATOR,
+    # #183: the GMO diary's readers and writers; its entries wait only for the lab's keepers
+    # (lineage/tests/test_gmo_diary.py::test_home_shows_a_keeper_the_diary_to_sign_and_to_describe).
+    Kind.GMO_DIARY_TO_SIGN: Role.TECHNICIAN,
+    # #183: the managers, who manage the members, see who moves no GMO for lack of a name.
+    Kind.GMO_HANDLER_WITHOUT_NAME: Role.MANAGER,
 }
 # Kinds that wait for a person the lab designated, not for a role.
-BY_PERSON = {Kind.REGISTER_TO_SIGN}
+BY_PERSON = {Kind.REGISTER_TO_SIGN, Kind.GMO_DIARY_TO_SIGN}
 
 
 @pytest.mark.parametrize("kind", list(Kind))
@@ -112,6 +117,9 @@ def make_one(
 
     def batch() -> Batch:
         return Batch.objects.get(strain=supply(release=False))
+
+    def unnamed_handler() -> None:
+        member_of(lab, Role.TECHNICIAN, "unnamed-handler", first_name="", last_name="")
 
     def released() -> None:
         with as_actor(curator):
@@ -220,6 +228,8 @@ def make_one(
         Kind.GMO_PERMIT_EXPIRING: lambda: gmo_permit_expiring(lab),
         Kind.VIALS_TO_DESTROY: to_destroy,
         Kind.DESTRUCTION_TO_CONFIRM: to_confirm,
+        # #183: the test lab holds a GMO permit; a technician without a name handles its vials.
+        Kind.GMO_HANDLER_WITHOUT_NAME: unnamed_handler,
     }
 
 

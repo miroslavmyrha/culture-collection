@@ -33,6 +33,8 @@ from .models import (
     CheckStatus,
     DestructionRecord,
     DestructionVial,
+    GmoDiary,
+    GmoDiaryEntry,
     Passage,
     RegisterLine,
     RegisterSheet,
@@ -443,4 +445,42 @@ def register_lines(*, access: Access, lab: Lab) -> QuerySet[RegisterLine]:
         RegisterLine.objects.filter(lab=lab)
         .select_related("sheet", "written_by", "signed_by", "corrects")
         .order_by("sheet_id", "number")
+    )
+
+
+# --- the GMO operating diary (#183) -------------------------------------------------------------
+
+
+def may_read_diary(access: Access, lab: Lab) -> bool:
+    """Members who handle the lab's vials (technicians and up) and its register keepers."""
+    return access.can(Perm.HANDLE_VIALS, lab.pk) or is_keeper(lab.pk, access.user.pk)
+
+
+def gmo_diaries(*, access: Access, lab: Lab) -> QuerySet[GmoDiary]:
+    """The GMO diaries of one lab, one per authorisation, with how many entries they hold and how
+    many wait for a signature."""
+    if not may_read_diary(access, lab):
+        return GmoDiary.objects.none()
+    return (
+        GmoDiary.objects.filter(lab=lab)
+        .select_related("authorisation__workplace", "described_by", "closed_by")
+        .annotate(
+            entry_count=Count("entries"),
+            unsigned=Count("entries", filter=Q(entries__signed_by__isnull=True)),
+        )
+        .order_by("authorisation__workplace__name", "authorisation__reference")
+    )
+
+
+def gmo_diary_entries(*, access: Access, lab: Lab) -> QuerySet[GmoDiaryEntry]:
+    """The entries of the lab's GMO diaries, in diary and number order, with who wrote, decided
+    and signed each, its strain and GMO and the entry a correction corrects."""
+    if not may_read_diary(access, lab):
+        return GmoDiaryEntry.objects.none()
+    return (
+        GmoDiaryEntry.objects.filter(lab=lab)
+        .select_related(
+            "diary", "strain", "gmo", "corrects", "decided_by", "written_by", "signed_by"
+        )
+        .order_by("diary_id", "number")
     )

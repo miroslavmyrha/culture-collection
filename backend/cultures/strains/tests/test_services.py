@@ -853,16 +853,18 @@ SCENARIOS: dict[str, Scenario] = {
 }
 # The scenarios that propose first: the proposal's event names the strain too.
 EVENTS_OF = {
-    "strain_create": 1,
+    # #183: the GMO strain's accession opens its authorisation's diary and writes an entry: two
+    # events more in every scenario.
+    "strain_create": 3,
     # #174: the raise to 2, then the proposal, then the service's own event.
-    "strain_risk_group_lower_propose": 3,
-    "strain_risk_group_lower_confirm": 4,
-    "strain_risk_group_lower_withdraw": 4,
-    "strain_restriction_end_confirm": 3,
-    "strain_restriction_end_withdraw": 3,
-    "strain_deaccession": 4,
-    "strain_deaccession_confirm": 3,
-    "strain_deaccession_withdraw": 3,
+    "strain_risk_group_lower_propose": 5,
+    "strain_risk_group_lower_confirm": 6,
+    "strain_risk_group_lower_withdraw": 6,
+    "strain_restriction_end_confirm": 5,
+    "strain_restriction_end_withdraw": 5,
+    "strain_deaccession": 6,
+    "strain_deaccession_confirm": 5,
+    "strain_deaccession_withdraw": 5,
 }
 
 
@@ -902,7 +904,7 @@ def test_every_event_of_a_strain_service_names_its_strain(
     strain = make_strain(restrictions=[GMO])
     SCENARIOS[name](strain, curator_access, mockia)
     events = list(AuditEvent.objects.values_list("event_type", "strain_id", "lab_id"))
-    assert len(events) == EVENTS_OF.get(name, 2)
+    assert len(events) == EVENTS_OF.get(name, 4)
     assert {(strain_id, lab_id) for _, strain_id, lab_id in events} == {
         (strain.public_id, strain.lab_id)
     }

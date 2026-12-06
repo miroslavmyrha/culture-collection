@@ -39,7 +39,7 @@ from django.db.models import (
     When,
     Window,
 )
-from django.db.models.functions import Coalesce, RowNumber
+from django.db.models.functions import Coalesce, RowNumber, TruncDate
 
 from cultures.biosafety.models import (
     GmoAuthorisation,
@@ -74,8 +74,8 @@ from cultures.distribution.models import (
 )
 from cultures.distribution.selectors import regulated_line
 from cultures.labs.access import Access
-from cultures.labs.models import Lab, RegisterKeeper
-from cultures.labs.permissions import Perm, Role
+from cultures.labs.models import Lab, Membership, RegisterKeeper
+from cultures.labs.permissions import Perm, Role, role_has
 from cultures.lineage.models import (
     HELD,
     PASSING,
@@ -85,6 +85,8 @@ from cultures.lineage.models import (
     DestructionRecord,
     DestructionStatus,
     DestructionVial,
+    GmoDiary,
+    GmoDiaryEntry,
     RegisterLine,
     RegisterSheet,
     Vial,
@@ -131,6 +133,8 @@ class Kind(StrEnum):
     VIALS_TO_DESTROY = "vials_to_destroy"
     DESTRUCTION_TO_CONFIRM = "destruction_to_confirm"
     REGISTER_TO_SIGN = "register_to_sign"
+    GMO_DIARY_TO_SIGN = "gmo_diary_to_sign"
+    GMO_HANDLER_WITHOUT_NAME = "gmo_handler_without_name"
 
 
 # Who may act on each kind: the permission the handling page checks. The one source: every query
@@ -167,6 +171,12 @@ KIND_PERM: dict[Kind, Perm] = {
     # #171: the lines of the register a keeper signs (decree 474/2002 Sb., § 4 odst. 1). Shown
     # only to the lab's register keepers, a person and not a role (_register_to_sign).
     Kind.REGISTER_TO_SIGN: Perm.VIEW_REGISTER,
+    # #183: the GMO diary entries a keeper signs and a diary whose handling is not described
+    # (decree 209/2004 Sb., § 8 odst. 3 a), f)). Shown only to the lab's register keepers.
+    Kind.GMO_DIARY_TO_SIGN: Perm.HANDLE_VIALS,
+    # #183: a member who handles a lab's GMO with no first and last name recorded cannot move it,
+    # the diary keeps the names (Mirek's decision of 2026-12-06): the managers see who.
+    Kind.GMO_HANDLER_WITHOUT_NAME: Perm.MANAGE_MEMBERS,
 }
 
 
@@ -179,6 +189,7 @@ class Target(StrEnum):
     REQUESTERS = "requesters"
     PERMITS = "permits"
     REGISTER = "register"
+    GMO_DIARY = "gmo_diary"
 
 
 @dataclass(frozen=True)
@@ -909,15 +920,20 @@ def _lines_waiting(count: int) -> str:
     return f"{count} {'line waits' if count == 1 else 'lines wait'} for a keeper's signature"
 
 
-def _register_to_sign(access: Access) -> list[tuple[Item, int]]:
-    """The register sheets with lines a keeper has not signed (#171), for the lab's keepers: one
-    item per sheet, the oldest unsigned line first. An opening line waits to be compared with
-    the paper book."""
-    lab_ids = list(
+def _keeper_labs(access: Access) -> list[int]:
+    """The labs whose register the person keeps (#171): their register lines and GMO diary
+    entries (#183) wait for them."""
+    return list(
         RegisterKeeper.objects.filter(
             user=access.user, ended_at__isnull=True, user__is_active=True
         ).values_list("lab_id", flat=True)
     )
+
+
+def _register_to_sign(access: Access, lab_ids: list[int]) -> list[tuple[Item, int]]:
+    """The register sheets with lines a keeper has not signed (#171), for the lab's keepers: one
+    item per sheet, the oldest unsigned line first. An opening line waits to be compared with
+    the paper book."""
     if not lab_ids:
         return []
     unsigned = RegisterLine.objects.filter(sheet=OuterRef("pk"), signed_by__isnull=True)
@@ -955,9 +971,96 @@ def _register_to_sign(access: Access) -> list[tuple[Item, int]]:
     return items
 
 
+def _entries_waiting(count: int) -> str:
+    return f"{count} {'entry waits' if count == 1 else 'entries wait'} for a keeper's signature"
+
+
+def _gmo_diary_to_sign(access: Access, lab_ids: list[int]) -> list[tuple[Item, int]]:
+    """The open GMO diaries with entries a keeper has not signed or with no description of the
+    handling (#183), for the lab's keepers: one item per diary."""
+    if not lab_ids:
+        return []
+    unsigned = GmoDiaryEntry.objects.filter(diary=OuterRef("pk"), signed_by__isnull=True)
+    rows = _capped(
+        GmoDiary.objects.filter(lab_id__in=lab_ids, closed_on__isnull=True)
+        .filter(lab__memberships__user=access.user)
+        .filter(Exists(unsigned) | Q(description=""))
+        .annotate(
+            since=Coalesce(
+                Subquery(unsigned.order_by("number").values("entered_on")[:1]),
+                TruncDate("created_at", tzinfo=PERMIT_TIME_ZONE),
+            ),
+            count=Coalesce(
+                Subquery(unsigned.values("diary").annotate(n=Count("pk")).values("n")[:1]), 0
+            ),
+        )
+        .select_related("authorisation__workplace"),
+        partition=[],
+        order=[F("since").asc(), F("pk").asc()],
+    )
+    items = []
+    for diary in rows:
+        authorisation = diary.authorisation
+        count = vars(diary)["count"]
+        reason = (
+            "Describe the handling the diary records"
+            if not diary.description
+            else _entries_waiting(count)
+        )
+        item = Item(
+            Kind.GMO_DIARY_TO_SIGN,
+            diary.lab_id,
+            f"GMO diary {authorisation.reference} at {authorisation.workplace.name}",
+            reason,
+            vars(diary)["since"],
+            Target.GMO_DIARY,
+            diary.public_id,
+        )
+        items.append((item, vars(diary)["total"]))
+    return items
+
+
+def _gmo_handlers_without_name(access: Access) -> list[tuple[Item, int]]:
+    """Members who handle the vials of a lab holding a GMO authorisation and have no first and
+    last name recorded (#183): the GMO diary keeps the names of who moves, writes and signs, so
+    they cannot move the lab's GMO until an administrator records it. One item per member, for
+    the lab's managers."""
+    lab_ids = access.labs_with(KIND_PERM[Kind.GMO_HANDLER_WITHOUT_NAME])
+    if not lab_ids:
+        return []
+    authorised = GmoAuthorisation.objects.filter(lab=OuterRef("lab"), ended_on__isnull=True)
+    rows = list(
+        Membership.objects.filter(
+            lab_id__in=lab_ids,
+            role__in=[r for r in Role if role_has(r, Perm.HANDLE_VIALS)],
+            user__is_active=True,
+        )
+        .filter(Q(user__first_name="") | Q(user__last_name=""))
+        .filter(Exists(authorised))
+        .select_related("user")
+        .order_by("created_at", "pk")[: WAITING_LIMIT + 1]
+    )
+    items = []
+    for member in rows[:WAITING_LIMIT]:
+        item = Item(
+            Kind.GMO_HANDLER_WITHOUT_NAME,
+            member.lab_id,
+            member.user.username,
+            "No first and last name recorded: the GMO diary keeps the name of who moves, writes"
+            " and signs, so this member moves none of the lab's GMO until an administrator"
+            " records the name",
+            member.created_at,
+            Target.PERMITS,
+            None,
+        )
+        items.append((item, len(rows)))
+    return items
+
+
 def waiting(*, access: Access) -> list[Group]:
     """What waits for the person, by kind, oldest first in each."""
     today = permit_today()
+    keeps = _keeper_labs(access)
     return _groups(
         [
             *_deposits(access),
@@ -973,7 +1076,9 @@ def waiting(*, access: Access) -> list[Group]:
             *_vials_to_destroy(access),
             *_destructions_to_confirm(access),
             *_losses_to_report(access),
-            *_register_to_sign(access),
+            *_register_to_sign(access, keeps),
+            *_gmo_diary_to_sign(access, keeps),
+            *_gmo_handlers_without_name(access),
         ]
     )
 

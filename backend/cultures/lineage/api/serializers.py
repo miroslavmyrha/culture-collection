@@ -50,6 +50,9 @@ from cultures.lineage.models import (
     DestructionRecord,
     DestructionStatus,
     DestructionVial,
+    GmoDiary,
+    GmoDiaryEntry,
+    GmoDiaryEntryKind,
     Method,
     Passage,
     Purpose,
@@ -921,3 +924,124 @@ class RegisterCorrectInputSerializer(serializers.Serializer[dict[str, Any]]):
 class RegisterOpenOutputSerializer(serializers.Serializer[dict[str, Any]]):
     # How many sheets the keeper opened; none when every agent held has its sheet.
     opened = serializers.IntegerField()
+
+
+# --- the GMO operating diary (#183) -------------------------------------------------------------
+
+
+class GmoDiaryOutputSerializer(serializers.ModelSerializer[GmoDiary]):
+    """A GMO diary: its authorisation and workplace, the description of the handling, how many
+    entries it holds and how many wait for a signature, and its close with the keep-until day.
+    People are the names kept on the record when they wrote (Mirek's decision of 2026-12-05),
+    shown to the people who read the diary; the audit trail holds only their ids (ADR 0005)."""
+
+    authorisation = serializers.UUIDField(source="authorisation.public_id", read_only=True)
+    reference = serializers.CharField(source="authorisation.reference", read_only=True)
+    category = serializers.IntegerField(source="authorisation.category", read_only=True)
+    workplace = serializers.CharField(source="authorisation.workplace.name", read_only=True)
+    workplace_location = serializers.CharField(
+        source="authorisation.workplace.location", read_only=True
+    )
+    entry_count = serializers.IntegerField(read_only=True)
+    unsigned = serializers.IntegerField(read_only=True)
+    # Whether the reader keeps the lab's register: only a keeper signs, describes and closes.
+    can_sign = serializers.SerializerMethodField()
+
+    class Meta:
+        model = GmoDiary
+        fields = (
+            "public_id",
+            "authorisation",
+            "reference",
+            "category",
+            "workplace",
+            "workplace_location",
+            "description",
+            "described_by_name",
+            "entry_count",
+            "unsigned",
+            "closed_on",
+            "final_report",
+            "assessment",
+            "closed_by_name",
+            "keep_until",
+            "can_sign",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_can_sign(self, diary: GmoDiary) -> bool:
+        return bool(self.context.get("keeper", False))
+
+
+class GmoDiaryEntryOutputSerializer(serializers.ModelSerializer[GmoDiaryEntry]):
+    """An entry of a GMO diary (decree 209/2004 Sb., § 8 odst. 3): its day, what it records, the
+    material a movement moved, and the names of who wrote, decided and signed it, kept on the
+    entry as they were then."""
+
+    diary = serializers.UUIDField(source="diary.public_id", read_only=True)
+    kind = serializers.ChoiceField(choices=GmoDiaryEntryKind.choices, read_only=True)
+    strain = serializers.CharField(
+        source="strain.accession_number", read_only=True, allow_null=True, default=None
+    )
+    gmo = serializers.CharField(source="gmo.name", read_only=True, allow_null=True, default=None)
+    corrects = serializers.IntegerField(
+        source="corrects.number", read_only=True, allow_null=True, default=None
+    )
+
+    class Meta:
+        model = GmoDiaryEntry
+        fields = (
+            "public_id",
+            "diary",
+            "number",
+            "kind",
+            "entered_on",
+            "text",
+            "result",
+            "reason",
+            "occurred_on",
+            "strain",
+            "gmo",
+            "vials",
+            "received",
+            "corrects",
+            "decided_by_name",
+            "written_by_name",
+            "signed_by_name",
+            "signed_at",
+        )
+        read_only_fields = fields
+
+
+class GmoDiaryOpenInputSerializer(serializers.Serializer[dict[str, Any]]):
+    authorisation = serializers.UUIDField()
+
+
+class GmoDiaryDescribeInputSerializer(serializers.Serializer[dict[str, Any]]):
+    # Blank passes here: the service says what is missing ("Describe the handling.").
+    description = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
+class GmoDiaryCloseInputSerializer(serializers.Serializer[dict[str, Any]]):
+    closed_on = serializers.DateField()
+    final_report = serializers.CharField(allow_blank=True)
+    assessment = serializers.CharField(allow_blank=True)
+
+
+class GmoDiaryEntryInputSerializer(serializers.Serializer[dict[str, Any]]):
+    diary = serializers.UUIDField()
+    # The service refuses a kind people do not write (a movement, a correction) on the field.
+    kind = serializers.CharField(max_length=20)
+    text = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    result = serializers.CharField(allow_blank=True, required=False, default="")
+    reason = serializers.CharField(allow_blank=True, required=False, default="")
+    occurred_on = serializers.DateField(required=False, allow_null=True, default=None)
+
+
+class GmoDiaryCorrectInputSerializer(serializers.Serializer[dict[str, Any]]):
+    text = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    reason = serializers.CharField(allow_blank=True)
+    # The membership (members list) of who decided the correction; none or another lab's is
+    # refused on the field.
+    decided_by = serializers.UUIDField(required=False, allow_null=True, default=None)
