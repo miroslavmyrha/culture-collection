@@ -385,6 +385,9 @@ export function makeVratAccess(overrides: Partial<VratAccess> = {}): VratAccess 
     ended_at: null,
     ended_by: null,
     end_reason: '',
+    person_name: '',
+    granted_by_name: '',
+    ended_by_name: '',
     ...overrides,
   }
 }
@@ -905,6 +908,10 @@ export function makeDestruction(overrides: Partial<Destruction> = {}): Destructi
       { public_id: uuid(n + 4000), label: 'MYC 42 / 1 / 1' },
       { public_id: uuid(n + 4001), label: 'MYC 42 / 1 / 2' },
     ],
+    recorded_by_name: '',
+    witness_name: '',
+    confirmed_by_name: '',
+    entered_in_error_by_name: '',
     ...overrides,
   }
 }
@@ -956,6 +963,8 @@ export function makeRegisterLine(overrides: Partial<RegisterLineRow> = {}): Regi
     written_by: 'e2e-technician',
     signed_by: null,
     signed_at: null,
+    written_by_name: '',
+    signed_by_name: '',
     ...overrides,
   }
 }

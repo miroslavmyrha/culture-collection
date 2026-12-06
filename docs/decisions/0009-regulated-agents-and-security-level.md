@@ -715,9 +715,13 @@ entry in its lab. The services end the entries before they deactivate or delete,
 also in a session that set its constraints immediate. Every column is row-audited; the runtime role
 has SELECT, INSERT and UPDATE, no DELETE.
 
-**Erasure.** An erased person's entries stay: they are the history SÚJB may check. The row points
-at the tombstone user, so the list shows `erased-<public_id>` with no name, read at read time
-(ADR 0005).
+**Erasure.** An erased person's entries stay: they are the history SÚJB may check. Until #351 the
+row pointed at the tombstone user and the list showed `erased-<public_id>` with no name. Mirek's
+decision of 2026-12-05 (#351): the entry keeps the first and last name of the person and of who
+put them on and took them off, as they were (`person_name`, `granted_by_name`, `ended_by_name`);
+an erasure clears the user's names, never the entry's. Legal basis: the obligation to keep the
+list (act 281/2002 Sb. § 14a(4)), GDPR Art. 6(1)(c) and 17(3)(b), as for a shipment recipient's
+contact above.
 
 **The question #160 asks.** `labs.selectors.has_vrat_access(user=, lab=, at=)`: whether the user
 was on the lab's list at that moment (an entry created at or before it, not ended by then). It
@@ -1672,3 +1676,26 @@ documentation is kept per workplace, at least five years after the contained use
   page; a manager records an escape notice on the lost vial. A manager form for the health
   notice comes with #320.
 - **Open.** Q-KHS-1: what the authority counts as a change of the notified facts.
+
+## Addendum 2026-12-06: names kept on the retained records (#351)
+
+Mirek's decision of 2026-12-05, after an audit: a record kept by law keeps the first and last name
+of who wrote, signed, recorded, witnessed or confirmed it, stored on the record when the act
+happens; an erasure (users.services.user_erase) clears the user's names, never the record's (GDPR
+Art. 6(1)(c), 17(3)(b)). The GMO diary did so first (#183); #351 applies it to:
+
+| Record | Names kept | Refused without a name | Source |
+|---|---|---|---|
+| SÚJB register line | `signed_by_name`; `written_by_name` | the keeper's signature, opening and correction | decree 474/2002 Sb. § 5(3) a) 5, § 5(4), § 6a |
+| Destruction record | `recorded_by_name`, `witness_name`, `confirmed_by_name`, `entered_in_error_by_name` | recording and witnessing a record that waits for a confirmation (regulated), confirming, entering in error | ADR above, #160 |
+| VRAT access entry | `person_name`, `granted_by_name`, `ended_by_name` | putting a person on the list, by a manager with a name | act 281/2002 Sb. § 14a(4) |
+
+The helper is `cultures.users.names` (`signing_name`, `NameMissing`, code `name_missing`). Prints
+and exports show the names, never the username: the register CSV's signer column prints
+`signed_by_name`, or "(name not recorded)" for a line signed before #351 by a person whose name was
+never recorded. Existing rows got the names their users held at the migration (lineage 0022, labs
+0013); a row whose user had no name or was already erased keeps it empty: the honest record of
+what was known. A movement's own register line keeps its mover's name when one is recorded and is
+never refused for it (the decree asks the designated person's signature, not the mover's); ending
+a VRAT access is never held back for a missing name, it only records the name the ender has.
+

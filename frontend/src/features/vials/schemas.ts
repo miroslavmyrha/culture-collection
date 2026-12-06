@@ -486,8 +486,10 @@ export const emptyDestruction = (): DestructionForm => ({
 
 /** What a record's row says of where it stands. */
 export function destructionState(d: Destruction): string {
-  if (d.status === 'entered_in_error') return `Entered in error by ${d.entered_in_error_by ?? ''}: ${d.error_reason}`
-  if (d.awaits_confirmation) return `Waits for a manager other than ${d.recorded_by} to confirm`
-  if (d.confirmed_by) return `Destroyed. Recorded by ${d.recorded_by}, confirmed by ${d.confirmed_by}`
-  return `Destroyed. Recorded by ${d.recorded_by}`
+  // People by the names the record keeps (#351), their usernames when none was recorded.
+  const recorder = d.recorded_by_name || d.recorded_by
+  if (d.status === 'entered_in_error') return `Entered in error by ${d.entered_in_error_by_name || (d.entered_in_error_by ?? '')}: ${d.error_reason}`
+  if (d.awaits_confirmation) return `Waits for a manager other than ${recorder} to confirm`
+  if (d.confirmed_by) return `Destroyed. Recorded by ${recorder}, confirmed by ${d.confirmed_by_name || d.confirmed_by}`
+  return `Destroyed. Recorded by ${recorder}`
 }

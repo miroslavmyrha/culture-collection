@@ -23,6 +23,7 @@ const alice = makeVratAccess({
   username: 'alice',
   first_name: 'Alice',
   last_name: 'Adams',
+  person_name: 'Alice Adams',
   granted_at: '2026-05-04T08:00:00Z',
   granted_by: 'carol',
   reason: 'works in the BSL-3 suite',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { components } from '@/api/schema'
-import { makeBatch, makeCheck, makePassage, makeUnitRow } from '@/test/factories'
+import { makeBatch, makeCheck, makeDestruction, makePassage, makeUnitRow } from '@/test/factories'
 import {
   batchStatusReason,
   boxChoices,
@@ -8,6 +8,7 @@ import {
   canHandleVials,
   canRecordLossReport,
   destructionRules,
+  destructionState,
   checkDetails,
   emptyCheck,
   formatValue,
@@ -205,5 +206,18 @@ describe('canHandleVials', () => {
     [undefined, false],
   ] as const)('a %s handles vials: %s', (role, expected) => {
     expect(canHandleVials(role)).toBe(expected)
+  })
+})
+
+// #351: a destruction record shows the names it keeps, which outlast an erasure; a record made
+// before #351 by a person without a name shows the username it points to.
+describe('destructionState names', () => {
+  it('names the recorder and the confirmer as the record keeps them', () => {
+    const record = makeDestruction({ recorded_by: 'erased-1', recorded_by_name: 'Tomáš Vzorový', confirmed_by: 'mgr', confirmed_by_name: 'Martin Ukázkový' })
+    expect(destructionState(record)).toBe('Destroyed. Recorded by Tomáš Vzorový, confirmed by Martin Ukázkový')
+  })
+
+  it('falls back to the username when no name was kept', () => {
+    expect(destructionState(makeDestruction({ recorded_by: 'tech', confirmed_by: null }))).toBe('Destroyed. Recorded by tech')
   })
 })
