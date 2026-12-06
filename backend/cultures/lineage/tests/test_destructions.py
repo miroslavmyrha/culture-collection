@@ -13,7 +13,7 @@ import time_machine
 from django.utils import timezone
 
 from cultures.audit.context import MissingAuditContext, audit_context
-from cultures.audit.models import AuditEvent, Channel
+from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.biosafety.models import AuthorisationKind, DestructionMethod, RestrictionKind
 from cultures.biosafety.policy import PERMIT_TIME_ZONE, permit_today
 from cultures.core.exceptions import DomainError, Forbidden, RuleViolation
@@ -53,7 +53,9 @@ from cultures.strains.tests.conftest import (
     make_permit,
 )
 from cultures.taxonomy.models import Taxon
+from cultures.users import services as user_services
 from cultures.users.models import User
+from cultures.users.names import NameMissing
 
 from .support import (
     DESTRUCTIONS_URL,
@@ -1440,3 +1442,58 @@ def test_a_confirmed_destruction_writes_an_issue_line_with_its_record(
     )
     assert line.document == f"Destruction record {done.label}"
     assert line.note == "Destroyed"
+
+
+# Names kept on the record (#351, Mirek's decision of 2026-12-05).
+
+
+@pytest.mark.rule("R-END-05")
+def test_a_regulated_record_keeps_its_peoples_names_through_an_erasure(
+    *,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    technician: User,
+    manager: User,
+    lab: Lab,
+    tree: Tree,
+) -> None:
+    """The recorder's and the confirmer's first and last name stay on a regulated record and in
+    the API after an erasure clears the users' names (#351)."""
+    restrict(strain, curator, "cz_rat")
+    vials = marked(make_batch, passage0, technician, box=tree.box)
+    done = confirm_as(manager, record_as(technician, vials))
+    names = (done.recorded_by_name, done.confirmed_by_name)
+    assert names == (
+        f"{technician.first_name} {technician.last_name}",
+        f"{manager.first_name} {manager.last_name}",
+    )
+    with audit_context(
+        channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label="command:test"
+    ):
+        user_services.user_erase(user=technician, reason="Left the institute.")
+    done.refresh_from_db()
+    assert User.objects.get(pk=technician.pk).first_name == ""
+    assert (done.recorded_by_name, done.confirmed_by_name) == names
+    row = logged_in(manager).get(f"/api/v1/labs/{lab.public_id}/destructions/{done.public_id}/")
+    assert (row.json()["recorded_by_name"], row.json()["confirmed_by_name"]) == names
+
+
+@pytest.mark.rule("R-END-05")
+def test_a_regulated_record_is_refused_to_a_recorder_without_a_name(
+    *,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    lab: Lab,
+    tree: Tree,
+) -> None:
+    restrict(strain, curator, "cz_rat")
+    nameless = member_of(lab, Role.TECHNICIAN, "nameless-recorder", first_name="", last_name="")
+    vials = marked(make_batch, passage0, nameless, box=tree.box)
+    with pytest.raises(NameMissing) as refused:
+        record_as(nameless, vials)
+    assert refused.value.code == "name_missing"
+    assert not DestructionRecord.objects.filter(strain=strain).exists()

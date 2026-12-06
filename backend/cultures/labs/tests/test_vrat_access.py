@@ -26,6 +26,7 @@ from cultures.labs.models import Lab, Membership, VratAccess
 from cultures.labs.permissions import Role
 from cultures.users import services as users
 from cultures.users.models import User
+from cultures.users.names import NameMissing
 
 from .conftest import LAB_URL, make_user, member_of, membership
 
@@ -657,3 +658,42 @@ def test_no_entry_is_found_from_the_wrong_lab(
             entry=VratAccess(pk=entry.pk + 1000, lab_id=lab.pk),
             reason="r",
         )
+
+
+# Names kept on the entry (#351, Mirek's decision of 2026-12-05).
+
+
+@pytest.mark.rule("R-ACCESS-01")
+def test_an_entry_keeps_the_names_through_an_erasure(
+    as_manager: AuditContext, manager: User, lab: Lab
+) -> None:
+    """Act 281/2002 Sb. § 14a(4): the list names the people with access. The person's and the
+    manager's first and last name stay on the entry and in the API after the person is erased
+    (until #351 the list read erased-<public_id>)."""
+    person = member_of(lab, Role.TECHNICIAN, "listed", first_name="Ada", last_name="Lovelace")
+    entry = grant(manager, lab, person)
+    assert (entry.person_name, entry.granted_by_name) == (
+        "Ada Lovelace",
+        f"{manager.first_name} {manager.last_name}",
+    )
+    with audit_context(
+        channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label="command:test"
+    ):
+        users.user_erase(user=User.objects.get(pk=person.pk), reason="Left the institute.")
+    entry.refresh_from_db()
+    assert entry.ended_at is not None  # the erasure ended it
+    assert entry.person_name == "Ada Lovelace"
+    rows = logged_in(manager).get(VRAT_URL).json()
+    names = [row["person_name"] for row in rows]
+    assert "Ada Lovelace" in names
+
+
+@pytest.mark.rule("R-ACCESS-01")
+def test_a_member_without_a_name_is_not_put_on_the_list(
+    as_manager: AuditContext, manager: User, lab: Lab
+) -> None:
+    nameless = member_of(lab, Role.TECHNICIAN, "nameless", first_name="", last_name="")
+    with pytest.raises(NameMissing) as refused:
+        grant(manager, lab, nameless)
+    assert (refused.value.code, refused.value.attr) == ("name_missing", "username")
+    assert not VratAccess.objects.filter(user=nameless).exists()

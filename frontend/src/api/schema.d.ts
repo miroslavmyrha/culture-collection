@@ -3752,7 +3752,8 @@ export interface components {
         DestructionMethod: "autoclave" | "chemical" | "incineration" | "other";
         /**
          * @description A destruction record as recorded. People are usernames, shown to the lab's members like
-         *     the member list; the audit trail holds only their ids (ADR 0005).
+         *     the member list; their first and last names (`*_name`) are kept on the record as they were
+         *     and outlast an erasure (#351); the audit trail holds only their ids (ADR 0005).
          */
         DestructionOutput: {
             /** Format: uuid */
@@ -3787,6 +3788,10 @@ export interface components {
             /** Format: date-time */
             readonly entered_in_error_at: string | null;
             readonly vials: components["schemas"]["DestructionVial"][];
+            readonly recorded_by_name: string;
+            readonly witness_name: string;
+            readonly confirmed_by_name: string;
+            readonly entered_in_error_by_name: string;
         };
         DestructionVial: {
             /** Format: uuid */
@@ -5254,7 +5259,9 @@ export interface components {
         };
         /**
          * @description A line of a sheet, the columns of Annex 3. People are usernames, shown to the people who
-         *     read the register; the audit trail holds only their ids (ADR 0005).
+         *     read the register; their first and last names (`written_by_name`, `signed_by_name`) are kept
+         *     on the line as they were and outlast an erasure (#351); the audit trail holds only their ids
+         *     (ADR 0005).
          */
         RegisterLineOutput: {
             /** Format: uuid */
@@ -5280,6 +5287,8 @@ export interface components {
             readonly signed_by: string | null;
             /** Format: date-time */
             readonly signed_at: string | null;
+            readonly written_by_name: string;
+            readonly signed_by_name: string;
         };
         /**
          * @description * `opening` - Opening stock
@@ -6220,8 +6229,9 @@ export interface components {
         };
         /**
          * @description An entry of the lab's VRAT access list (act 281/2002 Sb., § 14a(4)): who, from when, until
-         *     when, put on and taken off by whom and why. Open while `ended_at` is null. People are read
-         *     through the user rows at read time: an erased person is their tombstone username.
+         *     when, put on and taken off by whom and why. Open while `ended_at` is null. The usernames are
+         *     read through the user rows; the names (`person_name`, `granted_by_name`, `ended_by_name`) are
+         *     kept on the entry as they were and outlast an erasure (#351).
          */
         VratAccessOutput: {
             /** Format: uuid */
@@ -6237,6 +6247,9 @@ export interface components {
             readonly ended_at: string | null;
             readonly ended_by: string | null;
             readonly end_reason: string;
+            readonly person_name: string;
+            readonly granted_by_name: string;
+            readonly ended_by_name: string;
         };
         WaitingGroup: {
             kind: components["schemas"]["WaitingGroupKindEnum"];

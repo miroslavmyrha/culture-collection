@@ -125,7 +125,7 @@ test('a movement writes its line on the agent sheet, and the register keeper sig
     await expect(sign.or(done)).toBeVisible()
   }
   await expect(page.getByText('Every line is signed.')).toBeVisible()
-  await expect(lines.getByRole('row').last()).toContainText('e2e-curator,')
+  await expect(lines.getByRole('row').last()).toContainText('Klára (invented) Příkladná,') // the signer's kept name (#351)
   expect(violations()).toEqual([])
   await context.close()
 })

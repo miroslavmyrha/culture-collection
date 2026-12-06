@@ -1228,7 +1228,13 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "entered_in_error_by_id",
             "entered_in_error_at",
         ),
-        personal=("contractor",),
+        personal=(
+            "contractor",
+            "recorded_by_name",
+            "witness_name",
+            "confirmed_by_name",
+            "entered_in_error_by_name",
+        ),
     ),
     "lineage_destructionvial": RowAudit(
         label="lineage.destructionvial", audited=("id", "lab_id", "record_id", "vial_id")
@@ -1429,7 +1435,7 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "signed_by_id",
             "signed_at",
         ),
-        personal=("counterparty",),
+        personal=("counterparty", "written_by_name", "signed_by_name"),
     ),
     "labs_vrataccess": RowAudit(
         label="labs.vrataccess",
@@ -1445,6 +1451,11 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "ended_at",
             "ended_by_id",
             "end_reason",
+        ),
+        personal=(
+            "person_name",
+            "granted_by_name",
+            "ended_by_name",
         ),
     ),
     # #18. The requester holds ids and its institution, an organisation, with the institution's

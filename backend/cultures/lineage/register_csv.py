@@ -25,6 +25,9 @@ class Writable(Protocol):
     def write(self, data: Any, /) -> Any: ...
 
 
+NOT_RECORDED = "(name not recorded)"
+
+
 def register_csv(out: Writable, sheet: RegisterSheet, lines: Iterable[RegisterLine]) -> None:
     writer = csv.writer(out)
     workplace = sheet.workplace
@@ -48,11 +51,20 @@ def register_csv(out: Writable, sheet: RegisterSheet, lines: Iterable[RegisterLi
                 _quantity(line.stock),
                 line.counterparty,
                 line.document,
-                line.signed_by.username if line.signed_by else "",
+                _signer(line),
                 line.signed_at.isoformat() if line.signed_at else "",
                 _note(line),
             ]
         )
+
+
+def _signer(line: RegisterLine) -> str:
+    """The signer's first and last name kept on the line (#351, decree 474/2002 Sb. § 5(3) a) 5),
+    never the username: an erasure leaves it. A line signed before #351 by a person with no name
+    recorded says so."""
+    if line.signed_by_id is None:
+        return ""
+    return line.signed_by_name or NOT_RECORDED
 
 
 def _quantity(value: object) -> str:

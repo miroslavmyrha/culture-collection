@@ -35,6 +35,7 @@ from cultures.labs.locks import lock_lab
 from cultures.labs.models import Workplace
 from cultures.storage.models import StorageUnit
 from cultures.strains.models import Strain, StrainRestriction
+from cultures.users.names import full_name, signing_name
 from cultures.users.signin import fresh_at
 
 from ..models import (
@@ -470,6 +471,9 @@ def _insert(
         note=movement.note,
         corrects=corrects,
         written_by=access.user,
+        # Kept as they are now (#351): a movement's line keeps its mover's name when one is
+        # recorded; the keeper's own lines (opening, correction) were refused without one.
+        written_by_name=full_name(access.user),
     )
     record_event(
         REGISTER_LINE_WRITTEN,
@@ -541,6 +545,8 @@ def register_line_sign(
         locked = _locked_line(line)
         if locked.signed_by_id is not None:
             raise LineSigned
+        # The signer's name stays on the line (#351, decree 474/2002 Sb. § 5(3) a) 5).
+        name = signing_name(access.user)
         # In a measured unit the quantity given sets the stock, so the lines are signed in order;
         # in pieces the app knows every quantity and they are signed in any order (Mirek's
         # decision of 2026-12-01).
@@ -557,8 +563,17 @@ def register_line_sign(
         else:
             changes = _measured(locked, quantity)
         locked.signed_by, locked.signed_at = access.user, timezone.now()
+        locked.signed_by_name = name
         locked.save(
-            update_fields=["signed_by", "signed_at", "received", "issued", "stock", "updated_at"]
+            update_fields=[
+                "signed_by",
+                "signed_at",
+                "signed_by_name",
+                "received",
+                "issued",
+                "stock",
+                "updated_at",
+            ]
         )
         record_event(
             REGISTER_LINE_SIGNED,
@@ -642,6 +657,7 @@ def register_line_correct(
     with audited_atomic():
         lock_lab(line.lab_id)
         _require_keeper(access, line.lab_id)
+        signing_name(access.user)  # § 5(4): a correction names who made it (#351)
         locked = _locked_line(line)
         sheet = locked.sheet
         if sheet.closed_at is not None:
@@ -673,6 +689,7 @@ def register_open(*, access: Access, lab_id: int) -> list[RegisterSheet]:
     with audited_atomic():
         lock_lab(lab_id)
         _require_keeper(access, lab_id)
+        signing_name(access.user)  # the opening stock names its keeper (#351)
         opened: list[RegisterSheet] = []
         for strain, restriction, workplace, count in _held_agents(lab_id):
             exists = RegisterSheet.objects.filter(

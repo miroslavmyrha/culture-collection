@@ -8,6 +8,7 @@ second factor, and corrects a line by a new one that names it. The lines never c
 that signature (a trigger).
 """
 
+import io
 import time as clock
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -19,7 +20,7 @@ from django.conf import settings
 from django.db import IntegrityError, InternalError, connection, transaction
 
 from cultures.audit.context import AuditContext, audit_context
-from cultures.audit.models import AuditEvent, Channel
+from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.biosafety import services as biosafety
 from cultures.biosafety.models import (
     AuthorisationKind,
@@ -53,6 +54,7 @@ from cultures.lineage.models import (
     Vial,
     VialStatus,
 )
+from cultures.lineage.register_csv import register_csv
 from cultures.lineage.selectors import is_keeper
 from cultures.overview import selectors as overview
 from cultures.storage import services as storage
@@ -64,6 +66,7 @@ from cultures.strains.tests.conftest import LAB_ID, cover, make_permit
 from cultures.taxonomy.models import Taxon
 from cultures.users import services as users
 from cultures.users.models import User
+from cultures.users.names import NameMissing
 from cultures.users.signin import VERIFIED_AT
 
 from .support import LAB_URL, mark_to_destroy, preserve
@@ -1126,3 +1129,73 @@ def test_deactivation_and_erasure_end_the_designation(
         labs.register_keeper_designate(lab=lab, user=other, by=manager, reason="Keeps the book.")
         users.user_erase(user=other, reason="Asked to be erased.")
     assert not open_keeper(other)
+
+
+# Names kept on the line (#351, Mirek's decision of 2026-12-05).
+
+
+def erase(*people: User) -> None:
+    with audit_context(
+        channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label="command:test"
+    ):
+        for person in people:
+            users.user_erase(user=person, reason="Left the institute.")
+
+
+@pytest.mark.rule("R-REG-03")
+def test_a_signed_line_keeps_the_keepers_name_through_an_erasure(
+    *,
+    lab: Lab,
+    manager: User,
+    vrat: Strain,
+    workplace: Workplace,
+    technician: User,
+    as_technician: AuditContext,
+) -> None:
+    """Decree 474/2002 Sb. § 5(3) a) 5 names the designated person; the book is kept 10 years
+    (§ 6a): the signer's first and last name stay on the line and in the export after an
+    erasure clears the user's names, and the export never prints the username."""
+    keeper = member_of(lab, Role.TECHNICIAN, "name-keeper", first_name="Klára", last_name="Klíčová")
+    with as_actor(manager):
+        labs.register_keeper_designate(lab=lab, user=keeper, by=manager, reason="Keeps the book.")
+    preserve(technician, passage0(vrat), vial_count=1)
+    opening = sheet_of(vrat).lines.order_by("number").first()
+    assert opening is not None
+    signed = sign(keeper, opening)
+    assert signed.signed_by_name == "Klára Klíčová"
+    assert signed.written_by_name  # the movement's line keeps its mover's recorded name
+    erase(keeper)
+    signed.refresh_from_db()
+    assert User.objects.get(pk=keeper.pk).first_name == ""
+    assert signed.signed_by_name == "Klára Klíčová"
+    out = io.StringIO()
+    register_csv(out, signed.sheet, signed.sheet.lines.order_by("number"))
+    assert "Klára Klíčová" in out.getvalue()
+    assert "erased-" not in out.getvalue()
+
+
+@pytest.mark.rule("R-REG-03")
+def test_a_keeper_without_a_recorded_name_signs_nothing(
+    *,
+    lab: Lab,
+    manager: User,
+    vrat: Strain,
+    workplace: Workplace,
+    technician: User,
+    as_technician: AuditContext,
+) -> None:
+    keeper = member_of(lab, Role.TECHNICIAN, "nameless-keeper", first_name="", last_name="")
+    with as_actor(manager):
+        labs.register_keeper_designate(lab=lab, user=keeper, by=manager, reason="Keeps the book.")
+    preserve(technician, passage0(vrat), vial_count=1)
+    opening = sheet_of(vrat).lines.order_by("number").first()
+    assert opening is not None
+    with pytest.raises(NameMissing) as refused:
+        sign(keeper, opening)
+    assert (refused.value.code, refused.value.detail) == (
+        "name_missing",
+        "Your first and last name are not recorded: a record kept by law names who wrote, signed"
+        " or confirmed it, so an administrator records them first.",
+    )
+    opening.refresh_from_db()
+    assert (opening.signed_by_id, opening.signed_by_name) == (None, "")

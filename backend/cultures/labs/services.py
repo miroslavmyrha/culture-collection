@@ -52,6 +52,7 @@ from cultures.audit.registry import (
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import DomainError, Forbidden, NotFound, RuleViolation
 from cultures.users.models import User
+from cultures.users.names import full_name, signing_name
 
 from .access import Access
 from .locks import lock_lab, require_committed
@@ -561,7 +562,16 @@ def vrat_access_grant(*, access: Access, lab: Lab, user: User, reason: str) -> V
         require_committed(access, lab.pk, Perm.MANAGE_MEMBERS)
         if not Membership.objects.filter(lab_id=lab.pk, user=user).exists():
             raise NotAMember
-        entry = VratAccess(lab_id=lab.pk, user=user, granted_by=access.user, reason=reason)
+        # The list names the person and who put them on (act 281/2002 Sb. § 14a(4)); both names
+        # stay on the entry through an erasure (#351).
+        entry = VratAccess(
+            lab_id=lab.pk,
+            user=user,
+            granted_by=access.user,
+            reason=reason,
+            person_name=signing_name(user, "username"),
+            granted_by_name=signing_name(access.user),
+        )
         save_arbitrated(entry, {VRAT_ACCESS_OPEN_UNIQUE: AlreadyOnList()})
         record_event(
             VRAT_ACCESS_GRANTED,
@@ -628,8 +638,11 @@ def _end_open_vrat_access(lab_id: int, user: User, reason: str) -> None:
 def _end_vrat_access(entry: VratAccess, reason: str) -> None:
     entry.ended_at = timezone.now()
     entry.ended_by = current_context().actor
+    # Kept as it is now, empty for a command or a person without a recorded name: ending an access
+    # is never held back for a missing name (#351).
+    entry.ended_by_name = full_name(entry.ended_by) if entry.ended_by else ""
     entry.end_reason = reason
-    entry.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
+    entry.save(update_fields=["ended_at", "ended_by", "ended_by_name", "end_reason", "updated_at"])
     record_event(
         VRAT_ACCESS_ENDED,
         Change(

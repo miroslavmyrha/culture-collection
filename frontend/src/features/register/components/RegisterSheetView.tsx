@@ -113,7 +113,9 @@ function LineRow({ line: l }: { line: RegisterLine }) {
       <TableCell>{quantity(l.stock)}</TableCell>
       <TableCell sx={{ overflowWrap: 'anywhere' }}>{l.counterparty}</TableCell>
       <TableCell sx={{ overflowWrap: 'anywhere' }}>{l.document}</TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.signed_by ? `${l.signed_by}, ${l.signed_at?.slice(0, 10) ?? ''}` : 'Not signed'}</TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+        {l.signed_by ? `${l.signed_by_name || l.signed_by}, ${l.signed_at?.slice(0, 10) ?? ''}` : 'Not signed'}
+      </TableCell>
       <TableCell sx={{ overflowWrap: 'anywhere' }}>{l.corrects === null ? l.note : `Corrects line ${l.corrects}: ${l.note}`}</TableCell>
     </TableRow>
   )

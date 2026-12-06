@@ -65,6 +65,7 @@ from cultures.labs.selectors import has_vrat_access
 from cultures.strains.models import Strain
 from cultures.strains.selectors import regulating_restrictions
 from cultures.users.models import User
+from cultures.users.names import full_name, signing_name
 
 from ..models import (
     DESTRUCTION_NUMBER_UNIQUE,
@@ -469,6 +470,15 @@ def _next_number(lab_id: int, year: int) -> int:
     return int(top["top"] or 0) + 1
 
 
+def _names(regulated: bool, recorder: User, witness: User | None) -> tuple[str, str]:
+    """The recorder's and the witness's first and last name, kept on the record (#351). A record
+    that waits for a confirmation is regulated and kept by law, so both need a recorded name; any
+    other keeps the names the users hold now, empty when none is recorded."""
+    if regulated:
+        return signing_name(recorder), signing_name(witness, "witness") if witness else ""
+    return full_name(recorder), full_name(witness) if witness else ""
+
+
 def destruction_record(
     *, access: Access, strain: Strain, data: NewDestruction
 ) -> DestructionRecord:
@@ -483,6 +493,7 @@ def destruction_record(
         required = required_for(locked)
         vials = _locked_vials(data, locked)
         _check_witness(data.witness, locked.lab_id)
+        recorder_name, witness_name = _names(required.confirmation, access.user, data.witness)
         authorisation = _check_rules(required, data, access.user, lab)
         _defer_destruction_checks()
         now = timezone.now()
@@ -504,6 +515,8 @@ def destruction_record(
             witness=data.witness,
             authorisation=authorisation,
             recorded_by=access.user,
+            recorded_by_name=recorder_name,
+            witness_name=witness_name,
             recorded_at=now,
             completed_at=None if required.confirmation else now,
         )
@@ -598,7 +611,16 @@ def destruction_confirm(*, access: Access, record: DestructionRecord) -> Destruc
         _defer_destruction_checks()
         now = timezone.now()
         locked.confirmed_by, locked.confirmed_at, locked.completed_at = access.user, now, now
-        locked.save(update_fields=["confirmed_by", "confirmed_at", "completed_at", "updated_at"])
+        locked.confirmed_by_name = signing_name(access.user)
+        locked.save(
+            update_fields=[
+                "confirmed_by",
+                "confirmed_at",
+                "completed_at",
+                "confirmed_by_name",
+                "updated_at",
+            ]
+        )
         record_event(
             DESTRUCTION_CONFIRMED,
             Change(
@@ -642,12 +664,14 @@ def destruction_enter_in_error(
         locked.status = DestructionStatus.ENTERED_IN_ERROR
         locked.error_reason = reason
         locked.entered_in_error_by, locked.entered_in_error_at = access.user, now
+        locked.entered_in_error_by_name = signing_name(access.user)
         locked.save(
             update_fields=[
                 "status",
                 "error_reason",
                 "entered_in_error_by",
                 "entered_in_error_at",
+                "entered_in_error_by_name",
                 "updated_at",
             ]
         )

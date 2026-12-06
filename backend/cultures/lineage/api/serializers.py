@@ -573,7 +573,8 @@ class DestructionVialSerializer(serializers.Serializer[DestructionVial]):
 
 class DestructionOutputSerializer(serializers.ModelSerializer[DestructionRecord]):
     """A destruction record as recorded. People are usernames, shown to the lab's members like
-    the member list; the audit trail holds only their ids (ADR 0005)."""
+    the member list; their first and last names (`*_name`) are kept on the record as they were
+    and outlast an erasure (#351); the audit trail holds only their ids (ADR 0005)."""
 
     number = serializers.CharField(source="label", read_only=True)
     strain = serializers.UUIDField(source="strain.public_id", read_only=True)
@@ -625,6 +626,10 @@ class DestructionOutputSerializer(serializers.ModelSerializer[DestructionRecord]
             "entered_in_error_by",
             "entered_in_error_at",
             "vials",
+            "recorded_by_name",
+            "witness_name",
+            "confirmed_by_name",
+            "entered_in_error_by_name",
         )
         read_only_fields = fields
 
@@ -905,7 +910,9 @@ class RegisterSheetOutputSerializer(serializers.ModelSerializer[RegisterSheet]):
 
 class RegisterLineOutputSerializer(serializers.ModelSerializer[RegisterLine]):
     """A line of a sheet, the columns of Annex 3. People are usernames, shown to the people who
-    read the register; the audit trail holds only their ids (ADR 0005)."""
+    read the register; their first and last names (`written_by_name`, `signed_by_name`) are kept
+    on the line as they were and outlast an erasure (#351); the audit trail holds only their ids
+    (ADR 0005)."""
 
     sheet = serializers.UUIDField(source="sheet.public_id", read_only=True)
     kind = serializers.ChoiceField(choices=RegisterLineKind.choices, read_only=True)
@@ -938,6 +945,8 @@ class RegisterLineOutputSerializer(serializers.ModelSerializer[RegisterLine]):
             "written_by",
             "signed_by",
             "signed_at",
+            "written_by_name",
+            "signed_by_name",
         )
         read_only_fields = fields
 
