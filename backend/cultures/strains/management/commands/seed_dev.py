@@ -351,16 +351,9 @@ class Command(BaseCommand):
 
     # Users and labs.
 
-    def _lab(self, row: dict[str, Any], password: str) -> Lab:
-        lab = seed_labs.lab(row["name"], row["code"])
-        for role in LAB_ROLES:
-            seed_labs.member(lab, seed_users.user(lab_username(lab.code, role), password), role)
-        for permit in row["authorisations"]:
-            seed_biosafety.authorisation(lab, authorisation(permit))
-        # #171: the workplaces of the lab's register and the member who keeps it, designated by
-        # the lab's manager.
-        for place in row.get("workplaces", []):
-            seed_labs.workplace(lab, place["name"], place["location"])
+    def _notices(self, lab: Lab, row: dict[str, Any]) -> None:
+        """The lab's notices and authorisations, each for one of its workplaces (#181, #182,
+        #184)."""
         # #181: the lab's notices to SÚJB of the RAT it handles, one per workplace.
         for notice in row.get("rat_notices", []):
             seed_biosafety.rat_notice(
@@ -391,6 +384,18 @@ class Command(BaseCommand):
                 filed_on=date.fromisoformat(gmo["filed_on"]),
                 organisms=tuple((name, category) for name, category in gmo["organisms"]),
             )
+
+    def _lab(self, row: dict[str, Any], password: str) -> Lab:
+        lab = seed_labs.lab(row["name"], row["code"])
+        for role in LAB_ROLES:
+            seed_labs.member(lab, seed_users.user(lab_username(lab.code, role), password), role)
+        for permit in row["authorisations"]:
+            seed_biosafety.authorisation(lab, authorisation(permit))
+        # #171: the workplaces of the lab's register and the member who keeps it, designated by
+        # the lab's manager.
+        for place in row.get("workplaces", []):
+            seed_labs.workplace(lab, place["name"], place["location"])
+        self._notices(lab, row)
         if "register_keeper" in row:
             keeper = User.objects.get(username=lab_username(lab.code, Role(row["register_keeper"])))
             # #351: the register, destruction records and the VRAT access list keep the names of
