@@ -291,7 +291,7 @@ def test_a_manager_reads_a_notice_with_its_day_of_handling_and_agents(
     assert (row["workplace"], row["notified_on"], row["handled_from"], row["standing"]) == (
         "Main workplace",
         "2020-01-01",
-        "2020-01-14",
+        "2020-01-15",
         "in_force",
     )
     assert len(row["agents"]) == RatNoticeAgent.objects.filter(notice__lab=lab).count()

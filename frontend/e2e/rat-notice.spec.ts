@@ -35,7 +35,7 @@ test('a manager reads the notice to SÚJB of the RAT the lab handles at its work
   const notices = page.getByRole('list', { name: 'Notices of RAT to SÚJB' })
   const notice = notices.getByRole('listitem').filter({ hasText: 'SÚJB/RAT/2026/0042 (invented example)' })
   await expect(notice).toContainText('In force')
-  await expect(notice).toContainText('E2E workplace, notified on 2026-01-05. Its agents are handled from 2026-01-18.')
+  await expect(notice).toContainText('E2E workplace, notified on 2026-01-05. Its agents are handled from 2026-01-19.')
   await expect(notice).toContainText(/Covers: annex-2 I\.II 3 .*; annex-2 I\.II 2 /)
   await expect(page.getByText('No workplace of the lab is designated a reference or diagnostic laboratory.')).toBeVisible()
   expect(await axe(page, 'main')).toEqual([])

@@ -268,10 +268,22 @@ def _totals(agents: Iterable[PermitAgent]) -> list[_Total]:
 
 # #181: a RAT is handled at a workplace only after the lab notified SÚJB, 14 days before
 # (act 281/2002 Sb., § 17a(1): "... je povinna ohlásit tuto skutečnost Úřadu 14 dnů před
-# uskutečněním tohoto nakládání."). Mirek's decision of 2026-12-02: a notice delivered on day 1
-# lets the workplace handle its agents from day 14 (open question Q-SUJB-10 asks SÚJB how it
-# counts the days).
-NOTICE_HANDLED_FROM_DAY = 14
+# uskutečněním tohoto nakládání."). Counted by the administrative code like every period here
+# (period_end, Mirek's decision of 2026-12-05, #352): the 14 days run from the day after the
+# delivery and end on the 14th day after it, and handling on that day is 14 days after the
+# notice: delivered on 1 December, handled from 15 December. Open question Q-SUJB-10 asks SÚJB.
+RAT_NOTICE_DAYS = 14
+
+
+def period_end(event: date, days: int) -> date:
+    """The last day of a period of `days` days that follows `event`, counted by the
+    administrative code (act 500/2004 Sb., § 40(1) a): "Do běhu lhůty se nezapočítává den, kdy
+    došlo ke skutečnosti určující počátek lhůty"): the event's own day is not counted, so the
+    period ends on the `days`-th day after it. One count for the RAT notice and the GMO
+    notification (Mirek's decision of 2026-12-05, #352)."""
+    return event + timedelta(days=days)
+
+
 # § 17a(4) b): a reference or diagnostic laboratory holds a culture from a diagnostic sample
 # without a notice "po dobu kratší než 30 dnů": on days 0 to 29 counted from the Czech day the
 # lab received the sample (Mirek's decision of 2026-12-02); on day 30 nothing new is done with it.
@@ -317,9 +329,9 @@ class RatAgent:
 
 
 def handled_from(notified_on: date) -> date:
-    """The first day a notice delivered on `notified_on` covers its agents: day 14 counting the
-    delivery day as day 1 (decision of 2026-12-02, Q-SUJB-10)."""
-    return notified_on + timedelta(days=NOTICE_HANDLED_FROM_DAY - 1)
+    """The first day a notice delivered on `notified_on` covers its agents: the last day of its
+    14 days, when the notice was made 14 days before (period_end, #352, Q-SUJB-10)."""
+    return period_end(notified_on, RAT_NOTICE_DAYS)
 
 
 def designated(lab_id: int, day: date, workplace_id: int | None = None) -> bool:
@@ -462,7 +474,8 @@ def gmo_start(authorisation: GmoAuthorisation) -> date:
         return authorisation.effective_on
     if authorisation.category == 1:
         return authorisation.filed_on
-    day = authorisation.filed_on + timedelta(days=GMO_CATEGORY_2_DAYS + 1)
+    # "po uplynutí 45 dnů": the day after the period's last day.
+    day = period_end(authorisation.filed_on, GMO_CATEGORY_2_DAYS) + timedelta(days=1)
     consent = authorisation.consent_on
     return day if consent is None else min(day, consent)
 
