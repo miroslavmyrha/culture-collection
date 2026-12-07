@@ -258,9 +258,11 @@ test('M12 put a colleague on the VRAT access list and print it for SÚJB', async
   const section = w.page.getByRole('region', { name: 'VRAT access list' })
   const form = section.getByRole('form', { name: 'Put a member on the VRAT access list' })
   await w.type(form.getByRole('textbox', { name: 'Username' }), 'reg-technician')
+  // Each workplace keeps its own list (#329): seed_dev gives REG the BSL-3 suite.
+  await w.choose(form.getByRole('combobox', { name: 'Workplace' }), 'BSL-3 suite')
   await w.type(form.getByRole('textbox', { name: 'Reason' }), `Takes over the work in the BSL-3 suite (${RUN}).`)
   await w.click(form.getByRole('button', { name: 'Put on the list' }))
-  await expect(section.getByRole('table', { name: 'People with VRAT access' }).getByRole('row', { name: /^reg-technician / })).toBeVisible()
+  await expect(section.getByRole('table', { name: 'People with VRAT access' }).getByRole('row', { name: /^BSL-3 suite reg-technician / })).toBeVisible()
   await w.click(section.getByRole('link', { name: 'Print the VRAT access list' }))
   await expect(w.page.getByRole('heading', { level: 1, name: /^VRAT access list of / })).toBeVisible()
   // seed_dev: REG holds one SÚJB VRAT permit with no expiry, which the printed list names.
