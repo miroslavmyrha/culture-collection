@@ -1544,6 +1544,56 @@ listed here so that the test can tell them from a regulated gate without a rule.
   a keeper who opens the sheets of every agent the lab holds. The keeper compares it with the
   paper book and signs it; a difference is a correction line.
 
+#### R-REG-07 A book of a workplace and group opens with its first sheet; its opening page names the holder, the statutory body and the designated persons who signed it
+
+- Kind: law
+- Source: decree 474/2002 Sb., § 5(1), § 5(3) a) and b); SÚJB, "Vedení evidence" (two books on a
+  workplace that handles both groups)
+- Quote: „Evidenční kniha se skládá z úvodních informací, seznamu evidovaných biologických agens nebo toxinů a jednotlivých evidenčních listů.“ and „údaje o identifikaci právnické nebo fyzické osoby ... v rozsahu obchodní firma nebo název, sídlo a identifikační číslo ... datum, od kdy se záznamy provádějí ... jméno ... místo trvalého pobytu ... a podpis statutárního orgánu nebo jeho zástupce a ... jméno ... místo trvalého pobytu ... a podpis osoby, která je určena pro vedení evidence“
+- English: the book consists of the opening information, the list of registered agents and the
+  sheets; the opening information names the holder (name, seat, IČO), the day records start, and
+  the statutory body and the designated persons with their permanent address and signature.
+- Code: `backend/cultures/lineage/services/register.py::open_book`, `backend/cultures/lineage/services/register_book.py::register_book_opening`, `backend/cultures/lineage/services/register_book.py::register_book_sign`, `backend/cultures/lineage/services/register_book.py::register_book_statutory_sign`, `backend/cultures/lineage/services/register_book.py::statutory_designate`, `backend/cultures/overview/selectors.py::_books_to_sign_statutory`, `backend/cultures/lineage/migrations/0025_register_book_fill_and_guards.py::"lineage_registerbookkeeper_guard"`, `backend/cultures/lineage/migrations/0025_register_book_fill_and_guards.py::"lineage_statutoryrepresentative_guard"`
+- Tests: `backend/cultures/lineage/tests/test_register_book.py::test_the_first_sheet_opens_the_book_of_its_workplace_and_group`, `backend/cultures/lineage/tests/test_register_book.py::test_a_keeper_records_the_opening_page_and_signs_it_with_an_address`, `backend/cultures/lineage/tests/test_register_book.py::test_a_wrong_opening_page_is_refused_on_its_field`, `backend/cultures/lineage/tests/test_register_book.py::test_only_a_keeper_with_a_fresh_factor_a_name_and_an_address_signs`, `backend/cultures/lineage/tests/test_register_book.py::test_the_statutory_representative_signs_once_and_home_asks_until_then`, `backend/cultures/lineage/tests/test_register_book.py::test_only_a_statutory_representative_with_a_fresh_factor_a_name_and_an_address_signs`, `backend/cultures/lineage/tests/test_register_book.py::test_a_statutory_representative_is_an_active_member_once_and_ends_once`, `backend/cultures/lineage/tests/test_statutory_admin.py::test_staff_designate_a_statutory_representative_and_end_it_once`, `backend/cultures/lineage/tests/test_register_book.py::test_home_asks_a_keeper_to_complete_the_opening_page`, `backend/cultures/lineage/tests/test_register_book.py::test_names_and_addresses_stay_on_the_book_and_its_export_after_an_erasure`, `backend/cultures/lineage/tests/test_register_book.py::test_the_api_records_signs_and_exports_a_book`
+- How: Mirek's decisions of 2026-12-06 and 2026-12-07: the app keeps the opening page whole. A
+  keeper records the holder and the day records start; each keeper signs the page with their own
+  permanent address and a fresh second factor. The statutory body signs as a user of the app: an
+  administrator records an active member of the lab as its statutory representative (with a
+  reason, ended once, never deleted), who signs the page once with their name, permanent address
+  and a fresh second factor; a missing name, address or factor is refused. Names and addresses
+  stay on the book through an erasure (GDPR Art. 6(1)(c), 17(3)(b)). The list of registered
+  agents is the book's sheets in their order. Until the page is complete Home asks the keepers
+  for their part and the statutory representatives for theirs; nothing is refused meanwhile.
+- Limits: the statutory representative is recorded per lab, not per institution: the app knows
+  no institution above a lab. An administrator checks that the person does represent the
+  statutory body; the app cannot.
+
+#### R-REG-08 A keeper closes a book, every line signed; a closed book takes no record and is kept ten years
+
+- Kind: law
+- Source: decree 474/2002 Sb., § 5(3) a) 3, § 5(5), § 6a
+- Quote: „Po ukončení vedení záznamů v evidenční knize se vyplní údaj podle odstavce 3 písm. a) bodu 3 a musí být zajištěno, aby jednotlivé evidenční listy nebo jejich části, které zůstaly nevyplněny, byly znehodnoceny nebo bylo znemožněno do nich přidat další údaj.“ and „Uzavřenou evidenční knihu je držitel povolení nebo osoba nakládající s rizikovými biologickými agens nebo toxiny povinna uchovávat po dobu 10 let od data jejího uzavření.“
+- English: when a book's records end the day of the last record is filled in and no further
+  record can be added; a closed book is kept ten years from its close.
+- Code: `backend/cultures/lineage/services/register_book.py::register_book_close`, `backend/cultures/lineage/services/register_book.py::book_keep_until`, `backend/cultures/lineage/migrations/0025_register_book_fill_and_guards.py::"lineage_registerbook_guard"`, `backend/cultures/lineage/migrations/0025_register_book_fill_and_guards.py::"lineage_registerline_guard"`
+- Tests: `backend/cultures/lineage/tests/test_register_book.py::test_a_book_closes_with_every_line_signed_and_takes_no_record_after`, `backend/cultures/lineage/tests/test_register_book.py::test_a_book_is_kept_ten_years_and_a_close_on_29_february_to_1_march`, `backend/cultures/lineage/tests/test_register_book.py::test_a_close_before_the_last_record_is_refused`
+- How: Mirek's decision of 2026-12-06: a designated person closes the book with a fresh second
+  factor, the day and a reason, every line signed; the day of the last record and the keep-until
+  day are stored. The triggers refuse a new sheet or line in a closed book and any change of it
+  but its handover. The next movement of the workplace and group opens the next book.
+
+#### R-REG-09 When the VRAT permit ends the whole register is handed to SÚJB
+
+- Kind: law
+- Source: act 281/2002 Sb., § 16(3)
+- Quote: „Při zániku nebo zrušení povolení je držitel povolení povinen odevzdat Úřadu celou evidenci o nakládání s vysoce rizikovými biologickými agens nebo toxiny.“
+- English: when the permit ends or is revoked the holder hands the whole register to SÚJB.
+- Code: `backend/cultures/lineage/services/register_book.py::register_book_handover`, `backend/cultures/lineage/selectors.py::vrat_permit_ended`, `backend/cultures/overview/selectors.py::_books_to_hand_over`, `backend/cultures/lineage/register_csv.py::book_csv`
+- Tests: `backend/cultures/lineage/tests/test_register_book.py::test_a_closed_vrat_book_is_handed_over_once_and_home_asks_for_it`, `backend/cultures/lineage/tests/test_register_book.py::test_names_and_addresses_stay_on_the_book_and_its_export_after_an_erasure`
+- How: when a lab held a VRAT permit and holds none valid today, Home asks its managers to close
+  each VRAT book and hand it over; a keeper records the handover's day and reference once, after
+  the close. The whole book exports as CSV: the opening page, the list of agents and every sheet.
+
 ### Deaccession, destruction and loss
 
 #### R-END-01 A regulated strain leaves the collection only by a proposal and a confirmation by another manager

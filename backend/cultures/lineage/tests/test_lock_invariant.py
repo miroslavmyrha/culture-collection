@@ -248,6 +248,22 @@ EXEMPT: dict[str, str] = {
     "gmo_diary_describe": "a keeper's description (#183), lab lock first: test_gmo_diary.py",
     "gmo_diary_close": "a keeper closes a diary (#183), lab lock first: test_gmo_diary.py",
     "keep_until": "a rule on a date, no query (#183)",
+    "book_keep_until": "a rule on a date, no query (#355)",
+    "open_book": (
+        "the register's book of a workplace and group (#355), called by the register's steps under"
+        " the movement's lab lock: test_register_book.py"
+    ),
+    "register_book_opening": (
+        "a keeper's opening page (#355), lab lock first: test_register_book.py"
+    ),
+    "register_book_sign": "a keeper's signature (#355), lab lock first: test_register_book.py",
+    "register_book_close": "a keeper closes a book (#355), lab lock first: test_register_book.py",
+    "register_book_handover": "a book's handover (#355), lab lock first: test_register_book.py",
+    "register_book_statutory_sign": (
+        "the statutory signature (#355), lab lock first: test_register_book.py"
+    ),
+    "statutory_designate": "a statutory body (#355), lab lock first: test_register_book.py",
+    "statutory_end": "its end (#355), lab lock first: test_register_book.py",
     "may_write": "a read of who may write a GMO diary (#183)",
 }
 # Services that write nothing to a lineage table (the reveal writes only its event).

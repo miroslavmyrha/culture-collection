@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { LeaveDialog } from '@/components/UnsavedGuard'
 import { RejectDialog } from '@/features/deposits/components/DepositDialogs'
 import { CloseDiaryDialog } from '@/features/gmo-diary/components/DiaryDialogs'
+import { CloseBookDialog } from '@/features/register/components/BookDialogs'
 import { CancelDialog, ConfirmShipmentDialog, DepositorAnswerDialog, WithdrawShipmentDialog } from '@/features/distribution/components/RequestDialogs'
 import { EndPermitDialog } from '@/features/distribution/components/RequesterDialogs'
 import { RetireMediumDialog } from '@/features/growth/components/MediumDialogs'
@@ -18,6 +19,7 @@ import {
   makeDeposit,
   makeDestruction,
   makeGmoDiary,
+  makeRegisterBook,
   makeMedium,
   makeMember,
   makePermit,
@@ -41,6 +43,11 @@ import { renderWithProviders } from '@/test/render'
  */
 type Entry = { render: () => ReactElement; name: string; consequence: string }
 const DESTRUCTIVE: Record<string, Entry | Entry[]> = {
+  '/src/features/register/components/BookDialogs.tsx': {
+    render: () => <CloseBookDialog labId="00000000-0000-4000-8000-00000000000a" book={makeRegisterBook()} open onClose={() => {}} onExited={() => {}} />,
+    name: 'Close the book',
+    consequence: 'The book takes no further record; the next movement opens a new book.',
+  },
   '/src/features/gmo-diary/components/DiaryDialogs.tsx': {
     render: () => <CloseDiaryDialog labId="00000000-0000-4000-8000-00000000000a" diary={makeGmoDiary()} open onClose={() => {}} onExited={() => {}} />,
     name: 'Close the diary',

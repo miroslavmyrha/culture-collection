@@ -846,6 +846,204 @@ class DestructionVial(models.Model):
 # evidence": "budou na pracovišti vedeny dvě evidenční knihy, jedna pro vysoce riziková agens a
 # druhá pro riziková agens"; decree 474/2002 Sb., § 4 odst. 2).
 REGISTER_BOOKS: tuple[str, ...] = (RestrictionKind.CZ_VRAT, RestrictionKind.CZ_RAT)
+REGISTER_BOOK_OPEN_UNIQUE = "lineage_registerbook_one_open"
+REGISTER_BOOK_NUMBER_UNIQUE = "lineage_registerbook_number_uniq"
+REGISTER_BOOK_KEEPER_UNIQUE = "lineage_registerbookkeeper_once"
+# Decree 474/2002 Sb., § 6a: "Uzavřenou evidenční knihu ... uchovávat po dobu 10 let od data jejího
+# uzavření."
+REGISTER_BOOK_KEEP_YEARS = 10
+
+
+class RegisterBook(PublicModel):
+    """A register book (#355): one of a workplace and a group, VRAT or RAT (SÚJB, "Vedení
+    evidence": two books on a workplace that handles both; decree 474/2002 Sb., § 4 odst. 2), its
+    sheets the agents it registers.
+
+    Its opening page (§ 5 odst. 3 a)): the holder (name, seat, IČO), the day records start, the
+    statutory body (name, permanent address) and the designated persons (RegisterBookKeeper, each
+    with name, permanent address and a signature). The persons' names and addresses are stored on
+    the book as they were and outlast an erasure (Mirek's decision of 2026-12-06, GDPR Art.
+    6(1)(c), 17(3)(b)). A designated person closes the book (§ 5 odst. 3 a) 3, the day of the
+    last record; § 5 odst. 5, no further record); it is kept ten years from the close (§ 6a), and
+    when the permit ends the whole register is handed to SÚJB (act 281/2002 Sb., § 16 odst. 3):
+    the day and reference of the handover. Never deleted (a trigger).
+    """
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    workplace = models.ForeignKey(Workplace, on_delete=models.PROTECT, related_name="+")
+    book = models.CharField(max_length=20, choices=RestrictionKind.choices)
+    # The books of one workplace and group, numbered from 1: a new one opens after a close.
+    number = models.PositiveIntegerField()
+    # The opening page (§ 5 odst. 3 a) 1, 2, 4).
+    holder_name = models.CharField(max_length=200, blank=True, db_default="")
+    holder_seat = models.CharField(max_length=300, blank=True, db_default="")
+    holder_ico = models.CharField(max_length=8, blank=True, db_default="")
+    records_from = models.DateField(null=True, blank=True)
+    statutory_name = models.CharField(max_length=301, blank=True, db_default="")
+    statutory_address = models.CharField(max_length=300, blank=True, db_default="")
+    # The statutory representative who signed the opening page with a fresh second factor
+    # (Mirek's decision of 2026-12-07): their name and address above, kept through an erasure.
+    statutory_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    statutory_signed_at = models.DateTimeField(null=True, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    recorded_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    # The close (§ 5 odst. 3 a) 3, odst. 5; § 6a).
+    closed_on = models.DateField(null=True, blank=True)
+    close_reason = models.TextField(blank=True, db_default="")
+    last_record_on = models.DateField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    closed_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    keep_until = models.DateField(null=True, blank=True)
+    # The handover to SÚJB when the permit ends (act 281/2002 Sb., § 16 odst. 3).
+    handed_over_on = models.DateField(null=True, blank=True)
+    handover_reference = models.CharField(max_length=100, blank=True, db_default="")
+    handed_over_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    handed_over_by_name = models.CharField(max_length=301, blank=True, db_default="")
+
+    objects = LabScopedQuerySet["RegisterBook"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["lab", "workplace", "book"],
+                condition=Q(closed_on__isnull=True),
+                name=REGISTER_BOOK_OPEN_UNIQUE,
+            ),
+            models.UniqueConstraint(
+                fields=["lab", "workplace", "book", "number"], name=REGISTER_BOOK_NUMBER_UNIQUE
+            ),
+            models.CheckConstraint(
+                condition=Q(book__in=REGISTER_BOOKS), name="lineage_registerbook_book_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(number__gte=1), name="lineage_registerbook_number_positive"
+            ),
+            # A close is whole: its day, reason, last record day, who and keep-until together.
+            models.CheckConstraint(
+                condition=Q(closed_on__isnull=True, closed_by__isnull=True, keep_until__isnull=True)
+                | Q(closed_on__isnull=False, closed_by__isnull=False, keep_until__isnull=False),
+                name="lineage_registerbook_close_complete",
+            ),
+            # A statutory signature is whole: who, when, name and address together.
+            models.CheckConstraint(
+                condition=Q(statutory_by__isnull=True, statutory_signed_at__isnull=True)
+                | Q(statutory_by__isnull=False, statutory_signed_at__isnull=False)
+                & ~Q(statutory_name="")
+                & ~Q(statutory_address=""),
+                name="lineage_registerbook_statutory_complete",
+            ),
+            # A handover follows a close and names its reference.
+            models.CheckConstraint(
+                condition=Q(handed_over_on__isnull=True, handed_over_by__isnull=True)
+                | Q(
+                    handed_over_on__isnull=False,
+                    handed_over_by__isnull=False,
+                    closed_on__isnull=False,
+                ),
+                name="lineage_registerbook_handover_after_close",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.book} book {self.number} of workplace {self.workplace_id}"
+
+    @property
+    def opening_complete(self) -> bool:
+        """The holder and the day records start are recorded and the statutory representative
+        signed; the designated persons who signed are counted by the caller."""
+        return bool(
+            self.holder_name
+            and self.holder_seat
+            and self.holder_ico
+            and self.records_from
+            and self.statutory_signed_at
+        )
+
+
+STATUTORY_OPEN_UNIQUE = "lineage_statutoryrepresentative_open"
+
+
+class StatutoryRepresentative(PublicModel):
+    """A user of the app who represents the lab's statutory body for its register books (#355,
+    Mirek's decision of 2026-12-07; decree 474/2002 Sb., § 5 odst. 3 a) 4: "podpis statutárního
+    orgánu nebo jeho zástupce"). Recorded by an administrator with a reason, ended once, never
+    deleted (a trigger), like a register keeper. A lab, not an institution: the app knows no
+    institution, and each lab's books are its own."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    designated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.TextField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    end_reason = models.TextField(blank=True)
+
+    objects = LabScopedQuerySet["StatutoryRepresentative"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["lab", "user"],
+                condition=Q(ended_at__isnull=True),
+                name=STATUTORY_OPEN_UNIQUE,
+            ),
+            models.CheckConstraint(
+                condition=Q(reason__regex=r"\S"), name="lineage_statutoryrepresentative_reason"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} for lab {self.lab_id}"
+
+
+class RegisterBookKeeper(PublicModel):
+    """A designated person on a book's opening page (decree 474/2002 Sb., § 4 odst. 1, § 5
+    odst. 3 a) 5): a register keeper of the lab who signed it with a fresh second factor, with
+    the first and last name and the permanent address as they were then. Never changed or
+    deleted (a trigger)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # No index of its own: the unique (book, user) leads with it.
+    register_book = models.ForeignKey(
+        RegisterBook, on_delete=models.PROTECT, related_name="keepers", db_index=False
+    )
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    name = models.CharField(max_length=301)
+    address = models.CharField(max_length=300)
+    signed_at = models.DateTimeField()
+
+    objects = LabScopedQuerySet["RegisterBookKeeper"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["register_book", "user"], name=REGISTER_BOOK_KEEPER_UNIQUE
+            ),
+            models.CheckConstraint(
+                condition=~Q(name="") & ~Q(address=""),
+                name="lineage_registerbookkeeper_named",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} on book {self.register_book_id}"
+
+
 REGISTER_SHEET_UNIQUE = "lineage_registersheet_one_per_agent"
 REGISTER_SHEET_ORDINAL_UNIQUE = "lineage_registersheet_ordinal_uniq"
 REGISTER_LINE_NUMBER_UNIQUE = "lineage_registerline_number_uniq"
@@ -867,6 +1065,11 @@ class RegisterSheet(PublicModel):
     lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
     workplace = models.ForeignKey(Workplace, on_delete=models.PROTECT, related_name="+")
     book = models.CharField(max_length=20, choices=RestrictionKind.choices)
+    # The book the sheet is in (#355), of the same workplace and group; its ordinal counts within
+    # it ("Seznam evidovaných ... agens": pořadové číslo).
+    register_book = models.ForeignKey(
+        RegisterBook, on_delete=models.PROTECT, related_name="sheets", db_index=False
+    )
     list_entry = models.ForeignKey(
         "biosafety.RegulatoryListEntry",
         on_delete=models.PROTECT,
@@ -892,13 +1095,12 @@ class RegisterSheet(PublicModel):
         constraints = [
             *PublicModel.Meta.constraints,
             models.UniqueConstraint(
-                fields=["lab", "workplace", "book", "agent_key"],
+                fields=["register_book", "agent_key"],
                 condition=Q(closed_at__isnull=True),
                 name=REGISTER_SHEET_UNIQUE,
             ),
             models.UniqueConstraint(
-                fields=["lab", "workplace", "book", "ordinal"],
-                name=REGISTER_SHEET_ORDINAL_UNIQUE,
+                fields=["register_book", "ordinal"], name=REGISTER_SHEET_ORDINAL_UNIQUE
             ),
             models.CheckConstraint(
                 condition=Q(book__in=REGISTER_BOOKS), name="lineage_registersheet_book_valid"

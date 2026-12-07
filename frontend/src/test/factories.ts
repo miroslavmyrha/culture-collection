@@ -995,6 +995,47 @@ export function makeRegisterLine(overrides: Partial<RegisterLineRow> = {}): Regi
   }
 }
 
+export type RegisterBookRow = Schemas['RegisterBookOutput']
+
+/** An open VRAT book with one sheet and an empty opening page (#355). */
+export function makeRegisterBook(overrides: Partial<RegisterBookRow> = {}): RegisterBookRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    book: 'cz_vrat',
+    number: 1,
+    workplace: 'BSL-3 suite',
+    workplace_location: 'Example Street 1',
+    holder_name: '',
+    holder_seat: '',
+    holder_ico: '',
+    records_from: null,
+    statutory_name: '',
+    statutory_address: '',
+    statutory_signed_at: null,
+    recorded_by_name: '',
+    keepers: [],
+    sheets: [{ public_id: uuid(n + 1000), ordinal: 1, agent_name: 'Fictivibrio exempli (invented)', unit_label: 'ampule', closed_at: null }],
+    sheet_count: 1,
+    unsigned: 0,
+    opening_complete: false,
+    closed_on: null,
+    close_reason: '',
+    last_record_on: null,
+    closed_by_name: '',
+    keep_until: null,
+    handed_over_on: null,
+    handover_reference: '',
+    handed_over_by_name: '',
+    handover_due: false,
+    can_sign: false,
+    signed_by_reader: false,
+    can_sign_statutory: false,
+    created_at: '2026-11-30T09:00:00Z',
+    ...overrides,
+  }
+}
+
 type GmoDiaryRow = components['schemas']['GmoDiaryOutput']
 type GmoDiaryEntryRow = components['schemas']['GmoDiaryEntryOutput']
 

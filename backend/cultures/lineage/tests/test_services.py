@@ -780,6 +780,19 @@ GMO_DIARY = {
     "keep_until",
     "may_write",
 }
+# The register book (#355): opened by the register's steps under the movement's lock, its opening
+# page, signatures, close and handover by a keeper; tested in test_register_book.py.
+REGISTER_BOOK = {
+    "book_keep_until",
+    "open_book",
+    "register_book_close",
+    "register_book_handover",
+    "register_book_statutory_sign",
+    "statutory_designate",
+    "statutory_end",
+    "register_book_opening",
+    "register_book_sign",
+}
 # Viewers may reveal (strains.view): the grant decides, tested in test_masking.py.
 VIEWER_MAY = {"vial_reveal_location"}
 
@@ -797,6 +810,7 @@ def test_every_service_has_a_scenario_here() -> None:
         - DESTRUCTION
         - REGISTER
         - GMO_DIARY
+        - REGISTER_BOOK
         == (set(SCENARIOS) | set(CHECK_SCENARIOS))
     )
     assert not set(SCENARIOS) & set(CHECK_SCENARIOS)

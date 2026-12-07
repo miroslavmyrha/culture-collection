@@ -37,7 +37,9 @@ INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]  # noqa: F405
 # Migrations the linter skips, by name, each with its reason in its docstring. Never an
 # IgnoreMigration operation: a migration that imports the linter cannot load in the runtime
 # image, which has no dev dependencies (core/tests/test_production_imports.py).
-MIGRATION_LINTER_OPTIONS = {"ignore_name": ["0006_request_status_length"]}
+MIGRATION_LINTER_OPTIONS = {
+    "ignore_name": ["0006_request_status_length", "0025_register_book_fill_and_guards"]
+}
 
 # Key operations from the dev server and the e2e preview on any localhost port (#176).
 WEBAUTHN_ALLOW_LOCALHOST = True

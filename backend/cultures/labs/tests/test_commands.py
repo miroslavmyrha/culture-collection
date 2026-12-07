@@ -283,6 +283,7 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "health_notice_added",  # #184: and its notice to the public health authority
         "gmo_authorisation_added",  # #182: and its notification of contained use of its GMO
         "register_keeper_designated",
+        "statutory_designated",  # #355: the curator represents the lab's statutory body
         # #183: the manager gets an invented name (the diary keeps the names of who moves and
         # signs); #351: e2e-technician too, for the VRAT access list; #330: e2e-technician's
         # VRAT security training of today; then the curator's name and the notification's
@@ -306,6 +307,7 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "vials_created",
         *["vial_placed"] * 2,
         "vials_placed",
+        "register_book_opened",  # #355: the workplace's book, opened by its first sheet
         "register_sheet_opened",  # #171: the regulated strain's sheet, its opening and receipt
         *["register_line_written"] * 2,
         # The e2e user's grant, confirmed by e2e-manager as a manager for that moment (#267)

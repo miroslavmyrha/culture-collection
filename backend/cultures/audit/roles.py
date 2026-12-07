@@ -158,6 +158,9 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     "labs_training": ("SELECT", "INSERT", "UPDATE"),
     "lineage_registersheet": ("SELECT", "INSERT", "UPDATE"),
     "lineage_registerline": ("SELECT", "INSERT", "UPDATE"),
+    "lineage_registerbook": ("SELECT", "INSERT", "UPDATE"),
+    "lineage_registerbookkeeper": ("SELECT", "INSERT"),
+    "lineage_statutoryrepresentative": ("SELECT", "INSERT", "UPDATE"),
     "lineage_gmodiary": ("SELECT", "INSERT", "UPDATE"),
     "lineage_gmodiaryentry": ("SELECT", "INSERT", "UPDATE"),
     # Storage units are retired, never deleted: events and, from #16, placements point at

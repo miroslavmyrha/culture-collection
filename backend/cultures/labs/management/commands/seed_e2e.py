@@ -151,6 +151,7 @@ SOLO_LAB_NAME, SOLO_LAB_CODE = "E2E solo lab", "E2S"
 E2E_WORKPLACE = "E2E workplace"
 E2E_TRAINING_TOPIC = "Handling VRAT in the BSL-3 suite (invented example)"
 KEEPER_REASON = "Keeps the register of the e2e lab (invented example)."
+STATUTORY_REASON = "Represents the statutory body of the e2e lab (invented example)."
 # The second factor (#176): the users who sign in with the form get this TOTP secret.
 # A public test value like the e2e password default of frontend/e2e/support.ts: seed_e2e runs
 # with DEBUG only, and CI may pass its own E2E_TOTP_SECRET.
@@ -358,6 +359,11 @@ class Command(BaseCommand):
             )
             seed_labs.register_keeper(
                 lab, User.objects.get(username=CURATOR), by=user, reason=KEEPER_REASON
+            )
+            # #355: the curator also represents the lab's statutory body, so register-book.spec.ts
+            # signs the opening page for it with the same fresh second factor.
+            seed_lineage.statutory(
+                lab, User.objects.get(username=CURATOR), by=user, reason=STATUTORY_REASON
             )
             # #183: the GMO notification's diary, its handling described and one inspection the
             # curator writes and signs (only the curator gets a name: the other specs read the

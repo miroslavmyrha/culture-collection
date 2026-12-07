@@ -72,3 +72,66 @@ export function useCorrectLine(labId: string) {
     ),
   )
 }
+
+// --- the register books (#355) ---------------------------------------------------------------
+
+export const registerBooksOptions = (labId: string) =>
+  queryOptions({
+    queryKey: registerKeys.books(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/register-books/', { signal, params: { ...lab(labId), query: { limit: 200 } } })),
+  })
+
+export function useRegisterBooks(labId: string) {
+  return useQuery(registerBooksOptions(labId))
+}
+
+export const registerBookOptions = (labId: string, bookId: string) =>
+  queryOptions({
+    queryKey: registerKeys.book(labId, bookId),
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/api/v1/labs/{lab_public_id}/register-books/{public_id}/', { signal, params: { path: { lab_public_id: labId, public_id: bookId } } })),
+  })
+
+export function useRegisterBook(labId: string, bookId: string) {
+  return useQuery(registerBookOptions(labId, bookId))
+}
+
+const book = (labId: string, bookId: string) => ({ params: { path: { lab_public_id: labId, public_id: bookId } } })
+
+export type Opening = {
+  bookId: string
+  holder_name: string
+  holder_seat: string
+  holder_ico: string
+  records_from: string
+}
+
+export function useBookOpening(labId: string) {
+  return useRegisterWrite(labId, ({ bookId, ...body }: Opening) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/register-books/{public_id}/opening/', { ...book(labId, bookId), body })),
+  )
+}
+
+export function useSignBook(labId: string) {
+  return useRegisterWrite(labId, ({ bookId, address }: { bookId: string; address: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/register-books/{public_id}/sign/', { ...book(labId, bookId), body: { address } })),
+  )
+}
+
+export function useSignStatutory(labId: string) {
+  return useRegisterWrite(labId, ({ bookId, address }: { bookId: string; address: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/register-books/{public_id}/statutory-sign/', { ...book(labId, bookId), body: { address } })),
+  )
+}
+
+export function useCloseBook(labId: string) {
+  return useRegisterWrite(labId, ({ bookId, ...body }: { bookId: string; closed_on: string; reason: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/register-books/{public_id}/close/', { ...book(labId, bookId), body })),
+  )
+}
+
+export function useHandOverBook(labId: string) {
+  return useRegisterWrite(labId, ({ bookId, ...body }: { bookId: string; handed_over_on: string; reference: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/register-books/{public_id}/handover/', { ...book(labId, bookId), body })),
+  )
+}
