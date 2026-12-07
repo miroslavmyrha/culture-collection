@@ -187,6 +187,16 @@ class KeeperForm(KeeperFormBase):
         if "end_reason" in self.fields:
             self.fields["end_reason"].required = True
 
+    def clean(self) -> dict[str, Any]:
+        # The service refuses a non-member too, but in save_model, after the form passed: a
+        # server error. Checked here it is an error on the field (#367).
+        data = super().clean() or {}
+        lab, user = data.get("lab"), data.get("user")
+        new = self.instance.pk is None and lab is not None and user is not None
+        if new and not Membership.objects.filter(lab=lab, user=user, user__is_active=True).exists():
+            self.add_error("user", "No active member of this lab.")
+        return data
+
 
 @admin.register(RegisterKeeper)
 class RegisterKeeperAdmin(KeeperAdminBase):
@@ -196,6 +206,14 @@ class RegisterKeeperAdmin(KeeperAdminBase):
     form = KeeperForm
     list_display = ("user", "lab", "created_at", "ended_at")
     list_filter = ("lab",)
+
+    def get_fields(
+        self, request: HttpRequest, obj: RegisterKeeper | None = None
+    ) -> tuple[str, ...]:
+        # A new designation has no end yet: the add page shows no end reason (#367). The form
+        # drops the field, but Django's fieldset still named it and the page failed on GET.
+        fields = ("lab", "user", "reason", "end_reason")
+        return fields if obj is not None else fields[:-1]
 
     def has_delete_permission(
         self, request: HttpRequest, obj: RegisterKeeper | None = None
