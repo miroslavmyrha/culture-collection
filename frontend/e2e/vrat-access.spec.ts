@@ -1,9 +1,10 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
 import { axe, runId, signedInAs, username, watchCsp } from './support.js'
 
-// #167, act 281/2002 Sb., § 14a(4): the lab keeps the list of the people with access to its highly
-// risky agents. The manager (e2e-user) puts e2e-technician on the list, prints it, and takes them
-// off again; e2e-viewer sees none of it. seed_e2e gives E2E lab one VRAT permit that ended in
+// #167, act 281/2002 Sb., § 14a(4), (5): the lab keeps the list of the people with access to its
+// highly risky agents, for each workplace (#329). The manager (e2e-user) puts e2e-technician, who
+// has a VRAT security training from seed_e2e (#330), on the list of E2E workplace, prints it, and
+// takes them off again; e2e-viewer sees none of it. seed_e2e gives E2E lab one VRAT permit that ended in
 // 2025, so the printed list says no permit is in force. Only e2e-technician's entries change, and
 // a11y.spec.ts reads the list filtered to its own user, so the two may run side by side.
 
@@ -59,6 +60,8 @@ test('a manager puts a member on the VRAT access list, prints it for SÚJB and t
   const form = section.getByRole('form', { name: 'Put a member on the VRAT access list' })
   // A user who is not a member of the lab is refused on the field.
   await form.getByRole('textbox', { name: 'Username' }).fill('e2e-outsider')
+  // Each workplace keeps its own list (#329): E2E lab has one.
+  await form.getByRole('combobox', { name: 'Workplace' }).selectOption({ label: 'E2E workplace' })
   await form.getByRole('textbox', { name: 'Reason' }).fill(`Works in the BSL-3 suite (${RUN}).`)
   await form.getByRole('button', { name: 'Put on the list' }).click()
   await expect(form.getByRole('textbox', { name: 'Username' })).toHaveAccessibleDescription(
@@ -68,8 +71,9 @@ test('a manager puts a member on the VRAT access list, prints it for SÚJB and t
   await form.getByRole('button', { name: 'Put on the list' }).click()
   await expect(form.getByText(`Put ${PERSON} on the VRAT access list.`)).toBeVisible()
   const current = section.getByRole('table', { name: 'People with VRAT access' })
-  const row = current.getByRole('row', { name: new RegExp(`^${PERSON} `) })
+  const row = current.getByRole('row', { name: new RegExp(`^E2E workplace ${PERSON} `) })
   await expect(row).toContainText(`Works in the BSL-3 suite (${RUN}).`)
+  await expect(row).toContainText('E2E workplace')
   await expect(row).toContainText('Jana (invented) Pokusná') // the names the entry keeps (#351)
   await expect(row).toContainText('Martin (invented) Ukázkový')
   expect(await axe(page, 'main')).toEqual([])
@@ -81,6 +85,7 @@ test('a manager puts a member on the VRAT access list, prints it for SÚJB and t
   const facts = page.locator('main dl')
   await expect(facts).toContainText('E2E lab (E2E)')
   await expect(facts).toContainText('None in force on record')
+  await expect(facts).toContainText('Every workplace of the lab')
   await expect(facts).toContainText(`Printed on${new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' })}`)
   const printed = page
     .getByRole('table', { name: 'VRAT access list', exact: true })
@@ -103,7 +108,7 @@ test('a manager puts a member on the VRAT access list, prints it for SÚJB and t
   await dialog.getByRole('textbox', { name: 'Reason' }).fill(`Moved to another project (${RUN}).`)
   await dialog.getByRole('button', { name: 'End access' }).click()
   await expect(dialog).toBeHidden()
-  await expect(current.getByRole('row', { name: new RegExp(`^${PERSON} `) })).toHaveCount(0)
+  await expect(current.getByRole('row', { name: new RegExp(`^E2E workplace ${PERSON} `) })).toHaveCount(0)
   const ended = section
     .getByRole('table', { name: 'Ended entries of the VRAT access list' })
     .getByRole('row', { name: new RegExp(`Moved to another project \\(${RUN}\\)`) })

@@ -197,6 +197,7 @@ describe('page titles (WCAG 2.4.2)', () => {
         signedIn(),
         lab({ my_role: 'manager' }),
         mockApi('get', VRAT, []),
+        mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []),
         mockApi('get', PERMITS, []),
         mockApi('get', NOTICES, []),
         mockApi('get', HEALTH_NOTICES, []),

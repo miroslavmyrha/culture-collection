@@ -29,14 +29,15 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from cultures.audit.context import AuditContext
+from cultures.biosafety.policy import permit_today
 from cultures.labs import services as labs
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, VratAccess, Workplace
 from cultures.labs.permissions import Role
 from cultures.users import services as users
 from cultures.users.models import User
 
-from .conftest import make_user, member_of, membership
+from .conftest import WORKPLACE, make_user, member_of, membership, train
 
 pytestmark = pytest.mark.django_db
 REASON = "invariant scenario"
@@ -58,11 +59,23 @@ def membership_set_role(lab: Lab) -> Callable[[], object]:
     return lambda: labs.membership_set_role(membership=membership(first, lab), role=Role.VIEWER)
 
 
+def _grant(manager: User, lab: Lab, person: User) -> VratAccess:
+    """On the list of the lab's test workplace, with a training (#329, #330)."""
+    train(lab, person)
+    return labs.vrat_access_grant(
+        access=access_for(manager),
+        lab=lab,
+        user=person,
+        reason=REASON,
+        workplace=Workplace.objects.get(lab=lab, name=WORKPLACE),
+    )
+
+
 def _on_vrat_list(lab: Lab, *people: User) -> None:
     """Puts them on the lab's VRAT access list, so the scenario also ends an entry."""
     manager = next(m.user for m in lab.memberships.filter(role=Role.MANAGER).select_related("user"))
     for person in people:
-        labs.vrat_access_grant(access=access_for(manager), lab=lab, user=person, reason=REASON)
+        _grant(manager, lab, person)
 
 
 def membership_delete(lab: Lab) -> Callable[[], object]:
@@ -135,14 +148,16 @@ def location_grant_confirm(lab: Lab) -> Callable[[], object]:
 
 def vrat_access_grant(lab: Lab) -> Callable[[], object]:
     first, second = _two_managers(lab)
+    train(lab, second)
+    place = Workplace.objects.get(lab=lab, name=WORKPLACE)
     return lambda: labs.vrat_access_grant(
-        access=access_for(first), lab=lab, user=second, reason=REASON
+        access=access_for(first), lab=lab, user=second, reason=REASON, workplace=place
     )
 
 
 def vrat_access_end(lab: Lab) -> Callable[[], object]:
     first, second = _two_managers(lab)
-    entry = labs.vrat_access_grant(access=access_for(first), lab=lab, user=second, reason=REASON)
+    entry = _grant(first, lab, second)
     return lambda: labs.vrat_access_end(access=access_for(first), entry=entry, reason=REASON)
 
 
@@ -158,6 +173,22 @@ def register_keepers_end_for_users(lab: Lab) -> Callable[[], object]:
     first, second = _two_managers(lab)
     labs.register_keeper_designate(lab=lab, user=second, by=first, reason=REASON)
     return lambda: labs.register_keepers_end_for_users(users=[second], reason=REASON)
+
+
+def training_record(lab: Lab) -> Callable[[], object]:
+    """#330: locks the user, then the lab, like putting a member on the VRAT access list."""
+    first, second = _two_managers(lab)
+    data = labs.NewTraining(kind="vrat_security", trained_on=permit_today(), topic="t", trainer="t")
+    return lambda: labs.training_record(access=access_for(first), lab=lab, user=second, data=data)
+
+
+def training_withdraw(lab: Lab) -> Callable[[], object]:
+    first, second = _two_managers(lab)
+    data = labs.NewTraining(kind="vrat_security", trained_on=permit_today(), topic="t", trainer="t")
+    training = labs.training_record(access=access_for(first), lab=lab, user=second, data=data)
+    return lambda: labs.training_withdraw(
+        access=access_for(first), training=training, reason=REASON
+    )
 
 
 def users_deactivation_check(lab: Lab) -> Callable[[], object]:
@@ -185,6 +216,8 @@ SCENARIOS: dict[str, Scenario] = {
         vrat_access_end,
         vrat_access_end_for_users,
         register_keepers_end_for_users,
+        training_record,
+        training_withdraw,
     )
 }
 
@@ -196,6 +229,7 @@ LOCKS_USER = {
     "users_deactivate",
     "user_erase",
     "vrat_access_grant",
+    "training_record",
 }
 
 # Scenarios that end an entry of the VRAT access list: they lock it after the lab.

@@ -1,5 +1,6 @@
 from functools import cached_property
 from typing import Any
+from uuid import UUID
 
 from django.db.models import Model, QuerySet
 from drf_spectacular.types import OpenApiTypes
@@ -14,7 +15,7 @@ from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
 from cultures.core.errors import ProblemSerializer
 from cultures.labs import selectors, services
 from cultures.labs.access import access_of
-from cultures.labs.models import Lab, LocationGrant, Membership, VratAccess
+from cultures.labs.models import Lab, LocationGrant, Membership, Training, VratAccess
 from cultures.labs.permissions import Perm
 from cultures.lineage import selectors as lineage
 from cultures.lineage.api.serializers import RevealFilterSerializer, RevealLogEntrySerializer
@@ -28,6 +29,9 @@ from .serializers import (
     MemberCreateInputSerializer,
     MemberOutputSerializer,
     MemberRoleInputSerializer,
+    TrainingInputSerializer,
+    TrainingOutputSerializer,
+    TrainingWithdrawInputSerializer,
     VratAccessEndInputSerializer,
     VratAccessInputSerializer,
     VratAccessOutputSerializer,
@@ -276,9 +280,18 @@ class LocationGrantViewSet(ScopedReadOnlyViewSet):
 
 VRAT_INVALID = OpenApiResponse(
     ProblemSerializer,
-    "An unknown or inactive user, or one who is not a member (invalid_user), or on the list"
-    " already (already_on_list)",
+    "An unknown or inactive user, or one who is not a member (invalid_user), on the workplace's"
+    " list already (already_on_list), or a workplace of another lab (invalid_workplace)",
 )
+TRAINING_MISSING = OpenApiResponse(
+    ProblemSerializer,
+    "training_required: no VRAT security training from the last year (#330); name_missing; a"
+    " reason missing",
+)
+TRAINING_INVALID = OpenApiResponse(
+    ProblemSerializer, "An unknown user or one who is not a member (invalid_user), or a field"
+)
+TRAINING_WITHDRAWN = OpenApiResponse(ProblemSerializer, "training_withdrawn: withdrawn already")
 VRAT_ENDED = OpenApiResponse(ProblemSerializer, "vrat_access_ended: ended already")
 
 
@@ -305,18 +318,34 @@ class VratAccessViewSet(ScopedReadOnlyViewSet):
         )
 
     def scoped_queryset(self) -> QuerySet[Any]:
-        return selectors.vrat_access_list(access=access_of(self.request), lab=self.lab)
+        rows = selectors.vrat_access_list(access=access_of(self.request), lab=self.lab)
+        # ?workplace=<public id>: the list of one workplace, as printed for SÚJB (#329).
+        wanted = self.request.query_params.get("workplace")
+        if self.action == "list" and wanted:
+            parsed = _uuid_or_none(wanted)
+            rows = rows.none() if parsed is None else rows.filter(workplace__public_id=parsed)
+        return rows
 
     def has_perm(self, perm: str, obj: Model | None) -> bool:
         lab_id = obj.lab_id if isinstance(obj, VratAccess) else self.lab.pk
         return access_of(self.request).can(Perm(perm), lab_id)
 
     @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "workplace", OpenApiTypes.UUID, description="The list of one workplace (#329)."
+            )
+        ]
+    )
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().list(request, *args, **kwargs)
+
+    @extend_schema(
         request=VratAccessInputSerializer,
         responses={
             201: VratAccessOutputSerializer,
             (400, PROBLEM): VRAT_INVALID,
-            (422, PROBLEM): REASON,
+            (422, PROBLEM): TRAINING_MISSING,
         },
     )
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -328,6 +357,7 @@ class VratAccessViewSet(ScopedReadOnlyViewSet):
             lab=lab,
             user=data.validated_data["username"],
             reason=data.validated_data["reason"],
+            workplace=data.validated_data["workplace"],
         )
         fresh = self.scoped_queryset().get(pk=entry.pk)
         return Response(VratAccessOutputSerializer(fresh).data, status=status.HTTP_201_CREATED)
@@ -343,5 +373,80 @@ class VratAccessViewSet(ScopedReadOnlyViewSet):
         data.is_valid(raise_exception=True)
         services.vrat_access_end(
             access=access_of(request), entry=entry, reason=data.validated_data["reason"]
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _uuid_or_none(text: str) -> UUID | None:
+    try:
+        return UUID(text)
+    except ValueError:
+        return None
+
+
+# The trainings of the lab's people (#330): act 281/2002 Sb., § 14a(6) for VRAT, act 78/2004 Sb.,
+# § 19 g) for GMO. Recorded and withdrawn by the lab's managers, read by them; not paged.
+@extend_schema(parameters=[LAB_PARAMETER])
+class TrainingViewSet(ScopedReadOnlyViewSet):
+    action_perms = {
+        "list": Perm.MANAGE_MEMBERS,
+        "retrieve": Perm.MANAGE_MEMBERS,
+        "create": Perm.MANAGE_MEMBERS,
+        "withdraw": Perm.MANAGE_MEMBERS,
+    }
+    serializer_class = TrainingOutputSerializer
+    pagination_class = None
+
+    @cached_property
+    def lab(self) -> Lab:
+        return selectors.lab_get(
+            access=access_of(self.request), public_id=self.kwargs["lab_public_id"]
+        )
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.training_list(access=access_of(self.request), lab=self.lab)
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, Training) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+    @extend_schema(
+        request=TrainingInputSerializer,
+        responses={
+            201: TrainingOutputSerializer,
+            (400, PROBLEM): TRAINING_INVALID,
+            (422, PROBLEM): TRAINING_MISSING,
+        },
+    )
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        lab = self.lab
+        data = TrainingInputSerializer(data=request.data, context=self.get_serializer_context())
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        training = services.training_record(
+            access=access_of(request),
+            lab=lab,
+            user=values["username"],
+            data=services.NewTraining(
+                kind=values["kind"],
+                trained_on=values["trained_on"],
+                topic=values["topic"],
+                trainer=values["trainer"],
+            ),
+        )
+        fresh = self.scoped_queryset().get(pk=training.pk)
+        return Response(TrainingOutputSerializer(fresh).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        request=TrainingWithdrawInputSerializer,
+        responses={204: None, (409, PROBLEM): TRAINING_WITHDRAWN, (422, PROBLEM): REASON},
+    )
+    @action(detail=True, methods=["post"], url_path="withdraw")
+    def withdraw(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        training: Training = self.get_object()
+        data = TrainingWithdrawInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.training_withdraw(
+            access=access_of(request), training=training, reason=data.validated_data["reason"]
         )
         return Response(status=status.HTTP_204_NO_CONTENT)

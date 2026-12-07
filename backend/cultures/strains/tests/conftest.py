@@ -38,7 +38,7 @@ from cultures.biosafety.models import (
 from cultures.labs.access import Access, access_for
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Role
-from cultures.labs.tests.conftest import make_lab, member_of
+from cultures.labs.tests.conftest import make_lab, member_of, vrat_handlers
 from cultures.strains import services
 from cultures.strains.models import Strain, StrainRestriction
 from cultures.strains.services import NewStrain, RestrictionInput
@@ -198,6 +198,10 @@ def make_permit(
     }
     permit = LabAuthorisation.objects.create(lab=lab, kind=kind, **values)
     cover(permit, covers)
+    if kind == AuthorisationKind.CZ_VRAT:
+        # A lab that holds a VRAT permit for a test not about the access list: its technicians,
+        # curators and managers handle the VRAT, now and when added later (#329, #330).
+        vrat_handlers(lab)
     return permit
 
 

@@ -25,10 +25,10 @@ from cultures.deposits.services import NewDeposit
 from cultures.deposits.tests.support import MakeDepositor, as_actor, facts, terms
 from cultures.labs import services as labs
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, Membership, VratAccess
+from cultures.labs.models import Lab, Membership, VratAccess, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.selectors import has_vrat_access
-from cultures.labs.tests.conftest import member_of, membership
+from cultures.labs.tests.conftest import WORKPLACE, member_of, membership, train
 from cultures.lineage import services
 from cultures.lineage.api.views import DestructionViewSet
 from cultures.lineage.models import (
@@ -133,9 +133,10 @@ DETAILS: dict[tuple[str, str | None], str] = {
     ("witness_is_recorder", "witness"): "The witness is a member other than you.",
     ("does_not_exist", "witness"): "Invalid member.",
     ("witness_without_vrat_access", "witness"): (
-        "This member was not on the lab's VRAT access list on the day of the destruction: a highly"
-        " risky agent (VRAT) is witnessed by a person with access to it (act 281/2002 Sb.,"
-        " § 14a(4))."
+        "This member was not on the VRAT access list of the vials' workplace with a security"
+        " training from the last year on the day of the destruction: a highly risky agent"
+        " (VRAT) is witnessed by a person with access to it (act 281/2002 Sb., § 14a(4) to"
+        " (6))."
     ),
     ("inactivate_before_handover", "inactivated_in_lab"): (
         "A highly risky or risky agent (VRAT, RAT) is inactivated in the lab before a firm takes"
@@ -199,16 +200,21 @@ def statuses(vials: list[Vial]) -> set[str]:
 @pytest.fixture
 def witness(lab: Lab, manager: User) -> User:
     """A technician of the lab on its VRAT access list, as a VRAT's witness must be (#167)."""
-    person = member_of(lab, Role.TECHNICIAN, "present-member")
+    person = member_of(lab, Role.TECHNICIAN, "present-member", vrat_access=False)
     with_vrat_access(person, lab, manager)
     return person
 
 
 def with_vrat_access(person: User, lab: Lab, manager: User) -> VratAccess:
     """The manager puts the person on the lab's VRAT access list, through the service (#167)."""
+    train(lab, person)
     with audit_context(channel=Channel.API, actor=manager, request_id="req-access"):
         return labs.vrat_access_grant(
-            access=access_for(manager), lab=lab, user=person, reason="witnesses destructions"
+            access=access_for(manager),
+            lab=lab,
+            user=person,
+            reason="witnesses destructions",
+            workplace=Workplace.objects.get(lab=lab, name=WORKPLACE),
         )
 
 
@@ -338,9 +344,9 @@ def test_each_kind_asks_exactly_its_rules(
     assert outcome(verification="") == ("required" if kind in NEEDS_VERIFICATION else None)
     assert outcome(witness=None) == ("required" if kind in NEEDS_WITNESS else None)
     # A member on no VRAT access list: only a VRAT asks for one (#167).
-    assert outcome(witness=member_of(lab, Role.TECHNICIAN, f"no-access-{kind}")) == (
-        "witness_without_vrat_access" if kind in WITNESS_WITH_VRAT_ACCESS else None
-    )
+    assert outcome(
+        witness=member_of(lab, Role.TECHNICIAN, f"no-access-{kind}", vrat_access=False)
+    ) == ("witness_without_vrat_access" if kind in WITNESS_WITH_VRAT_ACCESS else None)
     alive = {"contractor": "Firm s.r.o., IČO 12345678", "handover_document": "PP-7"}
     assert outcome(**alive, inactivated_in_lab=False) == (
         "inactivate_before_handover" if kind in INACTIVATED_BEFORE_HANDOVER else None
@@ -638,7 +644,7 @@ def test_a_vrat_witness_was_on_the_vrat_access_list_on_the_day(
     """The owner's decision of 2026-11-03: the witness is a person with access to the agent (act
     281/2002 Sb., § 14a(4), the list of #167). The service asks labs.selectors.has_vrat_access at
     the end of the Czech day of the destruction."""
-    person = member_of(lab, Role.TECHNICIAN, "no-access")
+    person = member_of(lab, Role.TECHNICIAN, "no-access", vrat_access=False)
     error = refused(
         services.InvalidDestruction,
         "witness_without_vrat_access",
@@ -684,7 +690,7 @@ def test_a_record_of_a_past_day_asks_the_access_list_of_that_day_not_of_today(
     - otherwise the witness was put on the list after that day, so they hold access today, and
       the record is refused."""
     restrict(strain, curator, "cz_vrat")
-    person = member_of(lab, Role.TECHNICIAN, "then-or-now")
+    person = member_of(lab, Role.TECHNICIAN, "then-or-now", vrat_access=False)
     day = permit_today() - timedelta(days=5)
     if had_access_then:
         with time_machine.travel(_prague_noon(day - timedelta(days=1)), tick=False):
@@ -737,7 +743,7 @@ def test_the_witness_access_is_read_at_the_end_of_the_day_of_the_destruction(
     """The access list is history: a record of a past day asks the list as it was then. The days
     are counted from the day of the destruction, which is today here (`destroyed_on`)."""
     restrict(strain, curator, "cz_vrat")
-    person = member_of(lab, Role.TECHNICIAN, "in-and-out")
+    person = member_of(lab, Role.TECHNICIAN, "in-and-out", vrat_access=False)
     day = permit_today()
     with time_machine.travel(_prague_noon(day + timedelta(days=granted)), tick=False):
         entry = with_vrat_access(person, lab, manager)
@@ -1208,7 +1214,7 @@ def test_the_day_of_the_destruction_ends_at_midnight_in_prague(
     """Taken off the list half an hour after Prague's midnight: on the list for the whole Czech
     day, though the UTC day had not ended yet."""
     restrict(strain, curator, "cz_vrat")
-    person = member_of(lab, Role.TECHNICIAN, "past-midnight")
+    person = member_of(lab, Role.TECHNICIAN, "past-midnight", vrat_access=False)
     day = permit_today() - timedelta(days=5)
     with time_machine.travel(_prague_noon(day - timedelta(days=1)), tick=False):
         entry = with_vrat_access(person, lab, manager)

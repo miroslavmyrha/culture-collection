@@ -43,7 +43,7 @@ from cultures.labs import services as labs
 from cultures.labs.access import access_for
 from cultures.labs.models import Lab, Membership, RegisterKeeper, Workplace
 from cultures.labs.permissions import Role
-from cultures.labs.tests.conftest import make_lab, member_of
+from cultures.labs.tests.conftest import make_lab, member_of, vrat_handlers
 from cultures.lineage import services
 from cultures.lineage.api.views import RegisterLineViewSet, RegisterSheetViewSet
 from cultures.lineage.models import (
@@ -220,6 +220,7 @@ def test_each_workplace_keeps_its_own_sheet(
             storage.unit_set_workplace(access=access_for(curator), unit=freezer, workplace=place)
         rack = make_unit(UnitKind.RACK, f"Rack {name}", freezer, slot=1)
         boxes.append(make_unit(UnitKind.BOX, f"Box {name}", rack, slot=1))
+    vrat_handlers(lab)
     preserve(technician, passage0(vrat), vial_count=2, box=boxes[0])
     preserve(technician, passage0(vrat), vial_count=1, box=boxes[1])
     sheets = RegisterSheet.objects.filter(lab=lab, agent_key=AGENT).order_by("workplace__name")
@@ -636,6 +637,7 @@ def two_places(lab: Lab, make_unit: MakeUnit, curator: User) -> tuple[StorageUni
             storage.unit_set_workplace(access=access_for(curator), unit=freezer, workplace=place)
         rack = make_unit(UnitKind.RACK, f"Rack {name}", freezer, slot=1)
         boxes.append(make_unit(UnitKind.BOX, f"Box {name}", rack, slot=1))
+    vrat_handlers(lab)
     return boxes[0], boxes[1]
 
 

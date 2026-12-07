@@ -204,6 +204,8 @@ const SCREENS: Screen[] = [
       mockApi('get', MEMBERS, page([alice]))
       mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
       mockApi('get', VRAT, [])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     },
     type: (user) => namedFormField(user, 'Add a member', 'Username'),
   },
@@ -380,6 +382,8 @@ const SCREENS: Screen[] = [
       mockApi('get', MEMBERS, page([alice]))
       mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
       mockApi('get', VRAT, [makeVratAccess({ username: 'alice' })])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     },
     type: (user) => dialogField(user, 'End VRAT access of alice', 'Reason'),
   },
@@ -393,6 +397,8 @@ const SCREENS: Screen[] = [
       mockApi('get', MEMBERS, page([alice]))
       mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
       mockApi('get', VRAT, [makeVratAccess({ username: 'alice' })])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     },
     type: (user) => namedFormField(user, 'Put a member on the VRAT access list', 'Reason'),
   },
@@ -406,6 +412,8 @@ const SCREENS: Screen[] = [
       mockApi('get', MEMBERS, page([alice]))
       mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [makeLocationGrant({ member: alice.public_id, username: 'alice' })])
       mockApi('get', VRAT, [])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     },
     type: (user) => dialogField(user, 'Revoke regulated locations for alice', 'Reason'),
   },
@@ -532,6 +540,8 @@ describe('a failed background refresh keeps the screen (#63)', () => {
       'the VRAT access list',
       () => {
         mockApi('get', VRAT, [makeVratAccess({ username: 'alice' })])
+        mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+        mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
         mockApi('get', PERMITS, [])
       },
       () => screen.findByRole('cell', { name: 'alice' }),
@@ -718,6 +728,8 @@ describe('a failed background refresh keeps the screen (#63)', () => {
     const GRANTS = '/api/v1/labs/{lab_public_id}/location-grants/'
     mockApi('get', GRANTS, [makeLocationGrant({ member: alice.public_id, username: 'alice' })])
     mockApi('get', VRAT, [])
+    mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+    mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     const { client } = renderApp({ path: `/labs/${LAB_ID}` })
     const revoke = await screen.findByRole('button', { name: 'Revoke regulated locations for alice' })
     const failed = mockApiError('get', GRANTS, 500)

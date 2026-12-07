@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, ensureCsrf, unwrap } from '@/lib/api'
 import { sharedKeys } from '@/lib/shared-keys'
-import type { AddMemberInput, Role } from '../schemas'
+import type { AddMemberInput, Role, TrainingBody } from '../schemas'
 import { labKeys } from './keys'
 
 // Each form or dialog shows its own failure (meta.handlesError), so the global message stays
@@ -110,7 +110,7 @@ export function useConfirmLocation(labId: string) {
 export function useGrantVratAccess(labId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (body: { username: string; reason: string }) => {
+    mutationFn: async (body: { username: string; workplace: string; reason: string }) => {
       await ensureCsrf()
       return unwrap(api.POST('/api/v1/labs/{lab_public_id}/vrat-access/', { params: { path: { lab_public_id: labId } }, body }))
     },
@@ -133,5 +133,34 @@ export function useEndVratAccess(labId: string) {
     },
     meta: { handlesError: true },
     onSuccess: () => qc.invalidateQueries({ queryKey: labKeys.vratAccess(labId) }),
+  })
+}
+
+export function useRecordTraining(labId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: TrainingBody) => {
+      await ensureCsrf()
+      return unwrap(api.POST('/api/v1/labs/{lab_public_id}/trainings/', { params: { path: { lab_public_id: labId } }, body }))
+    },
+    meta: { handlesError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: labKeys.trainings(labId) }),
+  })
+}
+
+export function useWithdrawTraining(labId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ trainingId, reason }: { trainingId: string; reason: string }) => {
+      await ensureCsrf()
+      await unwrap(
+        api.POST('/api/v1/labs/{lab_public_id}/trainings/{public_id}/withdraw/', {
+          params: { path: { lab_public_id: labId, public_id: trainingId } },
+          body: { reason },
+        }),
+      )
+    },
+    meta: { handlesError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: labKeys.trainings(labId) }),
   })
 }

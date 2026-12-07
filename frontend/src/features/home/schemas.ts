@@ -36,6 +36,8 @@ export const KIND_TITLES: Record<Kind, string> = {
   register_to_sign: 'Register lines to sign',
   gmo_diary_to_sign: 'GMO diaries to sign or describe',
   gmo_handler_without_name: 'Members who handle GMO without a name on record',
+  vrat_training_runs_out: 'VRAT security trainings running out',
+  vrat_access_stopped: 'VRAT access that stopped counting',
 }
 
 export const ACTION_LABELS: Record<Action, string> = {

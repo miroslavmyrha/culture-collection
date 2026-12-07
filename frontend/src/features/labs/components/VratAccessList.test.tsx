@@ -10,6 +10,8 @@ import { VratAccessList } from './VratAccessList'
 const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const LIST = '/api/v1/labs/{lab_public_id}/vrat-access/'
 const END = '/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/end/'
+const WORKPLACES = '/api/v1/labs/{lab_public_id}/storage-units/workplaces/'
+const MAIN = { public_id: '00000000-0000-4000-8000-0000000000a1', name: 'Main workplace', location: 'Room 1' }
 
 const alice = makeVratAccess({
   username: 'alice',
@@ -29,6 +31,7 @@ const bob = makeVratAccess({
 const dan = makeVratAccess({ username: 'dan', ended_at: '2026-09-02T08:00:00Z', ended_by: null, end_reason: 'The account was deactivated.' })
 
 async function render() {
+  mockApi('get', WORKPLACES, [MAIN])
   const view = await renderWithProviders(<VratAccessList labId={LAB_ID} />)
   return { ...view, user: userEvent.setup() }
 }
@@ -49,11 +52,11 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     await render()
     await screen.findByRole('table', { name: 'People with VRAT access' })
     expect(rowsOf('People with VRAT access')).toEqual([
-      ['alice', 'Alice Adams', expect.stringMatching(/^2026-10-01 \d\d:00$/), 'carol', 'works in the BSL-3 suite', 'End access'],
+      ['Main workplace', 'alice', 'Alice Adams', expect.stringMatching(/^2026-10-01 \d\d:00$/), 'carol', 'works in the BSL-3 suite', 'End access'],
     ])
     expect(rowsOf('Ended entries of the VRAT access list')).toEqual([
-      ['bob', expect.stringMatching(/^2026-03-01/), expect.stringMatching(/^2026-09-01/), 'carol', 'The member left the lab.'],
-      ['dan', expect.any(String), expect.stringMatching(/^2026-09-02/), 'the system', 'The account was deactivated.'],
+      ['Main workplace', 'bob', expect.stringMatching(/^2026-03-01/), expect.stringMatching(/^2026-09-01/), 'carol', 'The member left the lab.'],
+      ['Main workplace', 'dan', expect.any(String), expect.stringMatching(/^2026-09-02/), 'the system', 'The account was deactivated.'],
     ])
     // No control inside the ended table: it is a named region with a tab stop of its own.
     expect(screen.getByRole('region', { name: 'Ended entries table' })).toHaveAttribute('tabindex', '0')
@@ -89,11 +92,12 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     expect(within(form).getByRole('textbox', { name: 'Reason' })).toHaveAccessibleDescription('Stored for good. Name no person. Say why')
     expect(calls).toHaveLength(0)
     await user.type(username, ' eve ')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Workplace' }), 'Main workplace')
     await user.type(within(form).getByRole('textbox', { name: 'Reason' }), ' takes over the BSL-3 work ')
     mockApi('get', LIST, [makeVratAccess({ username: 'eve' })])
     await user.click(within(form).getByRole('button', { name: 'Put on the list' }))
     expect(await within(form).findByText('Put eve on the VRAT access list.')).toBeInTheDocument()
-    expect(calls[0]?.body).toEqual({ username: 'eve', reason: 'takes over the BSL-3 work' })
+    expect(calls[0]?.body).toEqual({ username: 'eve', workplace: MAIN.public_id, reason: 'takes over the BSL-3 work' })
     expect(calls[0]?.headers.get('X-CSRFToken')).toBe('test-token')
     expect(await screen.findByRole('cell', { name: 'eve' })).toBeInTheDocument()
     expect(username).toHaveValue('')
@@ -113,7 +117,12 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     [
       'a member on the list already',
       problem(400, { code: 'already_on_list', errors: [{ attr: 'username', code: 'already_on_list', detail: 'x' }] }),
-      'This member is on the list already',
+      "This member is on this workplace's list already",
+    ],
+    [
+      'a member without a training from the last year',
+      problem(422, { code: 'training_required', errors: [{ attr: 'username', code: 'training_required', detail: 'x' }] }),
+      'This member has no VRAT security training from the last year: record it first',
     ],
   ])('puts the error of %s on the username, focused', async (_, body, message) => {
     allowConsole(/API error 400/)
@@ -123,6 +132,7 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     const form = await screen.findByRole('form', { name: 'Put a member on the VRAT access list' })
     const username = within(form).getByRole('textbox', { name: 'Username' })
     await user.type(username, 'frank')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Workplace' }), 'Main workplace')
     await user.type(within(form).getByRole('textbox', { name: 'Reason' }), 'r')
     await user.click(within(form).getByRole('button', { name: 'Put on the list' }))
     await waitFor(() => expect(username).toHaveAccessibleDescription(`An active member of this lab ${message}`))
@@ -137,6 +147,7 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     const form = await screen.findByRole('form', { name: 'Put a member on the VRAT access list' })
     const reason = within(form).getByRole('textbox', { name: 'Reason' })
     await user.type(within(form).getByRole('textbox', { name: 'Username' }), 'frank')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Workplace' }), 'Main workplace')
     await user.type(reason, 'r')
     await user.click(within(form).getByRole('button', { name: 'Put on the list' }))
     await waitFor(() => expect(reason).toHaveAccessibleDescription('Stored for good. Name no person. Say why'))
@@ -150,6 +161,7 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     const { user } = await render()
     const form = await screen.findByRole('form', { name: 'Put a member on the VRAT access list' })
     await user.type(within(form).getByRole('textbox', { name: 'Username' }), 'frank')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Workplace' }), 'Main workplace')
     await user.type(within(form).getByRole('textbox', { name: 'Reason' }), 'r')
     await user.click(within(form).getByRole('button', { name: 'Put on the list' }))
     expect(await within(form).findByRole('alert')).toBeInTheDocument()
@@ -161,6 +173,7 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     const { user } = await render()
     const form = await screen.findByRole('form', { name: 'Put a member on the VRAT access list' })
     await user.type(within(form).getByRole('textbox', { name: 'Username' }), 'eve')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Workplace' }), 'Main workplace')
     await user.type(within(form).getByRole('textbox', { name: 'Reason' }), 'r')
     const button = within(form).getByRole('button', { name: 'Put on the list' })
     await user.click(button)
@@ -191,7 +204,7 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     expect(calls[0]?.body).toEqual({ reason: 'left for another project' })
     expect(calls[0]?.url.pathname).toBe(`/api/v1/labs/${LAB_ID}/vrat-access/${alice.public_id}/end/`)
     expect(await screen.findByText('Nobody is on the VRAT access list.')).toBeInTheDocument()
-    expect(rowsOf('Ended entries of the VRAT access list')[0]?.[4]).toBe('left for another project')
+    expect(rowsOf('Ended entries of the VRAT access list')[0]?.[5]).toBe('left for another project')
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'VRAT access list' })).toHaveFocus())
   })
 

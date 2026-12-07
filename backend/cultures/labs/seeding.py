@@ -1,17 +1,27 @@
-"""What seed_dev and seed_e2e make of labs, through the services: labs, memberships and
-location grants.
+"""What seed_dev and seed_e2e make of labs, through the services: labs, memberships, location
+grants, workplaces, register keepers and trainings.
 
 Found again by natural keys, so a second run creates nothing twice: a lab by its code, a
 membership by its lab and user (its role set back to the seed's), an open location grant by its
 lab and user.
 """
 
+from cultures.biosafety.policy import permit_today
 from cultures.users.models import User
 
 from . import services
 from .access import access_for
-from .models import Lab, LocationGrant, Membership, RegisterKeeper, Workplace
+from .models import (
+    Lab,
+    LocationGrant,
+    Membership,
+    RegisterKeeper,
+    TrainingKind,
+    VratAccess,
+    Workplace,
+)
 from .permissions import Role
+from .selectors import is_trained
 
 
 def lab(name: str, code: str) -> Lab:
@@ -68,3 +78,29 @@ def register_keeper(lab: Lab, user: User, *, by: User, reason: str) -> None:
     """The member keeps the lab's VRAT and RAT register (#171); an open designation is kept."""
     if not RegisterKeeper.objects.filter(lab=lab, user=user, ended_at__isnull=True).exists():
         services.register_keeper_designate(lab=lab, user=user, by=by, reason=reason)
+
+
+def vrat_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) -> None:
+    """The member has a VRAT security training that counts today (#330): one is recorded for
+    today when none counts, so a seed run a year later trains again."""
+    today = permit_today()
+    if not is_trained(user=user, lab_id=lab.pk, day=today):
+        services.training_record(
+            access=access_for(by),
+            lab=lab,
+            user=user,
+            data=services.NewTraining(
+                kind=TrainingKind.VRAT_SECURITY, trained_on=today, topic=topic, trainer=trainer
+            ),
+        )
+
+
+def vrat_access(lab: Lab, user: User, place: Workplace, *, by: User, reason: str) -> None:
+    """The member is on the VRAT access list of the workplace (#167, #329); an open entry is kept.
+    The member needs a training that counts (vrat_training)."""
+    if not VratAccess.objects.filter(
+        lab=lab, user=user, workplace=place, ended_at__isnull=True
+    ).exists():
+        services.vrat_access_grant(
+            access=access_for(by), lab=lab, user=user, reason=reason, workplace=place
+        )

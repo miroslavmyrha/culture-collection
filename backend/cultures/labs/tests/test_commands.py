@@ -283,12 +283,13 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "health_notice_added",  # #184: and its notice to the public health authority
         "gmo_authorisation_added",  # #182: and its notification of contained use of its GMO
         "register_keeper_designated",
-        # #183: the manager and the curator get invented names (the diary keeps the names of who
-        # moves and signs), then the notification's diary, its handling described, one
-        # inspection written and signed.
+        # #183: the manager gets an invented name (the diary keeps the names of who moves and
+        # signs); #351: e2e-technician too, for the VRAT access list; #330: e2e-technician's
+        # VRAT security training of today; then the curator's name and the notification's
+        # diary, its handling described, one inspection written and signed.
         "user_changed",
         "user_changed",
-        # #351: e2e-technician gets a name too, for the VRAT access list.
+        "training_recorded",
         "user_changed",
         "gmo_diary_opened",
         "gmo_diary_described",

@@ -45,9 +45,10 @@ export type LocationGrantInput = z.input<typeof locationGrantSchema>
 /** An entry of the lab's VRAT access list (act 281/2002 Sb., § 14a(4)): open while `ended_at` is null. */
 export type VratAccess = components['schemas']['VratAccessOutput']
 
-/** Put a member on the VRAT access list: by username, with a reason. Limits mirror the backend. */
+/** Put a member on the VRAT access list of a workplace (#329): by username, with a reason. Limits mirror the backend. */
 export const vratAccessSchema = z.object({
   username: z.string().trim().min(1, 'Enter a username').max(150, 'Use at most 150 characters'),
+  workplace: z.string().min(1, 'Choose a workplace'),
   reason: z.string().trim().min(1, 'Say why').max(2000, 'Use at most 2000 characters'),
 })
 export type VratAccessInput = z.input<typeof vratAccessSchema>
@@ -62,3 +63,27 @@ export const grantedBy = (entry: VratAccess): string => entry.granted_by_name ||
 /** The name of a person on the list as the entry keeps it (#351): it outlasts an erasure. Empty
  *  for an entry made before #351 whose person had no name recorded. */
 export const personName = (entry: Pick<VratAccess, 'person_name'>): string => entry.person_name
+
+/** A workplace of the lab, each with its own VRAT access list (#329). */
+export type Workplace = components['schemas']['Workplace']
+
+/** A training a person of the lab took (#330); `valid_until` is the last Czech day it counts. */
+export type Training = components['schemas']['TrainingOutput']
+export type TrainingKind = components['schemas']['TrainingKind']
+export type TrainingBody = components['schemas']['TrainingInputRequest']
+
+export const TRAINING_KINDS: Record<TrainingKind, string> = {
+  vrat_security: 'Security of highly risky agents (VRAT)',
+  gmo: 'Contained use of GMOs',
+  other: 'Other',
+}
+
+/** Record a training: who, about what, when, and who trained. Limits mirror the backend. */
+export const trainingSchema = z.object({
+  username: z.string().trim().min(1, 'Enter a username').max(150, 'Use at most 150 characters'),
+  kind: z.enum(['vrat_security', 'gmo', 'other']),
+  trained_on: z.iso.date('Enter a date as YYYY-MM-DD'),
+  topic: z.string().trim().min(1, 'Say what the training covered').max(2000, 'Use at most 2000 characters'),
+  trainer: z.string().trim().min(1, 'Name who trained').max(300, 'Use at most 300 characters'),
+})
+export type TrainingInput = z.input<typeof trainingSchema>

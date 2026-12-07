@@ -1023,8 +1023,8 @@ and the rules and duties it decides are changed in the same commit.
   a highly risky agent or toxin.
 - Code: `backend/cultures/labs/services.py::vrat_access_grant`, `backend/cultures/labs/services.py::vrat_access_end`, `backend/cultures/labs/selectors.py::vrat_access_list`, `backend/cultures/labs/selectors.py::has_vrat_access`, `backend/cultures/labs/migrations/0006_vrataccess_audit_and_guards.py::"labs_vrataccess_guard"`, `backend/cultures/labs/models.py::"labs_vrataccess_one_open"`
 - Tests: `backend/cultures/labs/tests/test_vrat_access.py::test_a_manager_puts_a_member_on_the_list_and_takes_them_off_with_reasons_and_events`, `backend/cultures/labs/tests/test_vrat_access.py::test_only_a_manager_puts_on_and_takes_off`, `backend/cultures/labs/tests/test_vrat_access.py::test_a_reason_is_required_both_ways`, `backend/cultures/labs/tests/test_vrat_access.py::test_an_entry_ends_once`, `backend/cultures/labs/tests/test_vrat_access.py::test_one_open_entry_per_person_and_lab`, `backend/cultures/labs/tests/test_vrat_access.py::test_an_entry_changes_only_when_it_ends_and_is_never_deleted`, `backend/cultures/labs/tests/test_vrat_access.py::test_an_ended_entry_is_never_reopened`, `backend/cultures/labs/tests/test_vrat_access.py::test_the_runtime_role_puts_on_and_ends_but_deletes_nothing`, `backend/cultures/labs/tests/test_vrat_access.py::test_has_vrat_access_answers_for_a_moment_before_during_and_after`, `backend/cultures/labs/tests/test_vrat_access.py::test_only_managers_see_and_change_the_list`, `backend/cultures/labs/tests/test_vrat_access.py::test_an_entry_keeps_the_names_through_an_erasure`, `backend/cultures/labs/tests/test_vrat_access.py::test_a_member_without_a_name_is_not_put_on_the_list`
-- Limits: the list of the people with access to the workplace (§ 14a(5)) is D-17, the yearly
-  training (§ 14a(6)) D-18. Nothing requires the lab to hold a VRAT permit to keep the list.
+- Limits: the list per workplace (§ 14a(5)) is R-ACCESS-06, the yearly training (§ 14a(6))
+  R-ACCESS-07. Nothing requires the lab to hold a VRAT permit to keep the list.
 
 #### R-ACCESS-02 Only an active member of the lab is on the list: leaving the lab, deactivation and erasure end the entry
 
@@ -1033,6 +1033,45 @@ and the rules and duties it decides are changed in the same commit.
   account or outside the lab cannot be checked by the app.
 - Code: `backend/cultures/labs/services.py::vrat_access_end_for_users`, `backend/cultures/labs/services.py::membership_delete`, `backend/cultures/users/services.py::user_deactivate`, `backend/cultures/users/services.py::users_deactivate`, `backend/cultures/users/services.py::user_erase`, `backend/cultures/labs/migrations/0006_vrataccess_audit_and_guards.py::"labs_vrataccess_holder_deactivated"`, `backend/cultures/labs/migrations/0006_vrataccess_audit_and_guards.py::"labs_vrataccess_member_left"`
 - Tests: `backend/cultures/labs/tests/test_vrat_access.py::test_only_an_active_member_goes_on_the_list`, `backend/cultures/labs/tests/test_vrat_access.py::test_removing_the_member_ends_the_entry_in_the_same_transaction`, `backend/cultures/labs/tests/test_vrat_access.py::test_deactivating_the_user_ends_every_entry_in_the_same_transaction`, `backend/cultures/labs/tests/test_vrat_access.py::test_deactivating_many_users_ends_their_entries`, `backend/cultures/labs/tests/test_vrat_access.py::test_erasing_the_user_ends_the_entry_and_keeps_it_under_the_tombstone`, `backend/cultures/labs/tests/test_vrat_access.py::test_the_database_puts_only_an_active_member_on_the_list`, `backend/cultures/labs/tests/test_vrat_access.py::test_a_deactivation_past_the_service_with_an_open_entry_fails_at_commit`, `backend/cultures/labs/tests/test_vrat_access.py::test_a_membership_deleted_past_the_service_with_an_open_entry_fails_at_commit`
+
+#### R-ACCESS-06 Each workplace keeps its own list, and a VRAT is handled only by someone on its workplace's list
+
+- Kind: law in part
+- Source: act 281/2002 Sb., § 14a(5); the offence § 21a(2) g). Mirek's decision of 2026-12-06
+  (#329): the list is kept per workplace and a VRAT vial is taken only by a person on the list of
+  its workplace; a use without a place (a passage) takes the list of any workplace of the lab.
+- Quote: „Držitel povolení, který provozuje pracoviště podle § 5 odst. 6, kde se nakládá s vysoce rizikovým biologickým agens nebo toxinem, je povinen vytvořit seznam osob, které mají na toto pracoviště přístup.“
+- English: a permit holder who runs a workplace where a highly risky agent or toxin is handled
+  makes a list of the people who have access to that workplace.
+- Code: `backend/cultures/labs/services.py::vrat_access_grant`, `backend/cultures/labs/selectors.py::has_vrat_access`, `backend/cultures/labs/selectors.py::vrat_access_list`, `backend/cultures/lineage/services/_shared.py::_require_vrat_hands`, `backend/cultures/lineage/services/destructions.py::_witness_had_access`, `backend/cultures/labs/migrations/0016_vrat_access_workplace_training_guards.py::"labs_vrataccess_guard"`, `backend/cultures/lineage/migrations/0023_witness_access_workplace_training.py::"lineage_destructionrecord_guard"`
+- Tests: `backend/cultures/labs/tests/test_training.py::test_an_entry_counts_for_its_own_workplace_only`, `backend/cultures/labs/tests/test_training.py::test_a_workplace_of_another_lab_is_refused`, `backend/cultures/labs/tests/test_training.py::test_an_entry_without_a_workplace_never_counts`, `backend/cultures/labs/tests/test_training.py::test_the_list_of_one_workplace_through_the_api`, `backend/cultures/labs/tests/test_vrat_access_migration.py::test_an_entry_moves_to_the_one_workplace_of_its_lab_with_its_event`, `backend/cultures/lineage/tests/test_vrat_hands.py::test_a_vrat_vial_is_handled_only_from_its_workplaces_list`, `backend/cultures/lineage/tests/test_vrat_hands.py::test_a_strain_that_is_no_vrat_asks_no_list`
+- How: an entry names one workplace of its lab; one open entry per person and workplace. Placing,
+  moving, a status change, a revival and a preservation of a VRAT vial ask the list of the vial's
+  workplace (both workplaces of a move); a passage asks any. The witness of a VRAT destruction is on
+  the list of every workplace of its vials on that day; the database guard holds the floor (some
+  workplace of the lab and a training).
+- Limits: an entry made before #329 in a lab with no workplace or several keeps none and counts
+  nowhere; Home asks the manager to enter it again. Distribution's steps (reserve, ship) do not
+  ask the list: they are a manager's decision, not hands on the vial.
+
+#### R-ACCESS-07 Everyone with VRAT access holds a security training from the last year
+
+- Kind: law
+- Source: act 281/2002 Sb., § 14a(6); the offence § 21a(2) h). Mirek's decision of 2026-12-06
+  (#330): without a training from the last year nobody goes on a list, and an access stops
+  counting from the day after the training's year; Home warns managers 30 days ahead.
+- Quote: „Držitel povolení je povinen zajistit, aby všechny osoby, které mají přístup k vysoce rizikovému biologickému agens nebo toxinu, byly každoročně proškoleny v oblasti zabezpečení vysoce rizikového biologického agens a toxinu proti zneužití, ztrátě a krádeži.“
+- English: the permit holder ensures that everyone with access to a highly risky agent or toxin
+  is trained every year in securing it against misuse, loss and theft.
+- Code: `backend/cultures/labs/services.py::training_record`, `backend/cultures/labs/services.py::training_withdraw`, `backend/cultures/labs/selectors.py::training_valid_until`, `backend/cultures/labs/selectors.py::is_trained`, `backend/cultures/overview/selectors.py::_vrat_access_to_renew`, `backend/cultures/labs/migrations/0016_vrat_access_workplace_training_guards.py::"labs_training_guard"`
+- Tests: `backend/cultures/labs/tests/test_training.py::test_a_training_counts_a_year_by_the_calendar`, `backend/cultures/labs/tests/test_training.py::test_access_stops_counting_the_day_after_the_training_year_by_the_czech_day`, `backend/cultures/labs/tests/test_training.py::test_nobody_goes_on_the_list_without_a_training_from_the_last_year`, `backend/cultures/labs/tests/test_training.py::test_a_withdrawn_training_never_counts`, `backend/cultures/labs/tests/test_training.py::test_a_manager_records_a_training_with_the_names_and_an_event`, `backend/cultures/labs/tests/test_training.py::test_a_wrong_training_is_refused_on_its_field`, `backend/cultures/labs/tests/test_training.py::test_only_a_manager_records_and_only_for_a_member_with_a_name`, `backend/cultures/labs/tests/test_training.py::test_a_manager_records_lists_and_withdraws_trainings_through_the_api`, `backend/cultures/labs/tests/test_training.py::test_home_warns_30_days_ahead_and_lists_the_access_that_stopped`
+- How: a year by the calendar on the Czech day: trained on 7 December 2026, it counts through
+  7 December 2027 (29 February through 28 February, the stricter reading); not policy.period_end,
+  which counts days. A training is recorded with its day, topic and trainer and the names of the
+  person and of who recorded it (#351); never changed or deleted, withdrawn once with a reason
+  when recorded in error, and then it never counted. A kind tells VRAT security from GMO (#354
+  reads it) and other trainings.
+- Limits: what a training must cover is the lab's (the act names the subject, not a syllabus).
 
 #### R-ACCESS-03 Every sign-in takes a second factor: a security key first, an authenticator app as the fallback
 
@@ -1800,25 +1839,6 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
   (R-END-09); the export of the three years of records is not. Whether destroyed material
   "leaves" the facility is Q-UKZUZ-3.
 - Issue: #162 (the end notice), #160 (part 2, the export for quarantine pests)
-
-### D-17 A list of the people with access to a workplace that handles a VRAT
-
-- Source: act 281/2002 Sb., § 14a(5); the offence § 21a(2) g)
-- Quote: „Držitel povolení, který provozuje pracoviště podle § 5 odst. 6, kde se nakládá s vysoce rizikovým biologickým agens nebo toxinem, je povinen vytvořit seznam osob, které mají na toto pracoviště přístup.“
-- English: a permit holder who runs a workplace under § 5(6) where a highly risky agent or toxin
-  is handled makes a list of the people who have access to that workplace.
-- Today: kept by the lab outside the app. The app keeps the list of access to the agent
-  (R-ACCESS-01); a lab records its workplaces for the register (R-REG-02), not who enters them.
-- Issue: #329
-
-### D-18 Everyone with access to a VRAT is trained every year
-
-- Source: act 281/2002 Sb., § 14a(6); the offence § 21a(2) h)
-- Quote: „Držitel povolení je povinen zajistit, aby všechny osoby, které mají přístup k vysoce rizikovému biologickému agens nebo toxinu, byly každoročně proškoleny v oblasti zabezpečení vysoce rizikového biologického agens a toxinu proti zneužití, ztrátě a krádeži.“
-- English: the permit holder ensures that everyone with access to a highly risky agent or toxin
-  is trained every year in securing it against misuse, loss and theft.
-- Today: not recorded. The people it concerns are the open entries of R-ACCESS-01.
-- Issue: #330
 
 ## Rules that break a source
 

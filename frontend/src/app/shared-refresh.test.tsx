@@ -473,6 +473,8 @@ describe('a write refreshes the data other features show', () => {
     })
     mockApi('get', GRANTS, [grant])
     mockApi('get', '/api/v1/labs/{lab_public_id}/vrat-access/', [])
+    mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+    mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     await router.navigate({ to: '/labs/$labId', params: { labId: LAB_ID } })
     await screen.findByRole('table', { name: 'Members' })
     if (step === 'confirm')

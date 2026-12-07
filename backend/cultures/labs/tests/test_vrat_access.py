@@ -22,13 +22,13 @@ from cultures.core.testing import QueryBaseline, ViewsetContract, assert_problem
 from cultures.labs import selectors, services
 from cultures.labs.access import access_for
 from cultures.labs.api.views import VratAccessViewSet
-from cultures.labs.models import Lab, Membership, VratAccess
+from cultures.labs.models import Lab, Membership, Training, VratAccess, Workplace
 from cultures.labs.permissions import Role
 from cultures.users import services as users
 from cultures.users.models import User
 from cultures.users.names import NameMissing
 
-from .conftest import LAB_URL, make_user, member_of, membership
+from .conftest import LAB_URL, WORKPLACE, make_user, member_of, membership, train
 
 pytestmark = pytest.mark.django_db
 VRAT_URL = f"{LAB_URL}vrat-access/"
@@ -39,7 +39,8 @@ def snapshot() -> tuple[Any, ...]:
     return (
         list(VratAccess.objects.order_by("pk").values()),
         AuditEvent.objects.count(),
-        RowChange.objects.count(),
+        # A training a helper writes before the call is not the list's (#330).
+        RowChange.objects.exclude(table_label="labs.training").count(),
     )
 
 
@@ -53,8 +54,32 @@ def refused(
     assert snapshot() == before
 
 
-def grant(manager: User, lab: Lab, user: User, reason: str = REASON) -> VratAccess:
-    return services.vrat_access_grant(access=access_for(manager), lab=lab, user=user, reason=reason)
+def place_of(lab: Lab) -> Workplace:
+    return Workplace.objects.get(lab=lab, name=WORKPLACE)
+
+
+def wp(lab: Lab) -> str:
+    return str(place_of(lab).public_id)
+
+
+def grant(
+    manager: User, lab: Lab, user: User, reason: str = REASON, place: Workplace | None = None
+) -> VratAccess:
+    """On the list of `place` (the lab's test workplace), after a training of today (#330) when
+    the person could take one."""
+    if (
+        user.is_active
+        and Membership.objects.filter(lab=lab, user=user).exists()
+        and not Training.objects.filter(lab=lab, user=user).exists()
+    ):
+        train(lab, user)
+    return services.vrat_access_grant(
+        access=access_for(manager),
+        lab=lab,
+        user=user,
+        reason=reason,
+        workplace=place or place_of(lab),
+    )
 
 
 def end(manager: User, entry: VratAccess, reason: str = "moved to another project") -> None:
@@ -88,7 +113,10 @@ def test_a_manager_puts_a_member_on_the_list_and_takes_them_off_with_reasons_and
         REASON,
         entry.public_id,
     )
-    assert event.changes == {"user": [None, str(viewer.public_id)]}
+    assert event.changes == {
+        "user": [None, str(viewer.public_id)],
+        "workplace": [None, str(place_of(lab).public_id)],
+    }
     end(manager, entry, "moved on")
     entry.refresh_from_db()
     assert (entry.ended_by, entry.end_reason) == (manager, "moved on")
@@ -157,7 +185,9 @@ def test_a_manager_demoted_since_the_request_began_is_refused(
     refused(
         Forbidden,
         "permission_denied",
-        lambda: services.vrat_access_grant(access=access, lab=lab, user=viewer, reason=REASON),
+        lambda: services.vrat_access_grant(
+            access=access, lab=lab, user=viewer, reason=REASON, workplace=place_of(lab)
+        ),
     )
 
 
@@ -323,8 +353,13 @@ def test_one_open_entry_per_person_and_lab(
     as_manager: AuditContext, manager: User, lab: Lab, viewer: User
 ) -> None:
     grant(manager, lab, viewer)
-    with pytest.raises(IntegrityError, match="labs_vrataccess_one_open"), transaction.atomic():
-        VratAccess.objects.create(lab=lab, user=viewer, granted_by=manager, reason="again")
+    with (
+        pytest.raises(IntegrityError, match="labs_vrataccess_one_open_per_workplace"),
+        transaction.atomic(),
+    ):
+        VratAccess.objects.create(
+            lab=lab, workplace=place_of(lab), user=viewer, granted_by=manager, reason="again"
+        )
 
 
 @pytest.mark.parametrize(
@@ -337,7 +372,14 @@ def test_one_open_entry_per_person_and_lab(
 def test_the_database_refuses_a_bad_entry(
     manager: User, lab: Lab, viewer: User, fields: dict[str, Any], constraint: str
 ) -> None:
-    values = {"lab": lab, "user": viewer, "granted_by": manager, "reason": "r", **fields}
+    values = {
+        "lab": lab,
+        "workplace": place_of(lab),
+        "user": viewer,
+        "granted_by": manager,
+        "reason": "r",
+        **fields,
+    }
     with pytest.raises(IntegrityError, match=constraint), transaction.atomic():
         VratAccess.objects.create(**values)
 
@@ -493,7 +535,11 @@ def test_only_managers_see_and_change_the_list(
     before = snapshot()
     assert_problem(client.get(VRAT_URL), 403, "permission_denied")
     assert_problem(client.get(f"{VRAT_URL}{entry.public_id}/"), 404, "not_found")
-    body = {"username": "x", "reason": ""}  # invalid on purpose: 403 comes before the input
+    body = {
+        "username": "x",
+        "workplace": wp(lab),
+        "reason": "",
+    }  # invalid on purpose: 403 comes before the input
     assert_problem(
         client.post(VRAT_URL, body, content_type="application/json"), 403, "permission_denied"
     )
@@ -518,9 +564,13 @@ def test_a_manager_puts_on_lists_and_ends_through_the_api(
 ) -> None:
     curator.first_name, curator.last_name = "Cora", "Curie"
     curator.save()
+    train(lab, curator)
+    train(lab, manager)
     client = logged_in(manager)
     created = client.post(
-        VRAT_URL, {"username": "curator", "reason": REASON}, content_type="application/json"
+        VRAT_URL,
+        {"username": "curator", "workplace": wp(lab), "reason": REASON},
+        content_type="application/json",
     )
     assert created.status_code == 201, created.content
     body = created.json()
@@ -535,7 +585,9 @@ def test_a_manager_puts_on_lists_and_ends_through_the_api(
     }
     assert (body["ended_at"], body["ended_by"], body["end_reason"]) == (None, None, "")
     again = client.post(
-        VRAT_URL, {"username": "curator", "reason": "twice"}, content_type="application/json"
+        VRAT_URL,
+        {"username": "curator", "workplace": wp(lab), "reason": "twice"},
+        content_type="application/json",
     )
     assert_problem(again, 400, "already_on_list", "username")
     ended = client.post(
@@ -554,10 +606,14 @@ def test_a_manager_puts_on_lists_and_ends_through_the_api(
         "vrat_access_ended",
     )
     client.post(
-        VRAT_URL, {"username": "manager", "reason": REASON}, content_type="application/json"
+        VRAT_URL,
+        {"username": "manager", "workplace": wp(lab), "reason": REASON},
+        content_type="application/json",
     )
     client.post(
-        VRAT_URL, {"username": "curator", "reason": "back"}, content_type="application/json"
+        VRAT_URL,
+        {"username": "curator", "workplace": wp(lab), "reason": "back"},
+        content_type="application/json",
     )
     listed = client.get(VRAT_URL).json()
     # Open entries by username, then the ended ones: the history stays in the list.
@@ -585,7 +641,9 @@ def test_the_api_gives_a_field_error_for_who_cannot_be_on_the_list(
     member_of(lab, Role.VIEWER, "inactive", is_active=False)
     before = snapshot()
     response = logged_in(manager).post(
-        VRAT_URL, {"username": username, "reason": REASON}, content_type="application/json"
+        VRAT_URL,
+        {"username": username, "workplace": wp(lab), "reason": REASON},
+        content_type="application/json",
     )
     body = assert_problem(response, 400, code, "username")
     assert [e["code"] for e in body["errors"]] == [
@@ -596,7 +654,9 @@ def test_the_api_gives_a_field_error_for_who_cannot_be_on_the_list(
 
 def test_a_reason_is_required_through_the_api(manager: User, lab: Lab, viewer: User) -> None:
     response = logged_in(manager).post(
-        VRAT_URL, {"username": "viewer", "reason": "  "}, content_type="application/json"
+        VRAT_URL,
+        {"username": "viewer", "workplace": wp(lab), "reason": "  "},
+        content_type="application/json",
     )
     assert_problem(response, 400, "invalid", "reason")  # blank once trimmed, in the input
     assert not VratAccess.objects.exists()

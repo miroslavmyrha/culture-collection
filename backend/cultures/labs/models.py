@@ -145,13 +145,16 @@ class LocationGrant(PublicModel):
         return f"{self.user_id} sees locations in {self.lab_id}"
 
 
-VRAT_ACCESS_OPEN_UNIQUE = "labs_vrataccess_one_open"
+VRAT_ACCESS_OPEN_UNIQUE = "labs_vrataccess_one_open_per_workplace"
 
 
 class VratAccess(PublicModel):
     """A person on the lab's list of the people with access to its highly risky agents (VRAT):
-    act 281/2002 Sb., § 14a(4), ADR 0009 amendment of 2026-11-03. Per person and lab, put on
-    the list and taken off it by a manager with a reason; part of no role.
+    act 281/2002 Sb., § 14a(4) and (5), ADR 0009 amendments of 2026-11-03 and 2026-12-07. Per
+    person and workplace (#329, Mirek's decision of 2026-12-06: the list is kept for each
+    workplace of the lab), put on the list and taken off it by a manager with a reason; part of no
+    role. The access counts only while the person holds a VRAT security training younger than a
+    year (Training, § 14a(6), #330).
 
     On the list from created_at until ended_at. Only an active member of the lab is put on it
     (the service and the insert guard), and leaving the lab, a deactivation or an erasure ends
@@ -161,6 +164,17 @@ class VratAccess(PublicModel):
     """
 
     lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # The workplace whose list the entry is on (#329), one of the lab's; every new entry names one
+    # (the guard of labs 0016). Empty only on an entry made before #329 in a lab that had no
+    # workplace or several: it never counts, and Home asks its manager to enter it again.
+    workplace = models.ForeignKey(
+        "Workplace",
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
@@ -184,7 +198,7 @@ class VratAccess(PublicModel):
         constraints = [
             *PublicModel.Meta.constraints,
             models.UniqueConstraint(
-                fields=["lab", "user"],
+                fields=["workplace", "user"],
                 condition=Q(ended_at__isnull=True),
                 name=VRAT_ACCESS_OPEN_UNIQUE,
             ),
@@ -204,10 +218,13 @@ class VratAccess(PublicModel):
                 name="labs_vrataccess_ends_after_start",
             ),
         ]
-        indexes = [models.Index(fields=["lab", "user"], name="labs_vrataccess_lab_user_idx")]
+        indexes = [
+            models.Index(fields=["lab", "user"], name="labs_vrataccess_lab_user_idx"),
+            models.Index(fields=["workplace", "user"], name="labs_vrataccess_wp_user_idx"),
+        ]
 
     def __str__(self) -> str:
-        return f"{self.user_id} has VRAT access in {self.lab_id}"
+        return f"{self.user_id} has VRAT access at workplace {self.workplace_id}"
 
 
 WORKPLACE_NAME_UNIQUE = "labs_workplace_lab_name_uniq"
@@ -288,3 +305,62 @@ class RegisterKeeper(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.user_id} keeps the register of {self.lab_id}"
+
+
+class TrainingKind(models.TextChoices):
+    """What a training was about. VRAT security is the yearly training of act 281/2002 Sb.,
+    § 14a(6) (#330); GMO the training of act 78/2004 Sb., § 19 g) (#354 reads it)."""
+
+    VRAT_SECURITY = "vrat_security", "Security of highly risky agents (VRAT)"
+    GMO = "gmo", "Contained use of GMOs"
+    OTHER = "other", "Other"
+
+
+class Training(PublicModel):
+    """A training a person of the lab took (#330): act 281/2002 Sb., § 14a(6): „Držitel povolení
+    je povinen zajistit, aby všechny osoby, které mají přístup k vysoce rizikovému biologickému
+    agens nebo toxinu, byly každoročně proškoleny ...“. Recorded by a manager with the day, the
+    topic and the trainer; the names of the person and of who recorded it stay on the row through
+    an erasure (#351). Never changed or deleted (a trigger); a record made in error is withdrawn
+    once, with a reason, and never counts."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=20, choices=TrainingKind.choices)
+    trained_on = models.DateField()
+    topic = models.TextField()
+    # Who trained: a person of the lab or from outside, as the record names them.
+    trainer = models.CharField(max_length=300)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    person_name = models.CharField(max_length=301, blank=True, db_default="")
+    recorded_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    withdrawn_by_name = models.CharField(max_length=301, blank=True, db_default="")
+    withdraw_reason = models.TextField(blank=True)
+
+    objects = LabScopedQuerySet["Training"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=Q(topic__regex=r"\S") & Q(trainer__regex=r"\S"),
+                name="labs_training_topic_and_trainer_given",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    withdrawn_at__isnull=True, withdrawn_by__isnull=True, withdraw_reason=""
+                )
+                | Q(withdrawn_at__isnull=False, withdraw_reason__regex=r"\S"),
+                name="labs_training_withdrawal_complete",
+            ),
+        ]
+        indexes = [models.Index(fields=["lab", "user", "kind"], name="labs_training_user_kind_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} trained in {self.kind} on {self.trained_on}"

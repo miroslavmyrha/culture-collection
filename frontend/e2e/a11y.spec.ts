@@ -41,12 +41,13 @@ async function pretendMembers(page: Page, count: number) {
 }
 
 /**
- * The VRAT access list on the lab page (#167), cut to the signed-in user like the members:
- * vrat-access.spec.ts puts e2e-technician on it and takes them off at the same time, and that
- * row's End button would otherwise be a stop of the walk some of the time.
+ * The VRAT access list (#167) and the trainings (#330) on the lab page, cut to the signed-in user
+ * like the members: vrat-access.spec.ts and trainings.spec.ts put people on the list and record
+ * trainings at the same time, and those rows' buttons would otherwise be stops of the walk some
+ * of the time.
  */
 async function ownVratAccess(page: Page) {
-  await page.route('**/api/v1/labs/*/vrat-access/', async (route) => {
+  await page.route(/\/api\/v1\/labs\/[^/]+\/(vrat-access|trainings)\/(\?.*)?$/, async (route) => {
     try {
       const response = await route.fetch()
       const rows: unknown = await response.json()
@@ -464,8 +465,19 @@ test.describe('keyboard walk through every page', () => {
       // The VRAT access list (#167): nobody on it here, so the link and the form.
       'a:Print the VRAT access list',
       'input:',
+      'select:Choose a workplaceE2E workplace',
       'input:',
       'button:Put on the list',
+      // The trainings (#330): none of the signed-in user, so only the form.
+      'input:',
+      'select:Security of highly risky agents (VRAT)Contained use of GMOsOther',
+      'input:', // trained on: day, month and year, then the picker
+      'input:',
+      'input:',
+      'input:',
+      'input:', // topic
+      'input:', // trainer
+      'button:Record the training',
       // The second factor resets (#176): none waits, so only the form.
       'input:',
       'input:',

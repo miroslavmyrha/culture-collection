@@ -1,6 +1,6 @@
 """Vials: placements and moves, states, barcodes, and the steps distribution takes."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from django.utils import timezone
@@ -46,6 +46,7 @@ from ._shared import (
     _locked_box,
     _locked_vial,
     _open_placement,
+    _require_vrat_hands,
     _save_all,
     _transition,
     _where,
@@ -64,7 +65,12 @@ from .errors import (
     VialPlacedMeanwhile,
     VialReserved,
 )
-from .register import register_transfer_locked, register_workplaces_locked
+from .register import (
+    _new_vials_workplace_id,
+    _vial_workplace_id,
+    register_transfer_locked,
+    register_workplaces_locked,
+)
 
 # Vials.
 
@@ -86,6 +92,11 @@ def _check_inside_box(target: StorageUnit, row: int, col: int) -> None:
         raise InvalidVial(f"This box has {target.cols} columns.", code="outside_box", attr="col")
 
 
+def _fixed(place: int | None) -> Callable[[], int | None]:
+    """A workplace already known, as _require_vrat_hands asks it."""
+    return lambda: place
+
+
 def vial_place(*, access: Access, vial: Vial, box: StorageUnit, row: int, col: int) -> Vial:
     """Into a position of a box, or from one position to another (a move closes the old row
     and opens the new one). The same position again changes nothing."""
@@ -100,6 +111,9 @@ def vial_place(*, access: Access, vial: Vial, box: StorageUnit, row: int, col: i
         target = _locked_box(box, locked.lab_id)
         _check_may_store(target, strain)
         _check_inside_box(target, row, col)
+        # #329: a VRAT is taken out of the workplace it is in and brought into the box's.
+        for place in {_vial_workplace_id(locked), _new_vials_workplace_id(locked.lab_id, target)}:
+            _require_vrat_hands(access, strain, _fixed(place))
         current = _open_placement(locked)
         if current is not None and (current.box_id, current.row, current.col) == (
             target.pk,
@@ -167,6 +181,9 @@ def vials_place(
         locked = _locked_unplaced(placements, box.lab_id)
         target = _locked_box(box, box.lab_id)
         _check_positions(target, placements, locked)
+        place = _new_vials_workplace_id(target.lab_id, target)
+        for strain in {vial.batch.strain for vial in locked.values()}:
+            _require_vrat_hands(access, strain, _fixed(place))
         now = timezone.now()
         before = register_workplaces_locked(list(locked.values()))
         rows = [
@@ -311,6 +328,11 @@ def vial_transition(*, access: Access, vial: Vial, status: VialStatus, reason: s
             return locked
         if locked.status == VialStatus.RESERVED:
             raise VialReserved
+        _require_vrat_hands(
+            access,
+            Strain.objects.get(pk=locked.batch.strain_id),
+            lambda: _vial_workplace_id(locked),
+        )
         _transition(locked, status, reason, access)
     return locked
 

@@ -33,7 +33,7 @@ from cultures.distribution.tests.support import (
 from cultures.labs.access import access_for
 from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import RANK, ROLES, Role, role_has
-from cultures.labs.tests.conftest import member_of
+from cultures.labs.tests.conftest import give_vrat_access, member_of, train
 from cultures.lineage import services as lineage
 from cultures.lineage.models import Batch, VialStatus
 from cultures.lineage.tests.support import destroy, mark_to_destroy, pass_all, vials_of
@@ -93,6 +93,9 @@ LOWEST: dict[Kind, Role] = {
     Kind.GMO_DIARY_TO_SIGN: Role.TECHNICIAN,
     # #183: the managers, who manage the members, see who moves no GMO for lack of a name.
     Kind.GMO_HANDLER_WITHOUT_NAME: Role.MANAGER,
+    # #330: the managers keep the VRAT access lists and the trainings.
+    Kind.VRAT_TRAINING_RUNS_OUT: Role.MANAGER,
+    Kind.VRAT_ACCESS_STOPPED: Role.MANAGER,
 }
 # Kinds that wait for a person the lab designated, not for a role.
 BY_PERSON = {Kind.REGISTER_TO_SIGN, Kind.GMO_DIARY_TO_SIGN}
@@ -236,7 +239,22 @@ def make_one(
         Kind.DESTRUCTION_TO_CONFIRM: to_confirm,
         # #183: the test lab holds a GMO permit; a technician without a name handles its vials.
         Kind.GMO_HANDLER_WITHOUT_NAME: unnamed_handler,
+        Kind.VRAT_TRAINING_RUNS_OUT: lambda: training_runs_out(lab),
+        Kind.VRAT_ACCESS_STOPPED: lambda: access_stopped(lab),
     }
+
+
+def training_runs_out(lab: Lab) -> None:
+    """On the VRAT access list with a training that counts 15 days more (#330)."""
+    person = member_of(lab, Role.TECHNICIAN, "training-runs-out", vrat_access=False)
+    train(lab, person, permit_today() - timedelta(days=350))
+    give_vrat_access(lab, person, trained=False)
+
+
+def access_stopped(lab: Lab) -> None:
+    """On the VRAT access list with no training: the access counts for nothing (#330)."""
+    person = member_of(lab, Role.TECHNICIAN, "access-stopped", vrat_access=False)
+    give_vrat_access(lab, person, trained=False)
 
 
 def escape(supply: Supply, mockia: Taxon, curator: User) -> None:

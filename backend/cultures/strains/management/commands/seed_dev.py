@@ -28,7 +28,9 @@ depositors, MTA templates and deposits):
   pest of plants that annex 7 does not list is group 1 by the same script, in the collection's
   own words (#221);
 - the regulated scenarios: the dual-use strains live only in REG, the one lab with a VRAT
-  permit in force, because a dual-use agent there is also a VRAT one. A Union quarantine pest
+  permit in force, because a dual-use agent there is also a VRAT one; its manager, curator and
+  technician have a VRAT security training and are on the access list of its workplace
+  (#329, #330). A Union quarantine pest
   (Fusarium circinatum, entry B.2.2) lives in MYC, which holds the ÚKZÚZ permit: one request
   for it went out to a station whose isolation facility is recorded, and one to a laboratory
   without it stays refused (R-DIST-16, #221);
@@ -100,6 +102,7 @@ from cultures.biosafety.models import (
     QuantityUnit,
     RestrictionKind,
 )
+from cultures.biosafety.policy import permit_today
 from cultures.deposits import seeding as seed_deposits
 from cultures.deposits import services as deposits
 from cultures.deposits.models import (
@@ -190,6 +193,16 @@ def foreign_labs() -> list[Lab]:
         for lab in Lab.objects.order_by("code")
         if created_by.get(lab.public_id) not in SEED_LABELS
     ]
+
+
+def _vrat_in_force(row: dict[str, Any]) -> bool:
+    """The seed row holds a VRAT permit that has not expired (an ended one is never seeded)."""
+    today = permit_today().isoformat()
+    return any(
+        permit["kind"] == AuthorisationKind.CZ_VRAT
+        and (permit.get("expires_on") is None or permit["expires_on"] >= today)
+        for permit in row["authorisations"]
+    )
 
 
 def staff(code: str, role: Role) -> Access:
@@ -415,6 +428,8 @@ class Command(BaseCommand):
                 by=User.objects.get(username=lab_username(lab.code, Role.MANAGER)),
                 reason="Keeps the register of the lab (invented example).",
             )
+            if _vrat_in_force(row):
+                self._vrat_access(lab)
             # #183: the diary of each GMO authorisation, its handling described and one inspection
             # the keeper writes and signs.
             for gmo in GmoAuthorisation.objects.filter(lab=lab).order_by("pk"):
@@ -425,6 +440,29 @@ class Command(BaseCommand):
                     description=f"Contained use under {gmo.reference}.",
                 )
         return lab
+
+    def _vrat_access(self, lab: Lab) -> None:
+        """#329, #330: the manager, curator and technician of a lab with a VRAT permit in force
+        have a VRAT security training and are on the access list of each of its workplaces, so
+        they may handle its VRAT strains."""
+        manager = User.objects.get(username=lab_username(lab.code, Role.MANAGER))
+        for role in (Role.MANAGER, Role.CURATOR, Role.TECHNICIAN):
+            person = User.objects.get(username=lab_username(lab.code, role))
+            seed_labs.vrat_training(
+                lab,
+                person,
+                by=manager,
+                topic="Handling VRAT in the lab (invented example)",
+                trainer="Safety officer of the institute (invented example)",
+            )
+            for place in Workplace.objects.filter(lab=lab).order_by("pk"):
+                seed_labs.vrat_access(
+                    lab,
+                    person,
+                    place,
+                    by=manager,
+                    reason="Works with the lab's VRAT (invented example).",
+                )
 
     def _second_factors(self, lab_by_code: dict[str, Lab]) -> None:
         """A known TOTP for every user this seed signs in with (#176), and no one else's."""

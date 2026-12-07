@@ -237,18 +237,20 @@ def test_the_trigger_reads_the_witness_access_of_the_records_own_lab_and_day(
     Czech day of the destruction: an entry of another lab, one that ended before the day was
     over, and no entry at all are all refused."""
     restrict(strain, curator, "cz_vrat")
-    elsewhere = member_of(other_lab, Role.TECHNICIAN, "elsewhere")
+    elsewhere = member_of(other_lab, Role.TECHNICIAN, "elsewhere", vrat_access=False)
     Membership.objects.create(lab=lab, user=elsewhere, role=Role.TECHNICIAN)
     with_vrat_access(elsewhere, other_lab, member_of(other_lab, Role.MANAGER, "other-manager"))
-    ended = member_of(lab, Role.TECHNICIAN, "was-on-the-list")
+    ended = member_of(lab, Role.TECHNICIAN, "was-on-the-list", vrat_access=False)
     end_vrat_access(with_vrat_access(ended, lab, manager), manager)
-    none = member_of(lab, Role.TECHNICIAN, "never-on-the-list")
+    none = member_of(lab, Role.TECHNICIAN, "never-on-the-list", vrat_access=False)
     for person in (elsewhere, ended, none):
-        with pytest.raises(DB_ERRORS, match="was on the lab's VRAT access list on that day"):
+        with pytest.raises(
+            DB_ERRORS, match="was on a VRAT access list of the lab, with a training, on that day"
+        ):
             rolled_back(
                 lambda who=person: raw_record(strain, technician, witness=who, completed_at=None)
             )
-    allowed = member_of(lab, Role.TECHNICIAN, "on-the-list")
+    allowed = member_of(lab, Role.TECHNICIAN, "on-the-list", vrat_access=False)
     with_vrat_access(allowed, lab, manager)
     rolled_back(lambda: raw_record(strain, technician, witness=allowed, completed_at=None))
 
@@ -271,7 +273,7 @@ def test_the_trigger_reads_the_access_list_of_the_day_of_the_destruction_not_of_
     after that day passes, one granted after it does not. Written as the runtime role, past
     every service."""
     restrict(strain, curator, "cz_vrat")
-    person = member_of(lab, Role.TECHNICIAN, "then-or-now")
+    person = member_of(lab, Role.TECHNICIAN, "then-or-now", vrat_access=False)
     day = permit_today() - timedelta(days=5)
     if had_access_then:
         with time_machine.travel(_prague_noon(day - timedelta(days=1)), tick=False):
@@ -293,7 +295,9 @@ def test_the_trigger_reads_the_access_list_of_the_day_of_the_destruction_not_of_
     if had_access_then:
         rolled_back(write)
     else:
-        with pytest.raises(DB_ERRORS, match="was on the lab's VRAT access list on that day"):
+        with pytest.raises(
+            DB_ERRORS, match="was on a VRAT access list of the lab, with a training, on that day"
+        ):
             rolled_back(write)
     database_roles.execute("RESET ROLE")
 
@@ -325,7 +329,7 @@ def case_strain(
 @pytest.fixture
 def witness(lab: Lab, manager: User) -> User:
     """A technician on the lab's VRAT access list, as a VRAT's witness must be (#167)."""
-    person = member_of(lab, Role.TECHNICIAN, "w")
+    person = member_of(lab, Role.TECHNICIAN, "w", vrat_access=False)
     with_vrat_access(person, lab, manager)
     return person
 
@@ -408,7 +412,7 @@ def test_the_trigger_holds_each_kinds_rule_exactly_when_python_does(
     permit = LabAuthorisation.objects.get(lab=lab, kind=AuthorisationKind.QUARANTINE_PEST)
     changes = dict(RULES[rule])
     if changes.get("witness") == "no access":
-        changes["witness"] = member_of(lab, Role.TECHNICIAN, "no-access")
+        changes["witness"] = member_of(lab, Role.TECHNICIAN, "no-access", vrat_access=False)
     data = new_destruction([], **{"witness": witness, **changes})
     try:
         authorisation = _check_rules(required, data, technician, lab)
