@@ -207,3 +207,28 @@ def test_staff_designate_a_register_keeper_and_end_the_designation(
     assert admin_client.get(
         reverse("admin:labs_registerkeeper_change", args=[keeper.pk])
     ).status_code in {200, 302}
+
+
+def test_the_register_keeper_add_page_opens(admin_client: Client) -> None:
+    """A new designation has no end yet: the add page shows no end reason, and opens (#367)."""
+    page = admin_client.get(reverse("admin:labs_registerkeeper_add"))
+    assert page.status_code == 200
+    assert b'name="end_reason"' not in page.content
+
+
+@pytest.mark.rule("R-REG-03")
+def test_a_non_member_is_refused_on_the_form_not_with_a_server_error(
+    admin_client: Client, lab: Lab
+) -> None:
+    """Designating someone who is no active member of the lab is a form error, nothing is
+    written (#367)."""
+    stranger = make_user("not-a-member")
+    before = AuditEvent.objects.count()
+    response = admin_client.post(
+        reverse("admin:labs_registerkeeper_add"),
+        {"lab": lab.pk, "user": stranger.pk, "reason": "Keeps the book."},
+    )
+    assert response.status_code == 200
+    assert response.context["adminform"].form.errors == {"user": ["No active member of this lab."]}
+    assert not RegisterKeeper.objects.filter(lab=lab, user=stranger).exists()
+    assert AuditEvent.objects.count() == before
