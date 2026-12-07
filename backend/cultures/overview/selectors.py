@@ -76,8 +76,16 @@ from cultures.distribution.models import (
 )
 from cultures.distribution.selectors import regulated_line
 from cultures.labs.access import Access
-from cultures.labs.models import Lab, Membership, RegisterKeeper
+from cultures.labs.models import (
+    Lab,
+    Membership,
+    RegisterKeeper,
+    Training,
+    TrainingKind,
+    VratAccess,
+)
 from cultures.labs.permissions import Perm, Role, role_has
+from cultures.labs.selectors import czech_day, training_valid_until
 from cultures.lineage.models import (
     HELD,
     PASSING,
@@ -145,6 +153,8 @@ class Kind(StrEnum):
     REGISTER_TO_SIGN = "register_to_sign"
     GMO_DIARY_TO_SIGN = "gmo_diary_to_sign"
     GMO_HANDLER_WITHOUT_NAME = "gmo_handler_without_name"
+    VRAT_TRAINING_RUNS_OUT = "vrat_training_runs_out"
+    VRAT_ACCESS_STOPPED = "vrat_access_stopped"
 
 
 # Who may act on each kind: the permission the handling page checks. The one source: every query
@@ -192,6 +202,11 @@ KIND_PERM: dict[Kind, Perm] = {
     # #183: a member who handles a lab's GMO with no first and last name recorded cannot move it,
     # the diary keeps the names (Mirek's decision of 2026-12-06): the managers see who.
     Kind.GMO_HANDLER_WITHOUT_NAME: Perm.MANAGE_MEMBERS,
+    # #330: a person on a VRAT access list whose security training runs out within 30 days, and
+    # one whose access stopped counting (no training from the last year, or an entry left
+    # without a workplace by #329): the managers keep the lists (act 281/2002 Sb., § 14a).
+    Kind.VRAT_TRAINING_RUNS_OUT: Perm.MANAGE_MEMBERS,
+    Kind.VRAT_ACCESS_STOPPED: Perm.MANAGE_MEMBERS,
 }
 
 
@@ -205,6 +220,7 @@ class Target(StrEnum):
     PERMITS = "permits"
     REGISTER = "register"
     GMO_DIARY = "gmo_diary"
+    LAB = "lab"
 
 
 @dataclass(frozen=True)
@@ -1155,6 +1171,94 @@ def _gmo_handlers_without_name(access: Access) -> list[tuple[Item, int]]:
     return items
 
 
+# Home warns a manager this many days before a VRAT security training runs out (#330, Mirek's
+# decision of 2026-12-06: 30 days).
+VRAT_TRAINING_WARN_DAYS = 30
+
+
+def _vrat_access_to_renew(access: Access, today: date) -> list[tuple[Item, int]]:
+    """The open entries of the VRAT access lists the person manages whose holder's security
+    training runs out within VRAT_TRAINING_WARN_DAYS (it still counts), and those whose access
+    stopped counting: no training of the last year, or no workplace (an entry #329 could not
+    place). One item per entry, for the lab's managers (#329, #330)."""
+    lab_ids = access.labs_with(KIND_PERM[Kind.VRAT_ACCESS_STOPPED])
+    if not lab_ids:
+        return []
+    latest = Subquery(
+        Training.objects.filter(
+            lab_id=OuterRef("lab_id"),
+            user_id=OuterRef("user_id"),
+            kind=TrainingKind.VRAT_SECURITY,
+            withdrawn_at__isnull=True,
+            trained_on__lte=today,
+        )
+        .order_by("-trained_on")
+        .values("trained_on")[:1]
+    )
+    entries = (
+        VratAccess.objects.filter(lab_id__in=lab_ids, ended_at__isnull=True)
+        .annotate(trained_on=latest)
+        .select_related("user", "workplace")
+        .order_by("created_at", "pk")
+    )
+    soon: list[Item] = []
+    stopped: list[Item] = []
+    for entry in entries:
+        item = _vrat_renewal(entry, today)
+        if item is not None:
+            (soon if item.kind == Kind.VRAT_TRAINING_RUNS_OUT else stopped).append(item)
+    soon.sort(key=lambda item: item.due or today)  # the first to run out first
+    stopped.sort(key=lambda item: item.since)  # the longest stopped first, then as put on
+    return [
+        *((item, len(soon)) for item in soon[:WAITING_LIMIT]),
+        *((item, len(stopped)) for item in stopped[:WAITING_LIMIT]),
+    ]
+
+
+def _vrat_renewal(entry: VratAccess, today: date) -> Item | None:
+    """What Home says of one open entry: its access stopped (no workplace, or the latest training
+    ran out or none was recorded: waiting since the day after its year, or since the entry), its
+    training runs out within VRAT_TRAINING_WARN_DAYS (due its last day), or nothing."""
+    person = entry.person_name or entry.user.username
+    put_on = czech_day(entry.created_at)
+    if entry.workplace is None:
+        return _vrat_stopped(entry, f"{person} (no workplace)", NO_WORKPLACE, put_on)
+    subject = f"{person} ({entry.workplace.name})"
+    trained_on: date | None = getattr(entry, "trained_on", None)
+    if trained_on is None:
+        return _vrat_stopped(entry, subject, NO_TRAINING, put_on)
+    last = training_valid_until(trained_on)
+    if last < today:
+        return _vrat_stopped(entry, subject, NO_TRAINING, max(put_on, last + timedelta(days=1)))
+    if last > today + timedelta(days=VRAT_TRAINING_WARN_DAYS):
+        return None
+    reason = f"The security training counts through {last.isoformat()}"
+    return Item(
+        Kind.VRAT_TRAINING_RUNS_OUT,
+        entry.lab_id,
+        subject,
+        reason,
+        trained_on,
+        Target.LAB,
+        None,
+        due=last,
+    )
+
+
+NO_WORKPLACE = (
+    "On the list before the lists were kept per workplace: it counts nowhere until the person is"
+    " entered for a workplace"
+)
+NO_TRAINING = (
+    "No VRAT security training from the last year: the access counts for nothing until a"
+    " training is recorded"
+)
+
+
+def _vrat_stopped(entry: VratAccess, subject: str, reason: str, since: date) -> Item:
+    return Item(Kind.VRAT_ACCESS_STOPPED, entry.lab_id, subject, reason, since, Target.LAB, None)
+
+
 def waiting(*, access: Access) -> list[Group]:
     """What waits for the person, by kind, oldest first in each."""
     today = permit_today()
@@ -1179,6 +1283,7 @@ def waiting(*, access: Access) -> list[Group]:
             *_register_to_sign(access, keeps),
             *_gmo_diary_to_sign(access, keeps),
             *_gmo_handlers_without_name(access),
+            *_vrat_access_to_renew(access, today),
         ]
     )
 

@@ -27,6 +27,8 @@ from cultures.biosafety.policy import (
 from cultures.core.constraints import arbitrated
 from cultures.core.exceptions import DomainError, NotFound, RuleViolation
 from cultures.labs.access import Access
+from cultures.labs.models import Lab, Workplace
+from cultures.labs.selectors import has_vrat_access
 from cultures.storage.models import StorageUnit
 from cultures.storage.policy import may_store
 from cultures.strains.models import Strain, StrainRestriction, StrainStatus
@@ -49,7 +51,7 @@ from .errors import (
     MaterialDestroyed,
     StrainNotActive,
 )
-from .register import Movement, moves_stock, register_movement_locked
+from .register import Movement, WorkplaceUnknown, moves_stock, register_movement_locked
 
 PASSAGE = "passage"
 BATCH = "batch"
@@ -314,6 +316,47 @@ def _require_health_notice(strain: Strain, workplace: Callable[[], int | None] |
         return
     where = None if workplace is None else workplace()
     require_health_notice(lab_id=strain.lab_id, risk_group=strain.risk_group, workplace_id=where)
+
+
+class VratAccessRequired(RuleViolation):
+    """Act 281/2002 Sb., § 14a(4) to (6): a highly risky agent (VRAT) is handled only by a person
+    on the access list of its workplace (#329) who holds a training from the last year (#330)."""
+
+    default_code = "vrat_access_required"
+    default_detail = (
+        "You are not on the VRAT access list of this workplace with a security training from the"
+        " last year: a highly risky agent (VRAT) is handled only by a person on it (act 281/2002"
+        " Sb., § 14a)."
+    )
+
+
+def _is_vrat(strain: Strain) -> bool:
+    """Whether the strain has an active VRAT restriction."""
+    return StrainRestriction.objects.filter(
+        strain=strain, ended_at__isnull=True, kind=RestrictionKind.CZ_VRAT
+    ).exists()
+
+
+def _require_vrat_hands(
+    access: Access, strain: Strain, workplace: Callable[[], int | None] | None = None
+) -> None:
+    """A person takes the material of a VRAT strain only from the list of the workplace
+    `workplace` gives, or of any workplace of the lab when the use has no place (#329, Mirek's
+    decision of 2026-12-06), with a training that counts today (#330). Nothing is asked for a
+    strain that is no VRAT. Caller holds the lab lock."""
+    if not _is_vrat(strain):
+        return
+    if not Workplace.objects.filter(lab_id=strain.lab_id).exists():
+        # No list can exist without a workplace: the register's refusal says what to do first.
+        raise WorkplaceUnknown(attr="box")
+    place = workplace() if workplace is not None else None
+    if not has_vrat_access(
+        user=access.user,
+        lab=Lab(pk=strain.lab_id),
+        at=timezone.now(),
+        workplace_id=place,
+    ):
+        raise VratAccessRequired
 
 
 def require_permit_scope(

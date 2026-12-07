@@ -87,7 +87,7 @@ from .errors import (
     VialInDestruction,
     VialNotToDestroy,
 )
-from .register import Movement, register_movement_locked
+from .register import Movement, _vial_workplace_id, register_movement_locked
 
 STRAIN = "strain"
 DETAIL_LENGTH = 200
@@ -304,12 +304,13 @@ def _check_witness_rules(
     if (
         required.witness_with_access
         and data.witness is not None
-        and not has_vrat_access(user=data.witness, lab=lab, at=_end_of_czech_day(data.destroyed_on))
+        and not _witness_had_access(data.witness, lab, data)
     ):
         raise InvalidDestruction(
-            "This member was not on the lab's VRAT access list on the day of the destruction: a"
-            " highly risky agent (VRAT) is witnessed by a person with access to it (act 281/2002"
-            " Sb., § 14a(4)).",
+            "This member was not on the VRAT access list of the vials' workplace with a security"
+            " training from the last year on the day of the destruction: a highly risky agent"
+            " (VRAT) is witnessed by a person with access to it (act 281/2002 Sb., § 14a(4) to"
+            " (6)).",
             code="witness_without_vrat_access",
             attr="witness",
         )
@@ -326,6 +327,16 @@ def _check_handover_rules(required: Required, data: NewDestruction) -> None:
             code="inactivate_before_handover",
             attr="inactivated_in_lab",
         )
+
+
+def _witness_had_access(witness: User, lab: Lab, data: NewDestruction) -> bool:
+    """On the list of every workplace the vials are in, with a training, at the day's end (#329,
+    #330); a vial in no workplace asks the list of any workplace of the lab."""
+    at = _end_of_czech_day(data.destroyed_on)
+    places = {_vial_workplace_id(vial) for vial in data.vials} or {None}
+    return all(
+        has_vrat_access(user=witness, lab=lab, at=at, workplace_id=place) for place in places
+    )
 
 
 def _check_rules(

@@ -396,6 +396,23 @@ VRAT_ACCESS_ENDED = register(
         reason_required=True,
     )
 )
+# #329: the migration that keeps the list per workplace (labs 0016) placed an open entry of a lab
+# with one workplace on that workplace's list; the event explains the row change.
+VRAT_ACCESS_PLACED = register(
+    EventType("vrat_access_placed", "{actor} placed {user} on the VRAT access list of a workplace")
+)
+# Trainings (#330): act 281/2002 Sb., § 14a(6) and act 78/2004 Sb., § 19 g). Recorded with the
+# day, topic and trainer; withdrawn once, with a reason, when recorded in error.
+TRAINING_RECORDED = register(
+    EventType("training_recorded", "{actor} recorded a training of {user}")
+)
+TRAINING_WITHDRAWN = register(
+    EventType(
+        "training_withdrawn",
+        "{actor} withdrew a training of {user}",
+        reason_required=True,
+    )
+)
 # Preservation, batches and vials (#16, ADR 0008 amendment of 2026-10-19). Every event names
 # the strain. A placement event holds the box and position; the timeline (#19) masks them
 # for a regulated strain. A reveal holds no location at all.
@@ -1445,6 +1462,7 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "created_at",
             "updated_at",
             "lab_id",
+            "workplace_id",
             "user_id",
             "granted_by_id",
             "reason",
@@ -1457,6 +1475,26 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "granted_by_name",
             "ended_by_name",
         ),
+    ),
+    # #330. A training names its person and who recorded and withdrew it, kept as they were.
+    "labs_training": RowAudit(
+        label="labs.training",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "user_id",
+            "kind",
+            "trained_on",
+            "topic",
+            "recorded_by_id",
+            "withdrawn_at",
+            "withdrawn_by_id",
+            "withdraw_reason",
+        ),
+        personal=("person_name", "trainer", "recorded_by_name", "withdrawn_by_name"),
     ),
     # #18. The requester holds ids and its institution, an organisation, with the institution's
     # registered office (seat, #90) as the business register publishes it; the responsible

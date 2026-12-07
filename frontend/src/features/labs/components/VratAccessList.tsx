@@ -9,6 +9,7 @@ import {
   Button,
   ConfirmDialog,
   Link,
+  SelectField,
   Stack,
   Table,
   TableBody,
@@ -23,7 +24,7 @@ import { moment } from '@/lib/activity'
 import { errorMessage, isApiError, readProblem } from '@/lib/api'
 import { applyServerErrors, REASON_HINT } from '@/lib/forms'
 import { useEndVratAccess, useGrantVratAccess } from '../api/mutations'
-import { useVratAccess } from '../api/queries'
+import { useVratAccess, useWorkplaces } from '../api/queries'
 import {
   endedBy,
   grantedBy,
@@ -33,6 +34,7 @@ import {
   type VratAccess,
   type VratAccessInput,
   vratAccessSchema,
+  type Workplace,
 } from '../schemas'
 import { useDialogSlot } from '@/lib/dialog'
 
@@ -62,8 +64,9 @@ export function VratAccessList({ labId }: { labId: string }) {
         VRAT access list
       </Typography>
       <Typography sx={{ mb: 2 }}>
-        The people with access to the lab&apos;s highly risky agents (VRAT), which the permit holder keeps up to date (act 281/2002 Sb., § 14a(4)). Only members
-        are on it: leaving the lab or a deactivated account ends an entry. Seeing regulated locations is a separate right.
+        The people with access to the lab&apos;s highly risky agents (VRAT), which the permit holder keeps up to date for each workplace (act 281/2002 Sb., §
+        14a(4), (5)). Only members with a VRAT security training from the last year go on it, and an access stops counting the day after the training&apos;s
+        year (§ 14a(6)). Leaving the lab or a deactivated account ends an entry. Seeing regulated locations is a separate right.
       </Typography>
       <Entries labId={labId} />
       <AddToListForm labId={labId} />
@@ -106,6 +109,7 @@ function EntryTables({ labId, list, show }: TablesProps) {
           <Table aria-label="People with VRAT access">
             <TableHead>
               <TableRow>
+                <TableCell>Workplace</TableCell>
                 <TableCell>Username</TableCell>
                 <TableCell>Name</TableCell>
                 <TableCell>From</TableCell>
@@ -117,6 +121,7 @@ function EntryTables({ labId, list, show }: TablesProps) {
             <TableBody>
               {current.map((e) => (
                 <TableRow key={e.public_id}>
+                  <TableCell sx={{ overflowWrap: 'anywhere' }}>{workplaceOf(e)}</TableCell>
                   <TableCell sx={{ overflowWrap: 'anywhere' }}>{e.username}</TableCell>
                   <TableCell>{personName(e)}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
@@ -150,6 +155,7 @@ function EntryTables({ labId, list, show }: TablesProps) {
             <Table aria-label="Ended entries of the VRAT access list">
               <TableHead>
                 <TableRow>
+                  <TableCell>Workplace</TableCell>
                   <TableCell>Username</TableCell>
                   <TableCell>From</TableCell>
                   <TableCell>Until</TableCell>
@@ -160,6 +166,7 @@ function EntryTables({ labId, list, show }: TablesProps) {
               <TableBody>
                 {ended.map((e) => (
                   <TableRow key={e.public_id}>
+                    <TableCell sx={{ overflowWrap: 'anywhere' }}>{workplaceOf(e)}</TableCell>
                     <TableCell sx={{ overflowWrap: 'anywhere' }}>{e.username}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <time dateTime={e.granted_at}>{moment(e.granted_at)}</time>
@@ -181,19 +188,20 @@ function EntryTables({ labId, list, show }: TablesProps) {
 /** The member by username, with a reason. Who cannot be on the list gets one message on the field. */
 function AddToListForm({ labId }: { labId: string }) {
   const add = useGrantVratAccess(labId)
+  const workplaces = useWorkplaces(labId)
   const [failure, setFailure] = useState<string>()
   const [added, setAdded] = useState<string>()
   const { register, handleSubmit, formState, reset, setError } = useForm<VratAccessInput>({
     resolver: zodResolver(vratAccessSchema),
-    defaultValues: { username: '', reason: '' },
+    defaultValues: { username: '', workplace: '', reason: '' },
   })
-  const onSubmit = handleSubmit(({ username, reason }) => {
+  const onSubmit = handleSubmit(({ username, workplace, reason }) => {
     if (add.isPending) return // aria-disabled keeps focus on the button, so guard here
     setFailure(undefined)
     setAdded(undefined)
     add.mutate(
       // The schema trims both fields.
-      { username, reason },
+      { username, workplace, reason },
       {
         onSuccess: (entry) => {
           reset()
@@ -202,7 +210,7 @@ function AddToListForm({ labId }: { labId: string }) {
         onError: (error) => {
           const known = knownFailure(error)
           if (known) return setError(known.field, { type: 'server', message: known.message }, { shouldFocus: true })
-          if (!applyServerErrors(error, ['username', 'reason'], setError)) setFailure(errorMessage(error))
+          if (!applyServerErrors(error, ['username', 'workplace', 'reason'], setError)) setFailure(errorMessage(error))
         },
       },
     )
@@ -221,6 +229,13 @@ function AddToListForm({ labId }: { labId: string }) {
           error={formState.errors.username?.message}
           {...register('username')}
         />
+        <SelectField
+          label="Workplace"
+          options={workplaceOptions(workplaces.data)}
+          hint="Each workplace keeps its own list (act 281/2002 Sb., § 14a(5))"
+          error={formState.errors.workplace?.message}
+          {...register('workplace')}
+        />
         <TextField label="Reason" hint="Stored for good. Name no person." error={formState.errors.reason?.message} {...register('reason')} />
         <Button type="submit" variant="contained" aria-disabled={add.isPending} sx={{ mt: 1 }}>
           Put on the list
@@ -236,16 +251,27 @@ function AddToListForm({ labId }: { labId: string }) {
   )
 }
 
-type KnownFailure = { field: 'username' | 'reason'; message: string }
+type KnownFailure = { field: 'username' | 'workplace' | 'reason'; message: string }
 
 /** The answers of the server that name one field: an unknown, inactive or foreign username is one message. */
 function knownFailure(error: unknown): KnownFailure | undefined {
   if (!isApiError(error)) return undefined
   if (error.code === 'invalid_user' || unknownUser(error.body)) return { field: 'username', message: 'No active member of this lab has this username' }
-  if (error.code === 'already_on_list') return { field: 'username', message: 'This member is on the list already' }
+  if (error.code === 'already_on_list') return { field: 'username', message: "This member is on this workplace's list already" }
+  if (error.code === 'training_required') return { field: 'username', message: 'This member has no VRAT security training from the last year: record it first' }
+  if (error.code === 'invalid_workplace') return { field: 'workplace', message: 'Choose a workplace of this lab' }
   if (error.code === 'reason_required') return { field: 'reason', message: 'Say why' }
   return undefined
 }
+
+/** The options of the workplace select: an empty first choice, then the lab's workplaces. */
+const workplaceOptions = (workplaces: Workplace[] | undefined) => [
+  { value: '', label: workplaces === undefined ? 'Loading the workplaces…' : 'Choose a workplace' },
+  ...(workplaces ?? []).map((w) => ({ value: w.public_id, label: w.name })),
+]
+
+/** The workplace of an entry, or a note for one made before the lists were kept per workplace (#329). */
+const workplaceOf = (entry: VratAccess): string => entry.workplace_name ?? 'none: enter again for a workplace'
 
 const unknownUser = (body: unknown) => readProblem(body)?.errors?.some((e) => e.attr === 'username' && e.code === 'does_not_exist') === true
 

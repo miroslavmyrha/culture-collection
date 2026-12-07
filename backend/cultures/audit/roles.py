@@ -155,6 +155,7 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     "labs_vrataccess": ("SELECT", "INSERT", "UPDATE"),
     "labs_workplace": ("SELECT", "INSERT"),
     "labs_registerkeeper": ("SELECT", "INSERT", "UPDATE"),
+    "labs_training": ("SELECT", "INSERT", "UPDATE"),
     "lineage_registersheet": ("SELECT", "INSERT", "UPDATE"),
     "lineage_registerline": ("SELECT", "INSERT", "UPDATE"),
     "lineage_gmodiary": ("SELECT", "INSERT", "UPDATE"),

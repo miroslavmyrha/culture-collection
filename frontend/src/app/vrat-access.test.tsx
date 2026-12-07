@@ -17,6 +17,10 @@ type Role = 'viewer' | 'technician' | 'curator' | 'manager'
 const signedIn = (role: Role) => {
   mockApi('get', '/api/v1/auth/me/', makeMe())
   mockApi('get', '/api/v1/labs/{public_id}/', makeLab({ public_id: LAB_ID, name: 'Mycology', code: 'MYC', my_role: role }))
+  mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', [])
+  mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', [
+    { public_id: '00000000-0000-4000-8000-0000000000a1', name: 'Main workplace', location: 'Room 1' },
+  ])
 }
 
 const alice = makeVratAccess({
@@ -51,7 +55,9 @@ describe('the printable VRAT access list', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'VRAT access list of Mycology' })).toBeInTheDocument()
     await waitFor(() => expect(document.title).toBe('VRAT access list of Mycology | Culture collection'))
     const facts = document.querySelector('main dl') ?? document.body
-    await waitFor(() => expect(facts).toHaveTextContent('LabMycology (MYC)PermitSÚJB SÚJB/DEV/0001, valid from 2025-02-01Rule'))
+    await waitFor(() =>
+      expect(facts).toHaveTextContent('LabMycology (MYC)PermitSÚJB SÚJB/DEV/0001, valid from 2025-02-01WorkplaceEvery workplace of the labRule'),
+    )
     expect(facts).toHaveTextContent(/Printed on\d{4}-\d\d-\d\d \d\d:\d\d/)
     const table = await screen.findByRole('table', { name: 'VRAT access list' })
     const rows = within(table)
@@ -63,8 +69,9 @@ describe('the printable VRAT access list', () => {
           .map((cell) => cell.textContent),
       )
     expect(rows).toEqual([
-      ['Alice Adamsalice', expect.stringMatching(/^2026-05-04/), 'has access', 'carol: works in the BSL-3 suite', ''],
+      ['Main workplace', 'Alice Adamsalice', expect.stringMatching(/^2026-05-04/), 'has access', 'carol: works in the BSL-3 suite', ''],
       [
+        'Main workplace',
         'erased-00000000-0000-4000-8000-0000000000e1',
         expect.stringMatching(/^2026-01-10/),
         expect.stringMatching(/^2026-06-30/),
@@ -77,6 +84,31 @@ describe('the printable VRAT access list', () => {
     expect(print).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('link', { name: 'Back to Mycology' })).toHaveAttribute('href', `/labs/${LAB_ID}`)
     print.mockRestore()
+  })
+
+  it('prints the list of one workplace (#329)', async () => {
+    signedIn('manager')
+    const elsewhere = makeVratAccess({
+      username: 'bob',
+      person_name: 'Bob Brown',
+      workplace: '00000000-0000-4000-8000-0000000000a2',
+      workplace_name: 'BSL-3 suite',
+    })
+    mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', [
+      { public_id: '00000000-0000-4000-8000-0000000000a1', name: 'Main workplace', location: 'Room 1' },
+      { public_id: '00000000-0000-4000-8000-0000000000a2', name: 'BSL-3 suite', location: 'Room 3' },
+    ])
+    mockApi('get', VRAT, [alice, elsewhere])
+    mockApi('get', PERMITS, [])
+    renderApp({ path: `/labs/${LAB_ID}/vrat-access` })
+    const user = userEvent.setup()
+    const table = await screen.findByRole('table', { name: 'VRAT access list' })
+    await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Workplace to print' }), 'BSL-3 suite')
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    expect(within(table).getByRole('cell', { name: 'BSL-3 suite' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('VRAT access list of Mycology, BSL-3 suite')
+    expect(screen.getByText('BSL-3 suite, Room 3')).toBeInTheDocument()
   })
 
   it('says when the lab holds no VRAT permit in force', async () => {

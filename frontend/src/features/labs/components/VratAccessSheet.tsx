@@ -1,9 +1,9 @@
 import { type ReactNode, useState } from 'react'
 import { LoadError } from '@/components/LoadError'
 import { StaleNotice } from '@/components/StaleNotice'
-import { Box, Button, Link, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@/components/ui'
+import { Box, Button, Link, SelectField, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@/components/ui'
 import { moment } from '@/lib/activity'
-import { useVratAccess } from '../api/queries'
+import { useVratAccess, useWorkplaces } from '../api/queries'
 import { endedBy, grantedBy, type Lab, personName, type VratAccess } from '../schemas'
 
 type Props = {
@@ -23,7 +23,12 @@ const printSx = { '@media print': { color: '#000', fontSize: '10pt' } }
  */
 export function VratAccessSheet({ lab, renderPermit }: Props) {
   const list = useVratAccess(lab.public_id)
-  const title = `VRAT access list of ${lab.name}`
+  const workplaces = useWorkplaces(lab.public_id)
+  // '' prints every workplace's list, each row naming its workplace; one workplace prints its own
+  // list (act 281/2002 Sb., § 14a(5), #329).
+  const [workplace, setWorkplace] = useState('')
+  const chosen = workplaces.data?.find((w) => w.public_id === workplace)
+  const title = chosen ? `VRAT access list of ${lab.name}, ${chosen.name}` : `VRAT access list of ${lab.name}`
   return (
     <Box sx={printSx}>
       <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', mb: 2, displayPrint: 'none' }}>
@@ -41,14 +46,24 @@ export function VratAccessSheet({ lab, renderPermit }: Props) {
         </dd>
         <dt>Permit</dt>
         <dd>{renderPermit()}</dd>
+        <dt>Workplace</dt>
+        <dd>{chosen ? `${chosen.name}, ${chosen.location}` : 'Every workplace of the lab'}</dd>
         <dt>Rule</dt>
-        <dd>Act 281/2002 Sb., § 14a(4): the list of the people who have access to highly risky agents (VRAT)</dd>
+        <dd>Act 281/2002 Sb., § 14a(4), (5): the list of the people who have access to highly risky agents (VRAT), for each workplace</dd>
         <dt>Printed on</dt>
         <dd>
           <PrintedOn />
         </dd>
       </Box>
-      <Rows list={list} />
+      <Box sx={{ mb: 2, displayPrint: 'none' }}>
+        <SelectField
+          label="Workplace to print"
+          value={workplace}
+          onChange={(event) => setWorkplace(event.target.value)}
+          options={[{ value: '', label: 'Every workplace' }, ...(workplaces.data ?? []).map((w) => ({ value: w.public_id, label: w.name }))]}
+        />
+      </Box>
+      <Rows list={list} workplace={workplace} />
     </Box>
   )
 }
@@ -59,21 +74,22 @@ function PrintedOn() {
   return <time dateTime={now}>{moment(now)}</time>
 }
 
-function Rows({ list }: { list: ReturnType<typeof useVratAccess> }) {
+function Rows({ list, workplace }: { list: ReturnType<typeof useVratAccess>; workplace: string }) {
   if (list.data === undefined) {
     if (list.isPending) return <Typography>Loading the VRAT access list…</Typography>
     return <LoadError what="the VRAT access list" error={list.error} onRetry={() => void list.refetch()} />
   }
+  const entries = workplace === '' ? list.data : list.data.filter((e) => e.workplace === workplace)
   return (
     <>
       <StaleNotice what="the VRAT access list" query={list} />
-      <Summary entries={list.data} />
+      <Summary entries={entries} />
       <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', mb: 2, displayPrint: 'none' }}>
         <Button variant="contained" onClick={() => window.print()}>
           Print
         </Button>
       </Stack>
-      {list.data.length > 0 && (
+      {entries.length > 0 && (
         // It may scroll sideways on a narrow screen: a named region and a tab stop (WCAG 2.1.1).
         <Box
           component="section"
@@ -88,6 +104,7 @@ function Rows({ list }: { list: ReturnType<typeof useVratAccess> }) {
           <Table size="small" aria-label="VRAT access list" sx={{ '@media print': { '& th, & td': { color: '#000', borderColor: '#000', fontSize: '10pt' } } }}>
             <TableHead>
               <TableRow>
+                <TableCell>Workplace</TableCell>
                 <TableCell>Person</TableCell>
                 <TableCell>From</TableCell>
                 <TableCell>Until</TableCell>
@@ -96,7 +113,7 @@ function Rows({ list }: { list: ReturnType<typeof useVratAccess> }) {
               </TableRow>
             </TableHead>
             <TableBody>
-              {list.data.map((e) => (
+              {entries.map((e) => (
                 <AccessRow key={e.public_id} entry={e} />
               ))}
             </TableBody>
@@ -122,6 +139,7 @@ function Summary({ entries }: { entries: VratAccess[] }) {
 function AccessRow({ entry }: { entry: VratAccess }) {
   return (
     <TableRow>
+      <TableCell sx={{ overflowWrap: 'anywhere' }}>{entry.workplace_name ?? 'none'}</TableCell>
       <TableCell sx={{ overflowWrap: 'anywhere' }}>
         {personName(entry) || entry.username}
         {personName(entry) && (

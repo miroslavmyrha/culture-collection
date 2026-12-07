@@ -373,6 +373,8 @@ SPECTACULAR_SETTINGS = {
         "CheckResult": "cultures.lineage.models.CheckResult",
         "CheckUnit": "cultures.lineage.models.CheckUnit",
         "QuantityUnit": "cultures.biosafety.models.QuantityUnit",
+        # What a training was about (#330).
+        "TrainingKind": "cultures.labs.models.TrainingKind",
         "CheckStatus": "cultures.lineage.models.CheckStatus",
         "DestructionMethod": "cultures.biosafety.models.DestructionMethod",
         "LegalForm": "cultures.distribution.models.LegalForm",

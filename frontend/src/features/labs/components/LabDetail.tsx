@@ -4,6 +4,7 @@ import { AddMemberForm } from './AddMemberForm'
 import { FactorResets } from './FactorResets'
 import { LabGate } from './LabGate'
 import { MemberTable } from './MemberTable'
+import { Trainings } from './Trainings'
 import { VratAccessList } from './VratAccessList'
 
 type Props = { labId: string; params: PageParams; onOffsetChange: (offset: number) => void }
@@ -26,6 +27,7 @@ export function LabDetail({ labId, params, onOffsetChange }: Props) {
             <MemberTable labId={labId} labName={name} grantable={grantable} params={params} onOffsetChange={onOffsetChange} />
             {grantable.length > 0 && <AddMemberForm labId={labId} roles={grantable} />}
             {canManageMembers(role) && <VratAccessList labId={labId} />}
+            {canManageMembers(role) && <Trainings labId={labId} />}
             {canManageMembers(role) && <FactorResets labId={labId} />}
           </>
         )

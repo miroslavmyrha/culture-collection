@@ -8,7 +8,8 @@ Brings the database to this state, whatever it was before:
 - e2e-colleague, active, without a usable password and in no lab: the e2e test
   adds it as a member, changes its role and removes it again;
 - the lab "E2E lab" (code E2E) with the e2e user as its manager, its one workplace "E2E
-  workplace" and e2e-curator as its register keeper (#171);
+  workplace" and e2e-curator as its register keeper (#171); e2e-technician has a VRAT security
+  training that counts today, recorded again when none does (#330);
 - e2e-curator, e2e-technician and e2e-viewer, members of the lab in those roles, with the
   same password: the strain tests create strains as the curator and check what a viewer may
   not do, the box grid tests move vials as the technician;
@@ -148,6 +149,7 @@ SOLO_LAB_NAME, SOLO_LAB_CODE = "E2E solo lab", "E2S"
 # #171: the workplace of E2E lab whose register the specs write, and the reason e2e-curator keeps
 # it.
 E2E_WORKPLACE = "E2E workplace"
+E2E_TRAINING_TOPIC = "Handling VRAT in the BSL-3 suite (invented example)"
 KEEPER_REASON = "Keeps the register of the e2e lab (invented example)."
 # The second factor (#176): the users who sign in with the form get this TOTP secret.
 # A public test value like the e2e password default of frontend/e2e/support.ts: seed_e2e runs
@@ -361,10 +363,19 @@ class Command(BaseCommand):
             # curator writes and signs (only the curator gets a name: the other specs read the
             # rest by username).
             # e2e-user, the manager, accessions GMO in the specs: the diary keeps its name too.
-            seed_lineage.named(user, "Martin", "Ukázkový")
+            user = seed_lineage.named(user, "Martin", "Ukázkový")
             # #351: e2e-technician goes on the VRAT access list in vrat-access.spec.ts, which keeps
             # the person's name on the entry, so it gets one too.
             seed_lineage.named(User.objects.get(username=TECHNICIAN), "Jana", "Pokusná")
+            # #330: and without a VRAT security training from the last year nobody goes on the
+            # list; trainings.spec.ts records one for e2e-curator through the form.
+            seed_labs.vrat_training(
+                lab,
+                User.objects.get(username=TECHNICIAN),
+                by=user,
+                topic=E2E_TRAINING_TOPIC,
+                trainer="E2E safety officer (invented example)",
+            )
             seed_lineage.gmo_diary(
                 notification,
                 keeper=User.objects.get(username=CURATOR),

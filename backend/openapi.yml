@@ -12390,6 +12390,239 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/labs/{lab_public_id}/trainings/:
+    get:
+      operationId: labs_trainings_list
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrainingOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+    post:
+      operationId: labs_trainings_create
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrainingInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingOutput'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: An unknown user or one who is not a member (invalid_user),
+            or a field
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'training_required: no VRAT security training from the last
+            year (#330); name_missing; a reason missing'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/trainings/{public_id}/:
+    get:
+      operationId: labs_trainings_retrieve
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingOutput'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+  /api/v1/labs/{lab_public_id}/trainings/{public_id}/withdraw/:
+    post:
+      operationId: labs_trainings_withdraw_create
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrainingWithdrawInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'training_withdrawn: withdrawn already'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: reason_required
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/labs/{lab_public_id}/vials/:
     get:
       operationId: labs_vials_list
@@ -13077,6 +13310,12 @@ paths:
           type: string
           format: uuid
         required: true
+      - in: query
+        name: workplace
+        schema:
+          type: string
+          format: uuid
+        description: The list of one workplace (#329).
       tags:
       - labs
       security:
@@ -13146,13 +13385,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: An unknown or inactive user, or one who is not a member (invalid_user),
-            or on the list already (already_on_list)
+            on the workplace's list already (already_on_list), or a workplace of another
+            lab (invalid_workplace)
         '422':
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-          description: reason_required
+          description: 'training_required: no VRAT security training from the last
+            year (#330); name_missing; a reason missing'
         '401':
           content:
             application/problem+json:
@@ -21011,6 +21252,119 @@ components:
       required:
       - secret
       - uri
+    TrainingInputRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        kind:
+          $ref: '#/components/schemas/TrainingKind'
+        trained_on:
+          type: string
+          format: date
+        topic:
+          type: string
+        trainer:
+          type: string
+      required:
+      - kind
+      - topic
+      - trained_on
+      - trainer
+      - username
+    TrainingKind:
+      enum:
+      - vrat_security
+      - gmo
+      - other
+      type: string
+      description: |-
+        * `vrat_security` - Security of highly risky agents (VRAT)
+        * `gmo` - Contained use of GMOs
+        * `other` - Other
+    TrainingOutput:
+      type: object
+      description: |-
+        A training a person of the lab took (#330): its kind, day, topic and trainer, who recorded
+        it, and `valid_until`, the last Czech day it counts (a year by the calendar). Withdrawn when
+        recorded in error: then it never counted. The names stay on the row through an erasure.
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        person_name:
+          type: string
+          readOnly: true
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/TrainingKind'
+          readOnly: true
+        trained_on:
+          type: string
+          format: date
+          readOnly: true
+        valid_until:
+          type: string
+          format: date
+          readOnly: true
+        topic:
+          type: string
+          readOnly: true
+        trainer:
+          type: string
+          readOnly: true
+        recorded_by:
+          type: string
+          readOnly: true
+        recorded_by_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        withdrawn_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        withdrawn_by_name:
+          type: string
+          readOnly: true
+        withdraw_reason:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - kind
+      - person_name
+      - public_id
+      - recorded_by
+      - recorded_by_name
+      - topic
+      - trained_on
+      - trainer
+      - username
+      - valid_until
+      - withdraw_reason
+      - withdrawn_at
+      - withdrawn_by_name
+    TrainingWithdrawInputRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: 'Why, in a sentence. Stored for good: name no person.'
+      required:
+      - reason
     TransportClass:
       enum:
       - not_subject
@@ -21577,6 +21931,9 @@ components:
           minLength: 1
           description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
             only.
+        workplace:
+          type: string
+          format: uuid
         reason:
           type: string
           minLength: 1
@@ -21584,6 +21941,7 @@ components:
       required:
       - reason
       - username
+      - workplace
     VratAccessOutput:
       type: object
       description: |-
@@ -21596,6 +21954,15 @@ components:
           type: string
           format: uuid
           readOnly: true
+        workplace:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        workplace_name:
+          type: string
+          readOnly: true
+          nullable: true
         username:
           type: string
           readOnly: true
@@ -21650,6 +22017,8 @@ components:
       - public_id
       - reason
       - username
+      - workplace
+      - workplace_name
     WaitingGroup:
       type: object
       properties:
@@ -21691,6 +22060,8 @@ components:
       - register_to_sign
       - gmo_diary_to_sign
       - gmo_handler_without_name
+      - vrat_training_runs_out
+      - vrat_access_stopped
       type: string
       description: |-
         * `loss_to_report` - loss_to_report
@@ -21717,6 +22088,8 @@ components:
         * `register_to_sign` - register_to_sign
         * `gmo_diary_to_sign` - gmo_diary_to_sign
         * `gmo_handler_without_name` - gmo_handler_without_name
+        * `vrat_training_runs_out` - vrat_training_runs_out
+        * `vrat_access_stopped` - vrat_access_stopped
     WaitingItem:
       type: object
       properties:
@@ -21766,6 +22139,7 @@ components:
       - permits
       - register
       - gmo_diary
+      - lab
       type: string
       description: |-
         * `deposit` - deposit
@@ -21775,6 +22149,7 @@ components:
         * `permits` - permits
         * `register` - register
         * `gmo_diary` - gmo_diary
+        * `lab` - lab
     Workplace:
       type: object
       description: A workplace of the lab, where its register counts (#171).

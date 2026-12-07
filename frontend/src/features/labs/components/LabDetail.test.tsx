@@ -20,6 +20,8 @@ function mockLab(role: Role) {
   )
   mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
   mockApi('get', '/api/v1/labs/{lab_public_id}/vrat-access/', [])
+  mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', [])
+  mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', [])
 }
 
 const render = () => renderWithProviders(<LabDetail labId={LAB_ID} params={PARAMS} onOffsetChange={vi.fn<(offset: number) => void>()} />)

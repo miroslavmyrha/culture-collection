@@ -8,11 +8,12 @@
 
 import itertools
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 import pytest
+import time_machine
 from django.contrib.auth.models import update_last_login
 from django.contrib.auth.signals import user_logged_in
 from model_bakery import baker
@@ -23,19 +24,30 @@ from cultures.audit.models import ActorKind, Channel
 # The production roles inside the test transaction, the same fixtures the audit tests use.
 from cultures.audit.tests.conftest import database_roles, runtime_role  # noqa: F401
 from cultures.biosafety.models import (
+    AuthorisationKind,
     GmoAuthorisation,
     GmoAuthorisationKind,
     GmoOrganism,
     HealthNotice,
+    LabAuthorisation,
     LabGmo,
     RatNotice,
     RatNoticeAgent,
     RegulatoryListEntry,
     RestrictionKind,
 )
+from cultures.biosafety.policy import permit_today
 from cultures.labs import services
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab, LocationGrant, Membership, Workplace
+from cultures.labs.models import (
+    Lab,
+    LocationGrant,
+    Membership,
+    Training,
+    TrainingKind,
+    VratAccess,
+    Workplace,
+)
 from cultures.labs.permissions import Role
 from cultures.users.models import User
 
@@ -145,19 +157,101 @@ def notify_health(
     )
 
 
+def train(
+    lab: Lab,
+    user: User,
+    day: date | None = None,
+    kind: str = TrainingKind.VRAT_SECURITY,
+    recorded_by: User | None = None,
+) -> Training:
+    """A training of `user` in `lab` on `day` (30 days before today, the Czech day, when None:
+    a test of a recent past day still finds it), written directly: a test that is not about
+    trainings gets a person who holds one (#330)."""
+    return Training.objects.create(
+        lab=lab,
+        user=user,
+        kind=kind,
+        trained_on=day or permit_today() - timedelta(days=30),
+        topic="Security of highly risky agents against misuse, loss and theft (test)",
+        trainer="Test trainer",
+        recorded_by=recorded_by or user,
+    )
+
+
+def vrat_handlers(lab: Lab) -> None:
+    """Every active technician, curator and manager of the lab on the VRAT access list of each of
+    its workplaces, with a training: a test that makes a strain VRAT but is not about the list
+    (#329). Call it again after a test adds a workplace; a member added later is on the test
+    workplace's list only (member_of)."""
+    handlers = Membership.objects.filter(
+        lab=lab, role__in=HANDLER_ROLES, user__is_active=True
+    ).select_related("user")
+    for workplace in Workplace.objects.filter(lab=lab).order_by("pk"):
+        for member in handlers:
+            if not VratAccess.objects.filter(
+                workplace=workplace, user=member.user, ended_at__isnull=True
+            ).exists():
+                give_vrat_access(lab, member.user, workplace)
+
+
+def give_vrat_access(
+    lab: Lab,
+    user: User,
+    place: Workplace | None = None,
+    granted_by: User | None = None,
+    *,
+    trained: bool = True,
+) -> VratAccess:
+    """`user` on the VRAT access list of `place` (the lab's test workplace when None) with a
+    training of today, written directly: a test that handles a VRAT but is not about the list
+    (#329, #330)."""
+    workplace = place or Workplace.objects.get(lab=lab, name=WORKPLACE)
+    if trained:
+        train(lab, user)
+    open_entry = VratAccess.objects.filter(
+        workplace=workplace, user=user, ended_at__isnull=True
+    ).first()
+    if open_entry is not None:
+        return open_entry
+    # Put on long ago, so a test that travels to a past day still finds it there.
+    with time_machine.travel(LONG_AGO, tick=False):
+        return VratAccess.objects.create(
+            lab=lab,
+            workplace=workplace,
+            user=user,
+            granted_by=granted_by or user,
+            reason="handles the VRAT strains (test)",
+        )
+
+
+LONG_AGO = datetime(2020, 1, 1, 8, tzinfo=UTC)
+
+
 def make_user(username: str, **fields: Any) -> User:
     user: User = baker.make(User, username=username, **fields)
     return user
 
 
-def member_of(lab: Lab, role: Role, username: str, **fields: Any) -> User:
+def member_of(
+    lab: Lab, role: Role, username: str, *, vrat_access: bool = True, **fields: Any
+) -> User:
     """A member of the lab with a first and last name: the GMO diary keeps the names of who moves
     a GMO (#183), and the test labs hold a GMO permit. Pass empty names to test a member without."""
     fields.setdefault("first_name", "Test")
     fields.setdefault("last_name", username)
     user = make_user(username, **fields)
     baker.make(Membership, user=user, lab=lab, role=role)
+    if vrat_access and user.is_active and role in HANDLER_ROLES and _holds_vrat_permit(lab):
+        for place in Workplace.objects.filter(lab=lab).order_by("pk"):
+            give_vrat_access(lab, user, place)
     return user
+
+
+HANDLER_ROLES = (Role.TECHNICIAN, Role.CURATOR, Role.MANAGER)
+
+
+def _holds_vrat_permit(lab: Lab) -> bool:
+    return LabAuthorisation.objects.filter(lab=lab, kind=AuthorisationKind.CZ_VRAT).exists()
 
 
 def membership(user: User, lab: Lab) -> Membership:

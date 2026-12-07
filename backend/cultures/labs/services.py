@@ -28,6 +28,8 @@ lab_update before its inline adds members (ADR 0006, known limits).
 """
 
 from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import date
 
 from django.db.models import Q
 from django.utils import timezone
@@ -45,6 +47,8 @@ from cultures.audit.registry import (
     MEMBER_ROLE_CHANGED,
     REGISTER_KEEPER_DESIGNATED,
     REGISTER_KEEPER_ENDED,
+    TRAINING_RECORDED,
+    TRAINING_WITHDRAWN,
     VRAT_ACCESS_ENDED,
     VRAT_ACCESS_GRANTED,
     WORKPLACE_CREATED,
@@ -68,15 +72,20 @@ from .models import (
     LocationGrant,
     Membership,
     RegisterKeeper,
+    Training,
+    TrainingKind,
     VratAccess,
     Workplace,
 )
 from .permissions import Perm, Role, may_grant
+from .selectors import czech_day, is_trained
 
 LAB = "lab"
 MEMBERSHIP = "membership"
 LOCATION_GRANT = "location_grant"
 VRAT_ACCESS = "vrat_access"
+TRAINING = "training"
+TRAINER_MAX = 300
 LEFT_THE_LAB = "The member left the lab."
 DEACTIVATED = "The account was deactivated."
 ERASED = "The account was erased."
@@ -550,8 +559,33 @@ class VratAccessEnded(DomainError):
     default_detail = "This entry of the VRAT access list has ended already."
 
 
-def vrat_access_grant(*, access: Access, lab: Lab, user: User, reason: str) -> VratAccess:
-    """A manager puts an active member of the lab on its VRAT access list, with a reason.
+class UnknownWorkplace(DomainError):
+    default_code = "invalid_workplace"
+    default_detail = "Choose a workplace of this lab."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "workplace") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class TrainingRequired(RuleViolation):
+    """Act 281/2002 Sb., § 14a(6): everyone with access to a VRAT is trained every year (#330)."""
+
+    default_code = "training_required"
+    default_detail = (
+        "This member holds no VRAT security training of the lab from the last year: record the"
+        " training first (act 281/2002 Sb., § 14a(6))."
+    )
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "username") -> None:
+        super().__init__(detail, attr=attr)
+
+
+def vrat_access_grant(
+    *, access: Access, lab: Lab, user: User, reason: str, workplace: Workplace
+) -> VratAccess:
+    """A manager puts an active member of the lab on the VRAT access list of one of its
+    workplaces (#329), with a reason. Only a member trained in VRAT security within the year
+    (#330, selectors.is_trained) goes on it.
 
     Lock order: the user's row (a deactivation of this user waits for us, or we see it
     inactive), then the lab (a removal of the member waits, or we see it gone)."""
@@ -562,10 +596,15 @@ def vrat_access_grant(*, access: Access, lab: Lab, user: User, reason: str) -> V
         require_committed(access, lab.pk, Perm.MANAGE_MEMBERS)
         if not Membership.objects.filter(lab_id=lab.pk, user=user).exists():
             raise NotAMember
+        if workplace.lab_id != lab.pk:
+            raise UnknownWorkplace
+        if not is_trained(user=user, lab_id=lab.pk, day=_today()):
+            raise TrainingRequired
         # The list names the person and who put them on (act 281/2002 Sb. § 14a(4)); both names
         # stay on the entry through an erasure (#351).
         entry = VratAccess(
             lab_id=lab.pk,
+            workplace=workplace,
             user=user,
             granted_by=access.user,
             reason=reason,
@@ -575,7 +614,15 @@ def vrat_access_grant(*, access: Access, lab: Lab, user: User, reason: str) -> V
         save_arbitrated(entry, {VRAT_ACCESS_OPEN_UNIQUE: AlreadyOnList()})
         record_event(
             VRAT_ACCESS_GRANTED,
-            Change(VRAT_ACCESS, entry.public_id, {"user": [None, _user_id(user)]}, lab_id=lab.pk),
+            Change(
+                VRAT_ACCESS,
+                entry.public_id,
+                {
+                    "user": [None, _user_id(user)],
+                    "workplace": [None, str(workplace.public_id)],
+                },
+                lab_id=lab.pk,
+            ),
             reason=reason,
         )
     return entry
@@ -653,6 +700,129 @@ def _end_vrat_access(entry: VratAccess, reason: str) -> None:
         ),
         reason=reason,
     )
+
+
+# --- Trainings (#330): act 281/2002 Sb., § 14a(6) for VRAT, act 78/2004 Sb., § 19 g) for GMO. --
+
+
+class InvalidTraining(DomainError):
+    default_code = "invalid"
+
+
+class TrainingWithdrawn(DomainError):
+    status_code = 409
+    default_code = "training_withdrawn"
+    default_detail = "This training was withdrawn already."
+
+
+@dataclass(frozen=True)
+class NewTraining:
+    kind: str
+    trained_on: date
+    topic: str
+    trainer: str
+
+
+def _today() -> date:
+    return czech_day(timezone.now())
+
+
+def _checked_training(data: NewTraining) -> NewTraining:
+    if data.kind not in TrainingKind.values:
+        raise InvalidTraining("Choose what the training was about.", attr="kind")
+    if data.trained_on > _today():
+        raise InvalidTraining("A training is recorded once it took place.", attr="trained_on")
+    topic, trainer = data.topic.strip(), data.trainer.strip()
+    if not topic:
+        raise InvalidTraining("Say what the training covered.", attr="topic")
+    if not trainer:
+        raise InvalidTraining("Name who trained.", attr="trainer")
+    if len(trainer) > TRAINER_MAX:
+        raise InvalidTraining("Use at most 300 characters.", code="max_length", attr="trainer")
+    return NewTraining(data.kind, data.trained_on, topic, trainer)
+
+
+def training_record(*, access: Access, lab: Lab, user: User, data: NewTraining) -> Training:
+    """A manager records a training a member of the lab took, with its day, topic and trainer.
+    The record names the person and who recorded it (#351): both need a recorded name."""
+    data = _checked_training(data)
+    with audited_atomic():
+        _lock_active_user(user)
+        lock_lab(lab.pk)
+        require_committed(access, lab.pk, Perm.MANAGE_MEMBERS)
+        if not Membership.objects.filter(lab_id=lab.pk, user=user).exists():
+            raise NotAMember
+        training = Training.objects.create(
+            lab_id=lab.pk,
+            user=user,
+            kind=data.kind,
+            trained_on=data.trained_on,
+            topic=data.topic,
+            trainer=data.trainer,
+            recorded_by=access.user,
+            person_name=signing_name(user, "username"),
+            recorded_by_name=signing_name(access.user),
+        )
+        record_event(
+            TRAINING_RECORDED,
+            Change(
+                TRAINING,
+                training.public_id,
+                {
+                    "user": [None, _user_id(user)],
+                    "kind": [None, data.kind],
+                    "trained_on": [None, data.trained_on.isoformat()],
+                },
+                lab_id=lab.pk,
+            ),
+        )
+    return training
+
+
+def training_withdraw(*, access: Access, training: Training, reason: str) -> Training:
+    """A manager withdraws a training recorded in error, with a reason. It never counted; the row
+    stays."""
+    reason = _reason(reason)
+    with audited_atomic():
+        lock_lab(training.lab_id)
+        require_committed(access, training.lab_id, Perm.MANAGE_MEMBERS)
+        locked = (
+            Training.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=training.pk)
+            .first()
+        )
+        if locked is None:
+            raise NotFound
+        if locked.withdrawn_at is not None:
+            raise TrainingWithdrawn
+        locked.withdrawn_at = timezone.now()
+        locked.withdrawn_by = access.user
+        locked.withdrawn_by_name = full_name(access.user)
+        locked.withdraw_reason = reason
+        locked.save(
+            update_fields=[
+                "withdrawn_at",
+                "withdrawn_by",
+                "withdrawn_by_name",
+                "withdraw_reason",
+                "updated_at",
+            ]
+        )
+        record_event(
+            TRAINING_WITHDRAWN,
+            Change(
+                TRAINING,
+                locked.public_id,
+                {
+                    "user": [_user_id(locked.user), _user_id(locked.user)],
+                    "withdrawn": [False, True],
+                },
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
+        )
+    return locked
 
 
 # --- The register's workplaces and keepers (#171): staff in admin, commands. -------------------

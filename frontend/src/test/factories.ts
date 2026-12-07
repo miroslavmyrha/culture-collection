@@ -376,6 +376,8 @@ export function makeVratAccess(overrides: Partial<VratAccess> = {}): VratAccess 
   const n = next()
   return {
     public_id: uuid(n),
+    workplace: '00000000-0000-4000-8000-0000000000a1',
+    workplace_name: 'Main workplace',
     username: `member-${n}`,
     first_name: '',
     last_name: '',
@@ -388,6 +390,30 @@ export function makeVratAccess(overrides: Partial<VratAccess> = {}): VratAccess 
     person_name: '',
     granted_by_name: '',
     ended_by_name: '',
+    ...overrides,
+  }
+}
+
+export type Training = Schemas['TrainingOutput']
+
+/** A VRAT security training of today a year ago and counting; pass withdrawn_at to withdraw it. */
+export function makeTraining(overrides: Partial<Training> = {}): Training {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    username: `member-${n}`,
+    person_name: `Test member-${n}`,
+    kind: 'vrat_security',
+    trained_on: '2026-12-01',
+    valid_until: '2027-12-01',
+    topic: 'Security against misuse, loss and theft',
+    trainer: 'Jana',
+    recorded_by: 'alice',
+    recorded_by_name: 'Alice Manager',
+    created_at: '2026-12-01T10:00:00Z',
+    withdrawn_at: null,
+    withdrawn_by_name: '',
+    withdraw_reason: '',
     ...overrides,
   }
 }

@@ -2497,6 +2497,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/trainings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_trainings_list"];
+        put?: never;
+        post: operations["labs_trainings_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/trainings/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_trainings_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/trainings/{public_id}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_trainings_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/vials/": {
         parameters: {
             query?: never;
@@ -6020,6 +6068,52 @@ export interface components {
             secret: string;
             uri: string;
         };
+        TrainingInputRequest: {
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            username: string;
+            kind: components["schemas"]["TrainingKind"];
+            /** Format: date */
+            trained_on: string;
+            topic: string;
+            trainer: string;
+        };
+        /**
+         * @description * `vrat_security` - Security of highly risky agents (VRAT)
+         *     * `gmo` - Contained use of GMOs
+         *     * `other` - Other
+         * @enum {string}
+         */
+        TrainingKind: "vrat_security" | "gmo" | "other";
+        /**
+         * @description A training a person of the lab took (#330): its kind, day, topic and trainer, who recorded
+         *     it, and `valid_until`, the last Czech day it counts (a year by the calendar). Withdrawn when
+         *     recorded in error: then it never counted. The names stay on the row through an erasure.
+         */
+        TrainingOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly username: string;
+            readonly person_name: string;
+            readonly kind: components["schemas"]["TrainingKind"];
+            /** Format: date */
+            readonly trained_on: string;
+            /** Format: date */
+            readonly valid_until: string;
+            readonly topic: string;
+            readonly trainer: string;
+            readonly recorded_by: string;
+            readonly recorded_by_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly withdrawn_at: string | null;
+            readonly withdrawn_by_name: string;
+            readonly withdraw_reason: string;
+        };
+        TrainingWithdrawInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         /**
          * @description * `not_subject` - Not subject to the dangerous goods rules (exempt)
          *     * `un3373` - UN 3373, Biological substance, Category B
@@ -6224,6 +6318,8 @@ export interface components {
         VratAccessInputRequest: {
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             username: string;
+            /** Format: uuid */
+            workplace: string;
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
@@ -6236,6 +6332,9 @@ export interface components {
         VratAccessOutput: {
             /** Format: uuid */
             readonly public_id: string;
+            /** Format: uuid */
+            readonly workplace: string | null;
+            readonly workplace_name: string | null;
             readonly username: string;
             readonly first_name: string;
             readonly last_name: string;
@@ -6281,9 +6380,11 @@ export interface components {
          *     * `register_to_sign` - register_to_sign
          *     * `gmo_diary_to_sign` - gmo_diary_to_sign
          *     * `gmo_handler_without_name` - gmo_handler_without_name
+         *     * `vrat_training_runs_out` - vrat_training_runs_out
+         *     * `vrat_access_stopped` - vrat_access_stopped
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -6308,9 +6409,10 @@ export interface components {
          *     * `permits` - permits
          *     * `register` - register
          *     * `gmo_diary` - gmo_diary
+         *     * `lab` - lab
          * @enum {string}
          */
-        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "permits" | "register" | "gmo_diary";
+        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "permits" | "register" | "gmo_diary" | "lab";
         /** @description A workplace of the lab, where its register counts (#171). */
         Workplace: {
             /** Format: uuid */
@@ -18176,6 +18278,271 @@ export interface operations {
             };
         };
     };
+    labs_trainings_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_trainings_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingOutput"];
+                };
+            };
+            /** @description An unknown user or one who is not a member (invalid_user), or a field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description training_required: no VRAT security training from the last year (#330); name_missing; a reason missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_trainings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_trainings_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingWithdrawInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description training_withdrawn: withdrawn already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_vials_list: {
         parameters: {
             query?: {
@@ -18834,7 +19201,10 @@ export interface operations {
     };
     labs_vrat_access_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The list of one workplace (#329). */
+                workplace?: string;
+            };
             header?: never;
             path: {
                 lab_public_id: string;
@@ -18908,7 +19278,7 @@ export interface operations {
                     "application/json": components["schemas"]["VratAccessOutput"];
                 };
             };
-            /** @description An unknown or inactive user, or one who is not a member (invalid_user), or on the list already (already_on_list) */
+            /** @description An unknown or inactive user, or one who is not a member (invalid_user), on the workplace's list already (already_on_list), or a workplace of another lab (invalid_workplace) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18941,7 +19311,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description reason_required */
+            /** @description training_required: no VRAT security training from the last year (#330); name_missing; a reason missing */
             422: {
                 headers: {
                     [name: string]: unknown;
