@@ -81,17 +81,25 @@ def register_keeper(lab: Lab, user: User, *, by: User, reason: str) -> None:
 
 
 def vrat_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) -> None:
-    """The member has a VRAT security training that counts today (#330): one is recorded for
-    today when none counts, so a seed run a year later trains again."""
+    """The member has a VRAT security training that counts today (#330)."""
+    _training(lab, user, TrainingKind.VRAT_SECURITY, by=by, topic=topic, trainer=trainer)
+
+
+def gmo_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) -> None:
+    """The member has a GMO training that counts today (#354): moves the lab's GMO."""
+    _training(lab, user, TrainingKind.GMO, by=by, topic=topic, trainer=trainer)
+
+
+def _training(lab: Lab, user: User, kind: str, *, by: User, topic: str, trainer: str) -> None:
+    """One is recorded for today when none of `kind` counts, so a seed run a year later trains
+    again."""
     today = permit_today()
-    if not is_trained(user=user, lab_id=lab.pk, day=today):
+    if not is_trained(user=user, lab_id=lab.pk, day=today, kind=kind):
         services.training_record(
             access=access_for(by),
             lab=lab,
             user=user,
-            data=services.NewTraining(
-                kind=TrainingKind.VRAT_SECURITY, trained_on=today, topic=topic, trainer=trainer
-            ),
+            data=services.NewTraining(kind=kind, trained_on=today, topic=topic, trainer=trainer),
         )
 
 

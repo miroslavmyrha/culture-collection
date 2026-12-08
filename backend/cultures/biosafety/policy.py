@@ -564,6 +564,30 @@ def gmo_ended(authorisation: GmoAuthorisation, day: date) -> bool:
     return authorisation.ended_on is not None and authorisation.ended_on <= day
 
 
+# § 19 d): "zaslat ministerstvu do 60 dnů od ukončení nakládání s geneticky modifikovanými
+# organismy závěrečnou zprávu o průběhu a důsledcích této činnosti" (#354).
+GMO_FINAL_REPORT_DAYS = 60
+
+
+def gmo_end_day(
+    authorisation: GmoAuthorisation, renewals: Iterable[GmoPermitRenewal], day: date
+) -> date | None:
+    """The Czech day contained use under the authorisation ended, as of `day`, or None while it
+    lasts (#354): its recorded end (ended_on, the day it stopped covering); else, for a permit, its
+    last day once that has passed with no renewal keeping it (gmo_last_day). A notification ends
+    only by its recorded end."""
+    if authorisation.ended_on is not None:
+        return authorisation.ended_on if authorisation.ended_on <= day else None
+    last = gmo_last_day(authorisation, renewals)
+    return last if last != OPEN_END and last < day else None
+
+
+def gmo_final_report_due(end_day: date) -> date:
+    """The last day the final report reaches the ministry: 60 days after the end, counted by the
+    administrative code like every period of the project (period_end, #352)."""
+    return period_end(end_day, GMO_FINAL_REPORT_DAYS)
+
+
 def _organism_start(organism: GmoOrganism) -> date:
     """A GMO a risk assessment added is usable from that day (§ 16a(4)), and never before its
     authorisation."""

@@ -49,10 +49,13 @@ async function untrained(page: Page, person: string) {
       await fetch(`/api/v1/labs/${lab}/vrat-access/`, { headers })
     ).json()
     for (const entry of entries.filter((e) => e.username === who && e.ended_at === null)) await post(`vrat-access/${entry.public_id}/end/`)
-    const trainings: { public_id: string; username: string; withdrawn_at: string | null }[] = await (
+    // Only VRAT trainings: the GMO training seed_e2e gives the curator (#354) is what
+    // gmo-diary.spec.ts writes under.
+    const trainings: { public_id: string; username: string; kind: string; withdrawn_at: string | null }[] = await (
       await fetch(`/api/v1/labs/${lab}/trainings/`, { headers })
     ).json()
-    for (const training of trainings.filter((t) => t.username === who && t.withdrawn_at === null)) await post(`trainings/${training.public_id}/withdraw/`)
+    for (const training of trainings.filter((t) => t.username === who && t.kind === 'vrat_security' && t.withdrawn_at === null))
+      await post(`trainings/${training.public_id}/withdraw/`)
   }, person)
 }
 

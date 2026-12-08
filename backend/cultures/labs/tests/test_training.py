@@ -362,7 +362,10 @@ def test_a_manager_records_lists_and_withdraws_trainings_through_the_api(
         "Test manager",
     )
     listed = client.get(TRAININGS_URL).json()
-    assert [row["public_id"] for row in listed] == [body["public_id"]]
+    # The manager's GMO training of the fixtures (#354) is listed beside it.
+    assert [row["public_id"] for row in listed if row["kind"] == "vrat_security"] == [
+        body["public_id"]
+    ]
     url = f"{TRAININGS_URL}{body['public_id']}/withdraw/"
     assert_problem(
         client.post(url, {"reason": " "}, content_type="application/json"), 400, "invalid", "reason"

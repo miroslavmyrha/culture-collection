@@ -1,4 +1,6 @@
 import type { components } from '@/api/schema'
+import { z } from 'zod'
+import { today } from '@/lib/dates'
 
 export type Permit = components['schemas']['LabPermitOutput']
 export type PermitAgent = Permit['agents'][number]
@@ -105,3 +107,18 @@ export const gmoDetail = (a: GmoAuthorisation): string => {
 /** One line of a GMO an authorisation covers, a risk assessment's addition named (§ 16a(4)). */
 export const gmoLine = (o: GmoAuthorisation['organisms'][number]): string =>
   `${o.name}, category ${o.category}${o.risk_assessment ? `, by the risk assessment ${o.risk_assessment} of ${o.added_on}` : ''}`
+
+/** The day the final report reached the ministry and its reference (#354). */
+export const gmoFinalReportSchema = z.object({
+  sent_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
+  reference: z.string().trim().min(1, 'Give the reference of the report').max(100, 'Use at most 100 characters'),
+})
+export type GmoFinalReportForm = z.input<typeof gmoFinalReportSchema>
+
+/** Where an authorisation's final report stands (#354): sent, due by a day, or nothing yet while the use lasts. */
+export const finalReportLine = (a: GmoAuthorisation, onDay: string): string | undefined => {
+  if (a.final_report) return `Final report sent to the ministry on ${a.final_report.sent_on}, reference ${a.final_report.reference}.`
+  if (a.use_ended_on === null || a.final_report_due === null) return undefined
+  const when = a.final_report_due < onDay ? 'was due' : 'is due'
+  return `Contained use ended on ${a.use_ended_on}: the final report to the ministry ${when} by ${a.final_report_due} (act 78/2004 Sb., § 19 d)).`
+}

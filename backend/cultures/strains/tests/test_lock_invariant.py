@@ -328,6 +328,17 @@ def gmo_permit_renewal_decide(f: Fixtures) -> Callable[[], object]:
     )
 
 
+def gmo_final_report_record(f: Fixtures) -> Callable[[], object]:
+    lab = f[0]
+    made = _gmo_notification(lab)
+    GmoAuthorisation.objects.filter(pk=made.pk).update(ended_on=date(2026, 1, 1), end_reason="r")
+    # A manager records it (Perm.APPROVE_REGULATED); the access is built before the capture.
+    access = access_for(member_of(lab, Role.MANAGER, "report-manager"))
+    return lambda: biosafety.gmo_final_report_record(
+        access=access, authorisation=made, sent_on=date(2026, 1, 2), reference="MŽP/1"
+    )
+
+
 def authorisation_agents_record(f: Fixtures) -> Callable[[], object]:
     permit = make_permit(f[0], AuthorisationKind.CZ_VRAT, covers=[])
     return lambda: biosafety.authorisation_agents_record(
@@ -368,6 +379,7 @@ SCENARIOS: dict[str, Scenario] = {
         gmo_organism_add,
         gmo_permit_renewal_request,
         gmo_permit_renewal_decide,
+        gmo_final_report_record,
     )
 }
 

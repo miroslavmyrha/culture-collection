@@ -3412,6 +3412,83 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: ''
+  /api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/final-report/:
+    post:
+      operationId: labs_gmo_authorisations_final_report_create
+      parameters:
+      - in: path
+        name: lab_public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - labs
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GmoFinalReportInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GmoAuthorisationOutput'
+          description: ''
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'Invalid input on a field: an empty reference, a day in the
+            future or before the use ended, a GMO diary not closed yet'
+        '409':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'gmo_final_report_not_due: the use has not ended; gmo_final_report_recorded:
+            the report is recorded already'
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: name_missing
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: ''
   /api/v1/labs/{lab_public_id}/gmo-diaries/:
     get:
       operationId: labs_gmo_diaries_list
@@ -16998,6 +17075,21 @@ components:
           items:
             $ref: '#/components/schemas/GmoPermitRenewalOutput'
           readOnly: true
+        use_ended_on:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
+        final_report_due:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
+        final_report:
+          allOf:
+          - $ref: '#/components/schemas/GmoFinalReportOutput'
+          nullable: true
+          readOnly: true
       required:
       - category
       - consent_on
@@ -17007,6 +17099,8 @@ components:
       - ended_on
       - expires_on
       - filed_on
+      - final_report
+      - final_report_due
       - kind
       - last_day
       - organisms
@@ -17014,6 +17108,7 @@ components:
       - reference
       - renewals
       - standing
+      - use_ended_on
       - workplace
     GmoAuthorisationOutputKindEnum:
       enum:
@@ -17299,6 +17394,49 @@ components:
       - unsigned
       - workplace
       - workplace_location
+    GmoFinalReportInputRequest:
+      type: object
+      properties:
+        sent_on:
+          type: string
+          format: date
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - reference
+      - sent_on
+    GmoFinalReportOutput:
+      type: object
+      description: |-
+        The final report sent to the ministry (#354; act 78/2004 Sb., § 19 d)), with the name of
+        who recorded it as it was then (#351).
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        sent_on:
+          type: string
+          format: date
+          readOnly: true
+        reference:
+          type: string
+          readOnly: true
+        recorded_by_name:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - public_id
+      - recorded_by_name
+      - reference
+      - sent_on
     GmoOrganismOutput:
       type: object
       properties:
@@ -22911,6 +23049,9 @@ components:
       - gmo_handler_without_name
       - vrat_training_runs_out
       - vrat_access_stopped
+      - gmo_final_report_due
+      - gmo_training_runs_out
+      - gmo_work_stopped
       type: string
       description: |-
         * `loss_to_report` - loss_to_report
@@ -22942,6 +23083,9 @@ components:
         * `gmo_handler_without_name` - gmo_handler_without_name
         * `vrat_training_runs_out` - vrat_training_runs_out
         * `vrat_access_stopped` - vrat_access_stopped
+        * `gmo_final_report_due` - gmo_final_report_due
+        * `gmo_training_runs_out` - gmo_training_runs_out
+        * `gmo_work_stopped` - gmo_work_stopped
     WaitingItem:
       type: object
       properties:

@@ -22,7 +22,7 @@ from cultures.core.testing import QueryBaseline, ViewsetContract, assert_problem
 from cultures.labs import selectors, services
 from cultures.labs.access import access_for
 from cultures.labs.api.views import VratAccessViewSet
-from cultures.labs.models import Lab, Membership, Training, VratAccess, Workplace
+from cultures.labs.models import Lab, Membership, Training, TrainingKind, VratAccess, Workplace
 from cultures.labs.permissions import Role
 from cultures.users import services as users
 from cultures.users.models import User
@@ -70,7 +70,9 @@ def grant(
     if (
         user.is_active
         and Membership.objects.filter(lab=lab, user=user).exists()
-        and not Training.objects.filter(lab=lab, user=user).exists()
+        and not Training.objects.filter(
+            lab=lab, user=user, kind=TrainingKind.VRAT_SECURITY
+        ).exists()
     ):
         train(lab, user)
     return services.vrat_access_grant(

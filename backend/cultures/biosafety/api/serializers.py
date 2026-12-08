@@ -9,6 +9,7 @@ from cultures.biosafety.models import (
     DestructionMethod,
     DiagnosticDesignation,
     GmoAuthorisation,
+    GmoFinalReport,
     GmoOrganism,
     GmoPermitRenewal,
     HealthNotice,
@@ -22,7 +23,9 @@ from cultures.biosafety.models import (
 )
 from cultures.biosafety.policy import (
     OPEN_END,
+    gmo_end_day,
     gmo_ended,
+    gmo_final_report_due,
     gmo_last_day,
     gmo_start,
     handled_from,
@@ -211,6 +214,21 @@ class GmoPermitRenewalOutputSerializer(serializers.ModelSerializer[GmoPermitRene
         read_only_fields = fields
 
 
+class GmoFinalReportOutputSerializer(serializers.ModelSerializer[GmoFinalReport]):
+    """The final report sent to the ministry (#354; act 78/2004 Sb., § 19 d)), with the name of
+    who recorded it as it was then (#351)."""
+
+    class Meta:
+        model = GmoFinalReport
+        fields = ("public_id", "sent_on", "reference", "recorded_by_name", "created_at")
+        read_only_fields = fields
+
+
+class GmoFinalReportInputSerializer(serializers.Serializer[dict[str, object]]):
+    sent_on = serializers.DateField()
+    reference = serializers.CharField(max_length=100, trim_whitespace=True)
+
+
 class GmoAuthorisationOutputSerializer(serializers.ModelSerializer[GmoAuthorisation]):
     """A lab's authorisation for contained use of GMOs at a workplace (#182; act 78/2004 Sb.),
     where it stands on the view's Czech day."""
@@ -224,6 +242,11 @@ class GmoAuthorisationOutputSerializer(serializers.ModelSerializer[GmoAuthorisat
     standing = serializers.SerializerMethodField()
     organisms = GmoOrganismOutputSerializer(many=True, read_only=True)
     renewals = GmoPermitRenewalOutputSerializer(many=True, read_only=True)
+    # #354: the day contained use ended (null while it lasts), the last day of its final report
+    # (60 days after, § 19 d)) and the report once recorded.
+    use_ended_on = serializers.SerializerMethodField()
+    final_report_due = serializers.SerializerMethodField()
+    final_report = serializers.SerializerMethodField()
 
     class Meta:
         model = GmoAuthorisation
@@ -244,8 +267,25 @@ class GmoAuthorisationOutputSerializer(serializers.ModelSerializer[GmoAuthorisat
             "end_reason",
             "organisms",
             "renewals",
+            "use_ended_on",
+            "final_report_due",
+            "final_report",
         )
         read_only_fields = fields
+
+    @extend_schema_field(serializers.DateField(allow_null=True))
+    def get_use_ended_on(self, obj: GmoAuthorisation) -> date | None:
+        return gmo_end_day(obj, obj.renewals.all(), self.context["today"])
+
+    @extend_schema_field(serializers.DateField(allow_null=True))
+    def get_final_report_due(self, obj: GmoAuthorisation) -> date | None:
+        end = gmo_end_day(obj, obj.renewals.all(), self.context["today"])
+        return None if end is None else gmo_final_report_due(end)
+
+    @extend_schema_field(GmoFinalReportOutputSerializer(allow_null=True))
+    def get_final_report(self, obj: GmoAuthorisation) -> dict[str, object] | None:
+        report = next(iter(obj.final_reports.all()), None)
+        return None if report is None else dict(GmoFinalReportOutputSerializer(report).data)
 
     @extend_schema_field(serializers.DateField())
     def get_covers_from(self, obj: GmoAuthorisation) -> date:

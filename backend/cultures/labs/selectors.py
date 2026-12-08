@@ -128,13 +128,12 @@ def _year_before(day: date) -> date:
     return earliest
 
 
-def is_trained(*, user: User, lab_id: int, day: date) -> bool:
-    """Whether the user holds a VRAT security training of the lab that counts on `day` (#330)."""
-    return (
-        valid_trainings(lab_id=lab_id, kind=TrainingKind.VRAT_SECURITY, day=day)
-        .filter(user=user)
-        .exists()
-    )
+def is_trained(
+    *, user: User, lab_id: int, day: date, kind: str = TrainingKind.VRAT_SECURITY
+) -> bool:
+    """Whether the user holds a training of `kind` of the lab that counts on `day`: VRAT security
+    (#330) by default, GMO for the work the GMO diary records (#354)."""
+    return valid_trainings(lab_id=lab_id, kind=kind, day=day).filter(user=user).exists()
 
 
 def has_vrat_access(*, user: User, lab: Lab, at: datetime, workplace_id: int | None = None) -> bool:

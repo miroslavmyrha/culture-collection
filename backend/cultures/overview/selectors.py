@@ -64,7 +64,9 @@ from cultures.biosafety.policy import (
     RAT_NOTICE_DAYS,
     diagnostic_until,
     gmo_covers,
+    gmo_end_day,
     gmo_ended,
+    gmo_final_report_due,
     gmo_last_day,
     permit_today,
     valid_on,
@@ -163,6 +165,9 @@ class Kind(StrEnum):
     GMO_HANDLER_WITHOUT_NAME = "gmo_handler_without_name"
     VRAT_TRAINING_RUNS_OUT = "vrat_training_runs_out"
     VRAT_ACCESS_STOPPED = "vrat_access_stopped"
+    GMO_FINAL_REPORT_DUE = "gmo_final_report_due"
+    GMO_TRAINING_RUNS_OUT = "gmo_training_runs_out"
+    GMO_WORK_STOPPED = "gmo_work_stopped"
 
 
 # Who may act on each kind: the permission the handling page checks. The one source: every query
@@ -224,6 +229,14 @@ KIND_PERM: dict[Kind, Perm] = {
     # without a workplace by #329): the managers keep the lists (act 281/2002 Sb., § 14a).
     Kind.VRAT_TRAINING_RUNS_OUT: Perm.MANAGE_MEMBERS,
     Kind.VRAT_ACCESS_STOPPED: Perm.MANAGE_MEMBERS,
+    # #354: an authorisation whose contained use ended and whose final report the ministry has not
+    # been recorded as receiving (act 78/2004 Sb., § 19 d)): the managers answer for it.
+    Kind.GMO_FINAL_REPORT_DUE: Perm.APPROVE_REGULATED,
+    # #354: a member who handles a lab's GMO whose GMO training runs out within 30 days, and one
+    # who holds none from the last year and so moves none of the lab's GMO (act 78/2004 Sb.,
+    # § 19 g)): the managers record the trainings.
+    Kind.GMO_TRAINING_RUNS_OUT: Perm.MANAGE_MEMBERS,
+    Kind.GMO_WORK_STOPPED: Perm.MANAGE_MEMBERS,
 }
 
 
@@ -1391,6 +1404,127 @@ def _vrat_stopped(entry: VratAccess, subject: str, reason: str, since: date) -> 
     return Item(Kind.VRAT_ACCESS_STOPPED, entry.lab_id, subject, reason, since, Target.LAB, None)
 
 
+def _gmo_final_reports_due(access: Access, today: date) -> list[tuple[Item, int]]:
+    """GMO authorisations whose contained use ended (policy.gmo_end_day) and whose final report
+    is not recorded as sent (#354; act 78/2004 Sb., § 19 d): within 60 days of the end), the
+    soonest due first. Nothing waits for the report; Home lists it until it is recorded."""
+    scoped = _scoped(GmoAuthorisation, access, [Kind.GMO_FINAL_REPORT_DUE])
+    if scoped is None:
+        return []
+    ended = scoped.filter(final_reports__isnull=True).select_related("workplace")
+    due = sorted(
+        (
+            (gmo_final_report_due(end), end, found)
+            for found in ended.prefetch_related("renewals").order_by("pk")
+            if (end := gmo_end_day(found, found.renewals.all(), today)) is not None
+        ),
+        key=lambda row: (row[0], row[2].pk),
+    )
+    items = []
+    for last, end, found in due[:WAITING_LIMIT]:
+        when = "was due" if last < today else "is due"
+        item = Item(
+            Kind.GMO_FINAL_REPORT_DUE,
+            found.lab_id,
+            f"MŽP {found.reference} ({found.workplace.name})",
+            f"Contained use ended on {end.isoformat()}: the final report to the ministry {when}"
+            f" by {last.isoformat()} (act 78/2004 Sb., § 19 d))",
+            end,
+            Target.PERMITS,
+            None,
+            due=last,
+        )
+        items.append((item, len(due)))
+    return items
+
+
+# Home warns a manager this many days before a GMO training runs out (#354, Mirek's decision of
+# 2026-12-08: as the VRAT security training of #330).
+GMO_TRAINING_WARN_DAYS = 30
+NO_GMO_TRAINING = (
+    "No GMO training from the last year: moves none of the lab's GMO and writes nothing in its"
+    " diary until a training is recorded (act 78/2004 Sb., § 19 g))"
+)
+
+
+def _gmo_training_to_renew(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Members who handle the vials of a lab holding a GMO authorisation not ended (#354): those
+    whose latest GMO training runs out within GMO_TRAINING_WARN_DAYS, and those with none that
+    counts today, who move none of the lab's GMO. One item per member, for the managers."""
+    lab_ids = access.labs_with(KIND_PERM[Kind.GMO_WORK_STOPPED])
+    if not lab_ids:
+        return []
+    authorised = GmoAuthorisation.objects.filter(lab=OuterRef("lab"), ended_on__isnull=True)
+    latest = Subquery(
+        Training.objects.filter(
+            lab_id=OuterRef("lab_id"),
+            user_id=OuterRef("user_id"),
+            kind=TrainingKind.GMO,
+            withdrawn_at__isnull=True,
+            trained_on__lte=today,
+        )
+        .order_by("-trained_on")
+        .values("trained_on")[:1]
+    )
+    members = (
+        Membership.objects.filter(
+            lab_id__in=lab_ids,
+            role__in=[r for r in Role if role_has(r, Perm.HANDLE_VIALS)],
+            user__is_active=True,
+        )
+        .filter(Exists(authorised))
+        # A member with no name is listed for the name first (gmo_handler_without_name).
+        .exclude(Q(user__first_name="") | Q(user__last_name=""))
+        .annotate(trained_on=latest)
+        .select_related("user")
+        .order_by("created_at", "pk")
+    )
+    soon: list[Item] = []
+    stopped: list[Item] = []
+    for member in members:
+        item = _gmo_renewal(member, today)
+        if item is not None:
+            (soon if item.kind == Kind.GMO_TRAINING_RUNS_OUT else stopped).append(item)
+    soon.sort(key=lambda item: item.due or today)
+    stopped.sort(key=lambda item: item.since)
+    return [
+        *((item, len(soon)) for item in soon[:WAITING_LIMIT]),
+        *((item, len(stopped)) for item in stopped[:WAITING_LIMIT]),
+    ]
+
+
+def _gmo_renewal(member: Membership, today: date) -> Item | None:
+    """What Home says of one member: their GMO work stopped (no training, or the latest ran out:
+    waiting since the day after its year, or since they joined), their training runs out within
+    GMO_TRAINING_WARN_DAYS (due its last day), or nothing."""
+    subject = member.user.username
+    trained_on: date | None = getattr(member, "trained_on", None)
+    joined = czech_day(member.created_at)
+    if trained_on is None:
+        return _gmo_stopped(member, subject, joined)
+    last = training_valid_until(trained_on)
+    if last < today:
+        return _gmo_stopped(member, subject, max(joined, last + timedelta(days=1)))
+    if last > today + timedelta(days=GMO_TRAINING_WARN_DAYS):
+        return None
+    return Item(
+        Kind.GMO_TRAINING_RUNS_OUT,
+        member.lab_id,
+        subject,
+        f"The GMO training counts through {last.isoformat()}",
+        trained_on,
+        Target.LAB,
+        None,
+        due=last,
+    )
+
+
+def _gmo_stopped(member: Membership, subject: str, since: date) -> Item:
+    return Item(
+        Kind.GMO_WORK_STOPPED, member.lab_id, subject, NO_GMO_TRAINING, since, Target.LAB, None
+    )
+
+
 def waiting(*, access: Access) -> list[Group]:
     """What waits for the person, by kind, oldest first in each."""
     today = permit_today()
@@ -1419,6 +1553,8 @@ def waiting(*, access: Access) -> list[Group]:
             *_gmo_diary_to_sign(access, keeps),
             *_gmo_handlers_without_name(access),
             *_vrat_access_to_renew(access, today),
+            *_gmo_final_reports_due(access, today),
+            *_gmo_training_to_renew(access, today),
         ]
     )
 

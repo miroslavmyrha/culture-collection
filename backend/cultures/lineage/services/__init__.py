@@ -45,6 +45,7 @@ from .destructions import (
 from .diary import (
     DiaryClosed,
     EntrySigned,
+    GmoTrainingRequired,
     InvalidDiaryEntry,
     ManualEntry,
     NameMissing,
@@ -183,6 +184,7 @@ __all__ = [
     "EntrySigned",
     "EscapeNotDue",
     "EscapeNotified",
+    "GmoTrainingRequired",
     "InvalidCheck",
     "InvalidDestruction",
     "InvalidDiaryEntry",

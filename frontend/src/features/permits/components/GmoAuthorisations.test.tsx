@@ -1,7 +1,8 @@
 import { screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import type { components } from '@/api/schema'
-import { mockApi } from '@/test/mockApi'
+import { mockApi, mockApiError } from '@/test/mockApi'
 import { renderWithProviders } from '@/test/render'
 import { GmoAuthorisations } from './GmoAuthorisations'
 
@@ -27,6 +28,9 @@ const notification = (fields: Partial<Authorisation>): Authorisation => ({
   end_reason: '',
   organisms: [{ name: 'E. coli K-12 pUC19-gfp', category: 2, added_on: '2026-01-05', risk_assessment: '' }],
   renewals: [],
+  use_ended_on: null,
+  final_report_due: null,
+  final_report: null,
   ...fields,
 })
 
@@ -78,5 +82,83 @@ describe('GmoAuthorisations', () => {
     mockApi('get', AUTHORISATIONS, [])
     await renderWithProviders(<GmoAuthorisations labId={LAB_ID} />)
     expect(await screen.findByText('The lab has no GMO authorisation on record: a GMO strain is accepted only under one that names it.')).toBeInTheDocument()
+  })
+
+  it('shows when the final report is due after the use ended, and records the day it was sent', async () => {
+    const REPORT = '/api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/final-report/'
+    const ended = notification({ standing: 'ended', ended_on: '2026-01-10', use_ended_on: '2026-01-10', final_report_due: '2026-03-11' })
+    mockApi('get', AUTHORISATIONS, [ended])
+    const calls = mockApi(
+      'post',
+      REPORT,
+      {
+        ...ended,
+        final_report: {
+          public_id: '00000000-0000-4000-8000-0000000000f1',
+          sent_on: '2026-02-01',
+          reference: 'MŽP/77',
+          recorded_by_name: 'Marie Příkladná',
+          created_at: '2026-02-01T10:00:00Z',
+        },
+      },
+      { status: 200 },
+    )
+    const user = userEvent.setup()
+    await renderWithProviders(<GmoAuthorisations labId={LAB_ID} />)
+    expect(
+      await screen.findByText(
+        /^Contained use ended on 2026-01-10: the final report to the ministry (is|was) due by 2026-03-11 \(act 78\/2004 Sb\., § 19 d\)\)\.$/,
+      ),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Record the final report sent for MŽP GMO/2026/7' }))
+    const form = await screen.findByRole('form', { name: 'Final report' })
+    await user.clear(within(form).getByRole('textbox', { name: 'Sent on' }))
+    await user.type(within(form).getByRole('textbox', { name: 'Sent on' }), '2026-02-01')
+    await user.click(screen.getByRole('button', { name: 'Record report' }))
+    expect(calls).toHaveLength(0)
+    expect(within(form).getByRole('textbox', { name: 'Reference' })).toHaveAccessibleDescription(/Give the reference of the report/)
+    await user.type(within(form).getByRole('textbox', { name: 'Reference' }), ' MŽP/77 ')
+    await user.click(screen.getByRole('button', { name: 'Record report' }))
+    await vi.waitFor(() => expect(calls[0]?.body).toEqual({ sent_on: '2026-02-01', reference: 'MŽP/77' }))
+  })
+
+  it('says a recorded report was sent and offers no button', async () => {
+    mockApi('get', AUTHORISATIONS, [
+      notification({
+        standing: 'ended',
+        use_ended_on: '2026-01-10',
+        final_report_due: '2026-03-11',
+        final_report: {
+          public_id: '00000000-0000-4000-8000-0000000000f1',
+          sent_on: '2026-02-01',
+          reference: 'MŽP/77',
+          recorded_by_name: 'Marie Příkladná',
+          created_at: '2026-02-01T10:00:00Z',
+        },
+      }),
+    ])
+    await renderWithProviders(<GmoAuthorisations labId={LAB_ID} />)
+    expect(await screen.findByText('Final report sent to the ministry on 2026-02-01, reference MŽP/77.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Record the final report/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the refusal of a report recorded meanwhile in the dialog', async () => {
+    const REPORT = '/api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/final-report/'
+    mockApi('get', AUTHORISATIONS, [notification({ standing: 'ended', use_ended_on: '2026-01-10', final_report_due: '2026-03-11' })])
+    mockApiError('post', REPORT, 409, {
+      type: 'about:blank',
+      title: 'Conflict',
+      status: 409,
+      code: 'gmo_final_report_recorded',
+      detail: 'x',
+      errors: [{ attr: null, code: 'gmo_final_report_recorded', detail: 'x' }],
+    })
+    const user = userEvent.setup()
+    await renderWithProviders(<GmoAuthorisations labId={LAB_ID} />)
+    await user.click(await screen.findByRole('button', { name: 'Record the final report sent for MŽP GMO/2026/7' }))
+    const form = await screen.findByRole('form', { name: 'Final report' })
+    await user.type(within(form).getByRole('textbox', { name: 'Reference' }), 'MŽP/77')
+    await user.click(screen.getByRole('button', { name: 'Record report' }))
+    expect(await screen.findByText('The final report on this authorisation is recorded already. Reload to see it.')).toBeInTheDocument()
   })
 })

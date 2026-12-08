@@ -226,6 +226,11 @@ GMO_PERMIT_RENEWAL_DECIDED = register(
     EventType("gmo_permit_renewal_decided", "{actor} recorded a GMO permit renewal decision")
 )
 
+# #354: the final report on a contained use sent to the ministry (act 78/2004 Sb., § 19 d)).
+GMO_FINAL_REPORT_SENT = register(
+    EventType("gmo_final_report_sent", "{actor} recorded the final report sent to the ministry")
+)
+
 # Strains (#11). Every event names its strain in strain_id (ADR 0008, D13).
 STRAIN_CREATED = register(EventType("strain_created", "{actor} accessioned {accession_number}"))
 STRAIN_RECLASSIFIED = register(
@@ -1026,6 +1031,22 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "decided_on",
             "renewed_until",
         ),
+    ),
+    # #354: the final report sent to the ministry; the name of who recorded it is personal.
+    "biosafety_gmofinalreport": RowAudit(
+        label="biosafety.gmofinalreport",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "authorisation_id",
+            "sent_on",
+            "reference",
+            "recorded_by_id",
+        ),
+        personal=("recorded_by_name",),
     ),
     # Deposits (#10, #12). The depositor holds ids and its institution, an organisation; the
     # person is in deposits_contact (NOT_ROW_AUDITED). Notes and reasons name nobody.

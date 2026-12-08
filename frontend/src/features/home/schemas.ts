@@ -41,6 +41,9 @@ export const KIND_TITLES: Record<Kind, string> = {
   gmo_handler_without_name: 'Members who handle GMO without a name on record',
   vrat_training_runs_out: 'VRAT security trainings running out',
   vrat_access_stopped: 'VRAT access that stopped counting',
+  gmo_final_report_due: 'GMO final reports to send to the ministry',
+  gmo_training_runs_out: 'GMO trainings running out',
+  gmo_work_stopped: 'Members whose GMO work stopped without a training',
 }
 
 export const ACTION_LABELS: Record<Action, string> = {

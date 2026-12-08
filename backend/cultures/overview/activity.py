@@ -133,6 +133,9 @@ SHOWN: dict[str, Shown] = {
     "gmo_permit_renewal_requested": Shown(
         Perm.APPROVE_REGULATED, "recorded a GMO permit's renewal request", LAB
     ),
+    "gmo_final_report_sent": Shown(
+        Perm.APPROVE_REGULATED, "recorded the final report sent to the ministry", LAB
+    ),
     "gmo_permit_renewal_decided": Shown(
         Perm.APPROVE_REGULATED, "recorded the decision on a GMO permit's renewal", LAB
     ),

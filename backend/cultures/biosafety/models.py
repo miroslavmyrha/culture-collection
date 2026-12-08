@@ -17,6 +17,7 @@ Authorisations are never deleted. A permit that ends gets an end date and a
 reason, so "which permit did the lab hold on that day" stays a query.
 """
 
+from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Floor, Lower
@@ -34,6 +35,7 @@ GMO_AUTHORISATION_UNIQUE = "biosafety_gmoauthorisation_lab_reference_uniq"
 GMO_ORGANISM_UNIQUE = "biosafety_gmoorganism_authorisation_gmo_uniq"
 LAB_GMO_UNIQUE = "biosafety_labgmo_lab_name_uniq"
 GMO_RENEWAL_UNIQUE = "biosafety_gmopermitrenewal_authorisation_uniq"
+GMO_FINAL_REPORT_UNIQUE = "biosafety_gmofinalreport_authorisation_uniq"
 LIST_VERSION_UNIQUE = "biosafety_regulatorylist_code_file_sha256_uniq"
 LIST_ONE_CURRENT = "biosafety_regulatorylist_one_current"
 LIST_ENTRY_UNIQUE = "biosafety_regulatorylistentry_list_code_uniq"
@@ -610,6 +612,42 @@ class GmoPermitRenewal(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.authorisation_id} {self.requested_on}"
+
+
+class GmoFinalReport(PublicModel):
+    """The final report on a contained use, sent to the ministry when the authorisation ended
+    (#354; act 78/2004 Sb., § 19 d): "zaslat ministerstvu do 60 dnů od ukončení nakládání s
+    geneticky modifikovanými organismy závěrečnou zprávu o průběhu a důsledcích této činnosti").
+    The report is the one the authorisation's GMO diary closed with (decree 209/2004 Sb., § 8
+    odst. 8, #183); this row records the day it was sent and the ministry's reference, once, with
+    the name of who recorded it kept through an erasure (#351). Never changed or deleted
+    (migration 0016)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
+    # No index of its own: the unique constraint below is one.
+    authorisation = models.ForeignKey(
+        GmoAuthorisation, on_delete=models.PROTECT, related_name="final_reports", db_index=False
+    )
+    sent_on = models.DateField()
+    reference = models.CharField(max_length=100)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_by_name = models.CharField(max_length=301, blank=True, db_default="")
+
+    objects = LabScopedQuerySet["GmoFinalReport"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(fields=["authorisation"], name=GMO_FINAL_REPORT_UNIQUE),
+            models.CheckConstraint(
+                condition=Q(reference__regex=r"\S"), name="biosafety_gmofinalreport_reference"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.authorisation_id} sent {self.sent_on}"
 
 
 class ListCode(models.TextChoices):

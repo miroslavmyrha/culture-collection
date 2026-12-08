@@ -468,7 +468,9 @@ test.describe('keyboard walk through every page', () => {
       'select:Choose a workplaceE2E workplace',
       'input:',
       'button:Put on the list',
-      // The trainings (#330): none of the signed-in user, so only the form.
+      // The trainings (#330): the signed-in user holds the GMO training seed_e2e gives (#354),
+      // so its withdrawal (recorded on the Czech day of the seed), then the form.
+      `button:Withdraw the training of e2e-user on ${new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' })}`,
       'input:',
       'select:Security of highly risky agents (VRAT)Contained use of GMOsOther',
       'input:', // trained on: day, month and year, then the picker

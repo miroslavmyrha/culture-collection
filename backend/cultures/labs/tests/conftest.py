@@ -172,10 +172,18 @@ def train(
         user=user,
         kind=kind,
         trained_on=day or permit_today() - timedelta(days=30),
-        topic="Security of highly risky agents against misuse, loss and theft (test)",
+        topic=TRAINING_TOPICS.get(kind, "Other training (test)"),
         trainer="Test trainer",
         recorded_by=recorded_by or user,
     )
+
+
+TRAINING_TOPICS: dict[str, str] = {
+    TrainingKind.VRAT_SECURITY: (
+        "Security of highly risky agents against misuse, loss and theft (test)"
+    ),
+    TrainingKind.GMO: "Contained use of GMOs and the workplace's operating rules (test)",
+}
 
 
 def vrat_handlers(lab: Lab) -> None:
@@ -233,10 +241,18 @@ def make_user(username: str, **fields: Any) -> User:
 
 
 def member_of(
-    lab: Lab, role: Role, username: str, *, vrat_access: bool = True, **fields: Any
+    lab: Lab,
+    role: Role,
+    username: str,
+    *,
+    vrat_access: bool = True,
+    gmo_trained: bool = True,
+    **fields: Any,
 ) -> User:
     """A member of the lab with a first and last name: the GMO diary keeps the names of who moves
-    a GMO (#183), and the test labs hold a GMO permit. Pass empty names to test a member without."""
+    a GMO (#183), and the test labs hold a GMO permit. Pass empty names to test a member without.
+    A handler gets a GMO training (#354) unless `gmo_trained` is False: a test not about trainings
+    gets a person who may move the lab's GMO."""
     fields.setdefault("first_name", "Test")
     fields.setdefault("last_name", username)
     user = make_user(username, **fields)
@@ -244,6 +260,8 @@ def member_of(
     if vrat_access and user.is_active and role in HANDLER_ROLES and _holds_vrat_permit(lab):
         for place in Workplace.objects.filter(lab=lab).order_by("pk"):
             give_vrat_access(lab, user, place)
+    if gmo_trained and user.is_active and role in HANDLER_ROLES:
+        train(lab, user, kind=TrainingKind.GMO)
     return user
 
 
