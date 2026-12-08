@@ -22,6 +22,7 @@ from django.utils import timezone
 from cultures.audit.context import audited_atomic
 from cultures.audit.events import Change, record_event
 from cultures.audit.registry import (
+    REGISTER_BOOK_OPENED,
     REGISTER_LINE_SIGNED,
     REGISTER_LINE_WRITTEN,
     REGISTER_SHEET_CLOSED,
@@ -40,6 +41,7 @@ from cultures.users.signin import fresh_at
 
 from ..models import (
     REGISTER_BOOKS,
+    RegisterBook,
     RegisterLine,
     RegisterLineKind,
     RegisterSheet,
@@ -49,6 +51,7 @@ from ..models import (
 )
 from ..selectors import is_keeper
 
+BOOK = "register_book"
 SHEET = "register_sheet"
 # The places a quantity has, as the line's columns store it.
 DECIMALS = 3
@@ -314,19 +317,18 @@ def _sheet(  # noqa: PLR0917 (the movement's parts, read once each)
     now. When it has none, or its sheet is in another unit (a new permit states another one,
     Mirek's decision of 2026-12-01), the old sheet closes and a new one opens with its opening
     line: the stock held before this movement."""
-    key = _agent_key(restriction)
-    found = RegisterSheet.objects.filter(
-        lab_id=strain.lab_id,
-        workplace=workplace,
-        book=restriction.kind,
-        agent_key=key,
-        closed_at__isnull=True,
-    ).first()
+    agent = _agent_key(restriction)
+    book = open_book(strain.lab_id, workplace, restriction.kind)
+    found = (
+        RegisterSheet.objects.filter(register_book=book, closed_at__isnull=True)
+        .filter(agent_key=agent)
+        .first()
+    )
     if found is not None:
         if found.unit == _unit_for(strain.lab_id, restriction):
             return found
         _close(found, strain)
-    now_held = _held_vials(strain.lab_id, key, workplace)
+    now_held = _held_vials(strain.lab_id, agent, workplace)
     before = now_held - moved if received else now_held + moved
     return _open_sheet(
         access=access,
@@ -354,6 +356,38 @@ def _close(sheet: RegisterSheet, strain: Strain) -> None:
     )
 
 
+def open_book(lab_id: int, workplace: Workplace, kind: str) -> RegisterBook:
+    """The open book of the workplace and group (#355), or a new one: the first, or the next
+    after a close (decree 474/2002 Sb., § 5 odst. 5: a closed book takes no record, so the
+    records go on in a new one). Its opening page waits for a keeper (Home). Caller holds the
+    lab lock."""
+    found = RegisterBook.objects.filter(
+        lab_id=lab_id, workplace=workplace, book=kind, closed_on__isnull=True
+    ).first()
+    if found is not None:
+        return found
+    last = RegisterBook.objects.filter(lab_id=lab_id, workplace=workplace, book=kind).aggregate(
+        m=Max("number")
+    )["m"]
+    book = RegisterBook.objects.create(
+        lab_id=lab_id, workplace=workplace, book=kind, number=(last or 0) + 1
+    )
+    record_event(
+        REGISTER_BOOK_OPENED,
+        Change(
+            BOOK,
+            book.public_id,
+            {
+                "book": [None, kind],
+                "number": [None, book.number],
+                "workplace": [None, str(workplace.public_id)],
+            },
+            lab_id=lab_id,
+        ),
+    )
+    return book
+
+
 def _open_sheet(
     *,
     access: Access,
@@ -363,18 +397,19 @@ def _open_sheet(
     vials: int,
     strain: Strain | None = None,
 ) -> RegisterSheet:
-    """A new sheet with its opening line (line 1, the stock held when it opens). In a counted
-    unit the stock is the vials; in a measured one it stays empty until a keeper signs it with
-    the quantity of their paper book. Caller holds the lab lock."""
+    """A new sheet with its opening line (line 1, the stock held when it opens), in the open
+    book of its workplace and group, numbered next in that book. In a counted unit the stock is
+    the vials; in a measured one it stays empty until a keeper signs it with the quantity of
+    their paper book. Caller holds the lab lock."""
     unit = _unit_for(lab_id, restriction)
-    last = RegisterSheet.objects.filter(
-        lab_id=lab_id, workplace=workplace, book=restriction.kind
-    ).aggregate(m=Max("ordinal"))["m"]
+    book = open_book(lab_id, workplace, restriction.kind)
+    last = RegisterSheet.objects.filter(register_book=book).aggregate(m=Max("ordinal"))["m"]
     entry = restriction.list_entry
     sheet = RegisterSheet.objects.create(
         lab_id=lab_id,
         workplace=workplace,
         book=restriction.kind,
+        register_book=book,
         list_entry=entry,
         agent_key=_agent_key(restriction),
         agent_name=entry.name if entry is not None else restriction.reference,
@@ -693,9 +728,10 @@ def register_open(*, access: Access, lab_id: int) -> list[RegisterSheet]:
         opened: list[RegisterSheet] = []
         for strain, restriction, workplace, count in _held_agents(lab_id):
             exists = RegisterSheet.objects.filter(
-                lab_id=lab_id,
-                workplace=workplace,
-                book=restriction.kind,
+                register_book__lab_id=lab_id,
+                register_book__workplace=workplace,
+                register_book__book=restriction.kind,
+                register_book__closed_on__isnull=True,
                 agent_key=_agent_key(restriction),
                 closed_at__isnull=True,
             ).exists()

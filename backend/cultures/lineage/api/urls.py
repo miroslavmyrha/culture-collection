@@ -8,6 +8,7 @@ from .views import (
     GmoDiaryEntryViewSet,
     GmoDiaryViewSet,
     PassageViewSet,
+    RegisterBookViewSet,
     RegisterLineViewSet,
     RegisterSheetViewSet,
     VialViewSet,
@@ -30,6 +31,11 @@ router.register(
     r"labs/(?P<lab_public_id>[0-9a-f-]+)/destructions",
     DestructionViewSet,
     basename="lab-destruction",
+)
+router.register(
+    r"labs/(?P<lab_public_id>[0-9a-f-]+)/register-books",
+    RegisterBookViewSet,
+    basename="lab-register-book",
 )
 router.register(
     r"labs/(?P<lab_public_id>[0-9a-f-]+)/register-sheets",

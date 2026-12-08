@@ -57,6 +57,8 @@ from cultures.lineage.models import (
     Method,
     Passage,
     Purpose,
+    RegisterBook,
+    RegisterBookKeeper,
     RegisterLine,
     RegisterLineKind,
     RegisterSheet,
@@ -972,6 +974,131 @@ class RegisterCorrectInputSerializer(serializers.Serializer[dict[str, Any]]):
 class RegisterOpenOutputSerializer(serializers.Serializer[dict[str, Any]]):
     # How many sheets the keeper opened; none when every agent held has its sheet.
     opened = serializers.IntegerField()
+
+
+# --- the register book (#355) -----------------------------------------------------------------
+
+
+class RegisterBookKeeperOutputSerializer(serializers.ModelSerializer[RegisterBookKeeper]):
+    """A designated person who signed the book's opening page: the name and permanent address
+    kept on the book as they were (decree 474/2002 Sb., § 5 odst. 3 a) 5; #351)."""
+
+    class Meta:
+        model = RegisterBookKeeper
+        fields = ("public_id", "name", "address", "signed_at")
+        read_only_fields = fields
+
+
+class RegisterBookSheetSerializer(serializers.ModelSerializer[RegisterSheet]):
+    """A sheet on the book's list of registered agents (§ 5 odst. 3 b))."""
+
+    unit_label = serializers.CharField(source="get_unit_display", read_only=True)
+
+    class Meta:
+        model = RegisterSheet
+        fields = ("public_id", "ordinal", "agent_name", "unit_label", "closed_at")
+        read_only_fields = fields
+
+
+class RegisterBookOutputSerializer(serializers.ModelSerializer[RegisterBook]):
+    """A register book (#355): its opening page with the designated persons who signed it, its
+    list of registered agents, its close with the keep-until day and its handover to SÚJB. Names
+    and addresses are those kept on the book, shown to the people who read the register."""
+
+    book = serializers.ChoiceField(choices=RestrictionKind.choices, read_only=True)
+    workplace = serializers.CharField(source="workplace.name", read_only=True)
+    workplace_location = serializers.CharField(source="workplace.location", read_only=True)
+    keepers = RegisterBookKeeperOutputSerializer(many=True, read_only=True)
+    sheets = RegisterBookSheetSerializer(many=True, read_only=True)
+    sheet_count = serializers.IntegerField(read_only=True)
+    unsigned = serializers.IntegerField(read_only=True)
+    # The holder and the day records start recorded, the statutory representative and one
+    # designated person signed (§ 5 odst. 3 a)).
+    opening_complete = serializers.SerializerMethodField()
+    # A VRAT book whose lab no longer holds a valid VRAT permit and that is not handed over yet:
+    # close it and hand the whole register to SÚJB (act 281/2002 Sb., § 16 odst. 3).
+    handover_due = serializers.SerializerMethodField()
+    can_sign = serializers.SerializerMethodField()
+    # Whether the reader signed the opening page already: a designated person signs it once.
+    signed_by_reader = serializers.SerializerMethodField()
+    # Whether the reader represents the lab's statutory body and may sign for it (#355).
+    can_sign_statutory = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RegisterBook
+        fields = (
+            "public_id",
+            "book",
+            "number",
+            "workplace",
+            "workplace_location",
+            "holder_name",
+            "holder_seat",
+            "holder_ico",
+            "records_from",
+            "statutory_name",
+            "statutory_address",
+            "statutory_signed_at",
+            "recorded_by_name",
+            "keepers",
+            "sheets",
+            "sheet_count",
+            "unsigned",
+            "opening_complete",
+            "closed_on",
+            "close_reason",
+            "last_record_on",
+            "closed_by_name",
+            "keep_until",
+            "handed_over_on",
+            "handover_reference",
+            "handed_over_by_name",
+            "handover_due",
+            "can_sign",
+            "signed_by_reader",
+            "can_sign_statutory",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_opening_complete(self, book: RegisterBook) -> bool:
+        return book.opening_complete and vars(book).get("signed_keepers", 0) > 0
+
+    def get_handover_due(self, book: RegisterBook) -> bool:
+        ended = self.context.get("vrat_permit_ended", False)
+        return book.book == RestrictionKind.CZ_VRAT and ended and book.handed_over_on is None
+
+    def get_can_sign(self, book: RegisterBook) -> bool:
+        return bool(self.context.get("keeper", False))
+
+    def get_can_sign_statutory(self, book: RegisterBook) -> bool:
+        return bool(self.context.get("statutory", False))
+
+    def get_signed_by_reader(self, book: RegisterBook) -> bool:
+        reader = self.context.get("reader_id")
+        return any(k.user_id == reader for k in book.keepers.all())
+
+
+class RegisterBookOpeningInputSerializer(serializers.Serializer[dict[str, Any]]):
+    # Blank passes here: the service names what is missing on its field.
+    holder_name = serializers.CharField(max_length=200, allow_blank=True)
+    holder_seat = serializers.CharField(max_length=300, allow_blank=True)
+    holder_ico = serializers.CharField(max_length=20, allow_blank=True)
+    records_from = serializers.DateField()
+
+
+class RegisterBookSignInputSerializer(serializers.Serializer[dict[str, Any]]):
+    address = serializers.CharField(max_length=300, allow_blank=True)
+
+
+class RegisterBookCloseInputSerializer(serializers.Serializer[dict[str, Any]]):
+    closed_on = serializers.DateField()
+    reason = serializers.CharField(max_length=2000, allow_blank=True)
+
+
+class RegisterBookHandoverInputSerializer(serializers.Serializer[dict[str, Any]]):
+    handed_over_on = serializers.DateField()
+    reference = serializers.CharField(max_length=100, allow_blank=True)
 
 
 # --- the GMO operating diary (#183) -------------------------------------------------------------

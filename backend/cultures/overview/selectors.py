@@ -42,6 +42,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce, RowNumber, TruncDate
 
 from cultures.biosafety.models import (
+    AuthorisationKind,
     GmoAuthorisation,
     GmoAuthorisationKind,
     GmoOrganism,
@@ -66,6 +67,7 @@ from cultures.biosafety.policy import (
     gmo_ended,
     gmo_last_day,
     permit_today,
+    valid_on,
 )
 from cultures.deposits.models import Condition, Deposit, DepositStatus
 from cultures.distribution.models import (
@@ -97,8 +99,11 @@ from cultures.lineage.models import (
     DestructionVial,
     GmoDiary,
     GmoDiaryEntry,
+    RegisterBook,
+    RegisterBookKeeper,
     RegisterLine,
     RegisterSheet,
+    StatutoryRepresentative,
     Vial,
     VialStatus,
 )
@@ -151,6 +156,9 @@ class Kind(StrEnum):
     VIALS_TO_DESTROY = "vials_to_destroy"
     DESTRUCTION_TO_CONFIRM = "destruction_to_confirm"
     REGISTER_TO_SIGN = "register_to_sign"
+    REGISTER_BOOK_TO_COMPLETE = "register_book_to_complete"
+    REGISTER_BOOK_TO_HAND_OVER = "register_book_to_hand_over"
+    REGISTER_BOOK_STATUTORY_TO_SIGN = "register_book_statutory_to_sign"
     GMO_DIARY_TO_SIGN = "gmo_diary_to_sign"
     GMO_HANDLER_WITHOUT_NAME = "gmo_handler_without_name"
     VRAT_TRAINING_RUNS_OUT = "vrat_training_runs_out"
@@ -196,6 +204,15 @@ KIND_PERM: dict[Kind, Perm] = {
     # #171: the lines of the register a keeper signs (decree 474/2002 Sb., § 4 odst. 1). Shown
     # only to the lab's register keepers, a person and not a role (_register_to_sign).
     Kind.REGISTER_TO_SIGN: Perm.VIEW_REGISTER,
+    # #355: a book whose opening page waits for its holder, statutory body and a designated
+    # person's signature (decree 474/2002 Sb., § 5 odst. 3 a)). Shown only to the lab's keepers.
+    Kind.REGISTER_BOOK_TO_COMPLETE: Perm.VIEW_REGISTER,
+    # #355: a VRAT book whose lab no longer holds a VRAT permit goes to SÚJB whole (act 281/2002
+    # Sb., § 16 odst. 3): the managers answer to SÚJB for it.
+    Kind.REGISTER_BOOK_TO_HAND_OVER: Perm.APPROVE_REGULATED,
+    # #355: a book's opening page waits for the statutory body's signature (Mirek's decision of
+    # 2026-12-07). Shown only to the lab's statutory representatives, a person and not a role.
+    Kind.REGISTER_BOOK_STATUTORY_TO_SIGN: Perm.VIEW_REGISTER,
     # #183: the GMO diary entries a keeper signs and a diary whose handling is not described
     # (decree 209/2004 Sb., § 8 odst. 3 a), f)). Shown only to the lab's register keepers.
     Kind.GMO_DIARY_TO_SIGN: Perm.HANDLE_VIALS,
@@ -219,6 +236,7 @@ class Target(StrEnum):
     REQUESTERS = "requesters"
     PERMITS = "permits"
     REGISTER = "register"
+    REGISTER_BOOK = "register_book"
     GMO_DIARY = "gmo_diary"
     LAB = "lab"
 
@@ -1085,6 +1103,120 @@ def _register_to_sign(access: Access, lab_ids: list[int]) -> list[tuple[Item, in
     return items
 
 
+def _book_subject(book: RegisterBook) -> str:
+    group = "VRAT" if book.book == "cz_vrat" else "RAT"
+    return f"{group} register book {book.number} at {book.workplace.name}"
+
+
+def _books_to_complete(access: Access, lab_ids: list[int]) -> list[tuple[Item, int]]:
+    """Open books with sheets whose opening page lacks what a keeper gives (#355): the holder, the
+    day records start, or a designated person's signature. For the lab's keepers, one item per
+    book. The statutory body's signature waits for the statutory representatives instead
+    (`_books_to_sign_statutory`), each person asked only for what they can do."""
+    if not lab_ids:
+        return []
+    unsigned = ~Exists(RegisterBookKeeper.objects.filter(register_book=OuterRef("pk")))
+    missing = (
+        Q(holder_name="") | Q(holder_seat="") | Q(holder_ico="") | Q(records_from__isnull=True)
+    )
+    rows = _capped(
+        RegisterBook.objects.filter(lab_id__in=lab_ids, closed_on__isnull=True)
+        .filter(lab__memberships__user=access.user)
+        .filter(Exists(RegisterSheet.objects.filter(register_book=OuterRef("pk"))))
+        .filter(missing | unsigned)
+        .annotate(since=TruncDate("created_at", tzinfo=PERMIT_TIME_ZONE))
+        .select_related("workplace"),
+        partition=[],
+        order=[F("since").asc(), F("pk").asc()],
+    )
+    items = []
+    for book in rows:
+        item = Item(
+            Kind.REGISTER_BOOK_TO_COMPLETE,
+            book.lab_id,
+            _book_subject(book),
+            "Record the opening page and sign it as a designated person",
+            vars(book)["since"],
+            Target.REGISTER_BOOK,
+            book.public_id,
+        )
+        items.append((item, vars(book)["total"]))
+    return items
+
+
+def _books_to_sign_statutory(access: Access) -> list[tuple[Item, int]]:
+    """Open books with sheets whose opening page the statutory body has not signed (#355), for
+    the lab's statutory representatives: one item per book."""
+    lab_ids = list(
+        StatutoryRepresentative.objects.filter(
+            user=access.user, ended_at__isnull=True, user__is_active=True
+        ).values_list("lab_id", flat=True)
+    )
+    if not lab_ids:
+        return []
+    rows = _capped(
+        RegisterBook.objects.filter(
+            lab_id__in=lab_ids, closed_on__isnull=True, statutory_signed_at__isnull=True
+        )
+        .filter(lab__memberships__user=access.user)
+        .filter(Exists(RegisterSheet.objects.filter(register_book=OuterRef("pk"))))
+        .annotate(since=TruncDate("created_at", tzinfo=PERMIT_TIME_ZONE))
+        .select_related("workplace"),
+        partition=[],
+        order=[F("since").asc(), F("pk").asc()],
+    )
+    items = []
+    for book in rows:
+        item = Item(
+            Kind.REGISTER_BOOK_STATUTORY_TO_SIGN,
+            book.lab_id,
+            _book_subject(book),
+            "Sign the opening page for the statutory body",
+            vars(book)["since"],
+            Target.REGISTER_BOOK,
+            book.public_id,
+        )
+        items.append((item, vars(book)["total"]))
+    return items
+
+
+def _books_to_hand_over(access: Access, today: date) -> list[tuple[Item, int]]:
+    """VRAT books of a lab that held a VRAT permit and holds none valid today, not handed over to
+    SÚJB (#355, act 281/2002 Sb., § 16 odst. 3: "Při zániku nebo zrušení povolení je držitel
+    povolení povinen odevzdat Úřadu celou evidenci"). For the lab's managers, one item per book."""
+    lab_ids = access.labs_with(KIND_PERM[Kind.REGISTER_BOOK_TO_HAND_OVER])
+    if not lab_ids:
+        return []
+    vrat = LabAuthorisation.objects.filter(lab=OuterRef("lab"), kind=AuthorisationKind.CZ_VRAT)
+    rows = _capped(
+        RegisterBook.objects.filter(lab_id__in=lab_ids, book="cz_vrat", handed_over_on__isnull=True)
+        # One query for every lab: it held a VRAT permit and holds none valid today.
+        .filter(Exists(vrat.filter(valid_from__lte=today)), ~Exists(vrat.filter(valid_on(today))))
+        .annotate(since=TruncDate("created_at", tzinfo=PERMIT_TIME_ZONE))
+        .select_related("workplace"),
+        partition=[],
+        order=[F("since").asc(), F("pk").asc()],
+    )
+    items = []
+    for book in rows:
+        reason = (
+            "The lab's VRAT permit ended: record the book's handover to SÚJB"
+            if book.closed_on is not None
+            else "The lab's VRAT permit ended: close the book and hand the whole register to SÚJB"
+        )
+        item = Item(
+            Kind.REGISTER_BOOK_TO_HAND_OVER,
+            book.lab_id,
+            _book_subject(book),
+            reason,
+            vars(book)["since"],
+            Target.REGISTER_BOOK,
+            book.public_id,
+        )
+        items.append((item, vars(book)["total"]))
+    return items
+
+
 def _entries_waiting(count: int) -> str:
     return f"{count} {'entry waits' if count == 1 else 'entries wait'} for a keeper's signature"
 
@@ -1281,6 +1413,9 @@ def waiting(*, access: Access) -> list[Group]:
             *_losses_to_report(access),
             *_escapes_to_notify(access),
             *_register_to_sign(access, keeps),
+            *_books_to_complete(access, keeps),
+            *_books_to_hand_over(access, today),
+            *_books_to_sign_statutory(access),
             *_gmo_diary_to_sign(access, keeps),
             *_gmo_handlers_without_name(access),
             *_vrat_access_to_renew(access, today),

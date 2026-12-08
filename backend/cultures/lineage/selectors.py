@@ -17,7 +17,8 @@ from django.db.models import Case, Count, Exists, F, OuterRef, Prefetch, Q, Quer
 
 from cultures.audit.models import AuditEvent
 from cultures.audit.registry import VIAL_LOCATION_REVEALED
-from cultures.biosafety.policy import PERMIT_TIME_ZONE
+from cultures.biosafety.models import AuthorisationKind, LabAuthorisation
+from cultures.biosafety.policy import PERMIT_TIME_ZONE, valid_on
 from cultures.labs.access import Access
 from cultures.labs.models import Lab, Membership, RegisterKeeper
 from cultures.labs.permissions import Perm
@@ -38,8 +39,11 @@ from .models import (
     GmoDiary,
     GmoDiaryEntry,
     Passage,
+    RegisterBook,
+    RegisterBookKeeper,
     RegisterLine,
     RegisterSheet,
+    StatutoryRepresentative,
     Vial,
     VialEscapeNotice,
     VialLossReport,
@@ -444,9 +448,24 @@ def is_keeper(lab_id: int, user_id: int) -> bool:
     )
 
 
+def is_statutory(lab_id: int, user_id: int) -> bool:
+    """An open statutory representative of the lab (#355), an active member of it."""
+    return (
+        StatutoryRepresentative.objects.filter(
+            lab_id=lab_id, user_id=user_id, ended_at__isnull=True, user__is_active=True
+        ).exists()
+        and Membership.objects.filter(lab_id=lab_id, user_id=user_id).exists()
+    )
+
+
 def may_read_register(access: Access, lab: Lab) -> bool:
-    """Curators and managers (vials.view_register), and the lab's register keepers."""
-    return access.can(Perm.VIEW_REGISTER, lab.pk) or is_keeper(lab.pk, access.user.pk)
+    """Curators and managers (vials.view_register), the lab's register keepers and its statutory
+    representatives (#355)."""
+    return (
+        access.can(Perm.VIEW_REGISTER, lab.pk)
+        or is_keeper(lab.pk, access.user.pk)
+        or is_statutory(lab.pk, access.user.pk)
+    )
 
 
 def register_sheets(*, access: Access, lab: Lab) -> QuerySet[RegisterSheet]:
@@ -467,6 +486,42 @@ def register_sheets(*, access: Access, lab: Lab) -> QuerySet[RegisterSheet]:
             ),
         )
         .order_by("workplace__name", "book", "agent_key", "ordinal", "pk")
+    )
+
+
+def vrat_permit_ended(lab_id: int, day: date) -> bool:
+    """The lab held a VRAT permit and holds none valid on `day` (#355): its whole register goes to
+    SÚJB (act 281/2002 Sb., § 16 odst. 3)."""
+    permits = LabAuthorisation.objects.filter(lab_id=lab_id, kind=AuthorisationKind.CZ_VRAT)
+    return (
+        permits.filter(valid_from__lte=day).exists() and not permits.filter(valid_on(day)).exists()
+    )
+
+
+def register_books(*, access: Access, lab: Lab) -> QuerySet[RegisterBook]:
+    """The register books of one lab (#355), per workplace, group and number, with how many
+    sheets they hold, how many lines wait for a signature and how many designated persons signed
+    their opening page."""
+    if not may_read_register(access, lab):
+        return RegisterBook.objects.none()
+    return (
+        RegisterBook.objects.filter(lab=lab)
+        .select_related("workplace")
+        # One call per relation: mypy joins two querysets of different models to object.
+        .prefetch_related(
+            Prefetch("keepers", queryset=RegisterBookKeeper.objects.order_by("signed_at", "pk"))
+        )
+        .prefetch_related(
+            Prefetch("sheets", queryset=RegisterSheet.objects.order_by("ordinal", "pk"))
+        )
+        .annotate(
+            sheet_count=Count("sheets", distinct=True),
+            signed_keepers=Count("keepers", distinct=True),
+            unsigned=Count(
+                "sheets__lines", filter=Q(sheets__lines__signed_by__isnull=True), distinct=True
+            ),
+        )
+        .order_by("workplace__name", "book", "number", "pk")
     )
 
 

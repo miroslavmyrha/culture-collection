@@ -13,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from cultures.biosafety.models import DestructionMethod, GmoAuthorisation
+from cultures.biosafety.policy import permit_today
 from cultures.core.api import ScopedReadOnlyViewSet
 from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
 from cultures.core.errors import ProblemSerializer
@@ -45,12 +46,13 @@ from cultures.lineage.models import (
     Method,
     Passage,
     Purpose,
+    RegisterBook,
     RegisterLine,
     RegisterSheet,
     Vial,
     VialStatus,
 )
-from cultures.lineage.register_csv import register_csv
+from cultures.lineage.register_csv import book_csv, register_csv
 from cultures.storage.models import StorageUnit
 from cultures.strains.models import Strain
 from cultures.users import signin
@@ -84,6 +86,12 @@ from .serializers import (
     PlaceInputSerializer,
     PlaceManyInputSerializer,
     PreserveInputSerializer,
+    RegisterBookCloseInputSerializer,
+    RegisterBookHandoverInputSerializer,
+    RegisterBookKeeperOutputSerializer,
+    RegisterBookOpeningInputSerializer,
+    RegisterBookOutputSerializer,
+    RegisterBookSignInputSerializer,
     RegisterCorrectInputSerializer,
     RegisterLineOutputSerializer,
     RegisterOpenOutputSerializer,
@@ -814,8 +822,10 @@ class RegisterNested(LabNested, abstract=True):
     def has_perm(self, perm: str, obj: Model | None) -> bool:
         if super().has_perm(perm, obj):
             return True
-        return perm == Perm.VIEW_REGISTER and selectors.is_keeper(
-            self.lab.pk, access_of(self.request).user.pk
+        user_id = access_of(self.request).user.pk
+        return perm == Perm.VIEW_REGISTER and (
+            selectors.is_keeper(self.lab.pk, user_id)
+            or selectors.is_statutory(self.lab.pk, user_id)
         )
 
 
@@ -962,6 +972,202 @@ class RegisterLineViewSet(RegisterNested):
             note=values["note"],
         )
         return self._fresh(written, status.HTTP_201_CREATED)
+
+
+# --- the register book (#355) -----------------------------------------------------------------
+
+BOOK_RULE = OpenApiResponse(
+    ProblemSerializer,
+    "register_book_signed; register_book_statutory_signed; register_book_handed_over;"
+    " name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address,"
+    " closed_on, reason, handed_over_on or reference",
+)
+BOOK_CLOSED = OpenApiResponse(ProblemSerializer, "register_book_closed: the book is closed")
+BOOK_STATUTORY_REFUSED = OpenApiResponse(
+    ProblemSerializer,
+    "not_a_statutory_representative: only a statutory representative of the lab signs for its"
+    " statutory body; step_up_required: confirm with your second factor first",
+)
+
+
+@extend_schema(parameters=[LAB_PARAMETER])
+class RegisterBookViewSet(RegisterNested):
+    """The lab's register books (#355): the opening page, the designated persons' signatures,
+    the close and the handover to SÚJB, each a keeper's signature with a fresh second factor
+    (the service checks it); the whole book as CSV."""
+
+    model = RegisterBook
+    action_perms = {
+        "list": Perm.VIEW_REGISTER,
+        "retrieve": Perm.VIEW_REGISTER,
+        "export": Perm.VIEW_REGISTER,
+        "opening": Perm.VIEW_REGISTER,
+        "sign": Perm.VIEW_REGISTER,
+        "close": Perm.VIEW_REGISTER,
+        "handover": Perm.VIEW_REGISTER,
+        "statutory_sign": Perm.VIEW_REGISTER,
+    }
+    serializer_class = RegisterBookOutputSerializer
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.register_books(access=access_of(self.request), lab=self.lab)
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        lab_id = self.lab.pk
+        return {
+            **super().get_serializer_context(),
+            "keeper": selectors.is_keeper(lab_id, access_of(self.request).user.pk),
+            "vrat_permit_ended": selectors.vrat_permit_ended(lab_id, permit_today()),
+            "reader_id": access_of(self.request).user.pk,
+            "statutory": selectors.is_statutory(lab_id, access_of(self.request).user.pk),
+        }
+
+    def _fresh(self, book: RegisterBook) -> Response:
+        fresh = self.scoped_queryset().get(pk=book.pk)
+        return Response(self.get_serializer(fresh).data)
+
+    def _factor(self, request: Request) -> object:
+        return request.session.get(signin.VERIFIED_AT)
+
+    @extend_schema(responses={(200, "text/csv"): OpenApiTypes.STR})
+    @action(detail=True, methods=["get"], url_path="export")
+    def export(self, request: Request, *args: Any, **kwargs: Any) -> HttpResponse:
+        """The whole book as CSV: the opening page, the list of registered agents and every sheet
+        with its lines (decree 474/2002 Sb., § 5 odst. 3; act 281/2002 Sb., § 16 odst. 3)."""
+        book: RegisterBook = self.get_object()
+        lines = selectors.register_lines(access=access_of(request), lab=self.lab)
+        sheets = [
+            (sheet, lines.filter(sheet=sheet))
+            for sheet in RegisterSheet.objects.filter(register_book=book).order_by("ordinal", "pk")
+        ]
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        group = "vrat" if book.book == "cz_vrat" else "rat"
+        response["Content-Disposition"] = (
+            f'attachment; filename="register-book-{group}-{book.number}.csv"'
+        )
+        response["Cache-Control"] = "no-store"
+        book_csv(response, book, book.keepers.order_by("signed_at", "pk"), sheets)
+        return response
+
+    @extend_schema(
+        request=RegisterBookOpeningInputSerializer,
+        responses={
+            200: RegisterBookOutputSerializer,
+            (403, PROBLEM): REGISTER_REFUSED,
+            (409, PROBLEM): BOOK_CLOSED,
+            (422, PROBLEM): BOOK_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="opening")
+    def opening(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """A keeper records the book's opening page (§ 5 odst. 3 a) 1, 2, 4)."""
+        book: RegisterBook = self.get_object()
+        data = RegisterBookOpeningInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.register_book_opening(
+            access=access_of(request),
+            book=book,
+            factor_at=self._factor(request),
+            **data.validated_data,
+        )
+        return self._fresh(book)
+
+    @extend_schema(
+        request=RegisterBookSignInputSerializer,
+        responses={
+            201: RegisterBookKeeperOutputSerializer,
+            (403, PROBLEM): REGISTER_REFUSED,
+            (409, PROBLEM): BOOK_CLOSED,
+            (422, PROBLEM): BOOK_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="sign")
+    def sign(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """A keeper signs the opening page as a designated person, with their permanent address
+        (§ 5 odst. 3 a) 5)."""
+        book: RegisterBook = self.get_object()
+        data = RegisterBookSignInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        signed = services.register_book_sign(
+            access=access_of(request),
+            book=book,
+            address=data.validated_data["address"],
+            factor_at=self._factor(request),
+        )
+        return Response(
+            RegisterBookKeeperOutputSerializer(signed).data, status=status.HTTP_201_CREATED
+        )
+
+    @extend_schema(
+        request=RegisterBookSignInputSerializer,
+        responses={
+            200: RegisterBookOutputSerializer,
+            (403, PROBLEM): BOOK_STATUTORY_REFUSED,
+            (409, PROBLEM): BOOK_CLOSED,
+            (422, PROBLEM): BOOK_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="statutory-sign")
+    def statutory_sign(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """A statutory representative signs the opening page for the statutory body, with their
+        permanent address (§ 5 odst. 3 a) 4; Mirek's decision of 2026-12-07)."""
+        book: RegisterBook = self.get_object()
+        data = RegisterBookSignInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.register_book_statutory_sign(
+            access=access_of(request),
+            book=book,
+            address=data.validated_data["address"],
+            factor_at=self._factor(request),
+        )
+        return self._fresh(book)
+
+    @extend_schema(
+        request=RegisterBookCloseInputSerializer,
+        responses={
+            200: RegisterBookOutputSerializer,
+            (403, PROBLEM): REGISTER_REFUSED,
+            (409, PROBLEM): BOOK_CLOSED,
+            (422, PROBLEM): BOOK_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="close")
+    def close(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """A keeper closes the book (§ 5 odst. 3 a) 3, odst. 5; kept ten years, § 6a)."""
+        book: RegisterBook = self.get_object()
+        data = RegisterBookCloseInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.register_book_close(
+            access=access_of(request),
+            book=book,
+            closed_on=data.validated_data["closed_on"],
+            reason=data.validated_data["reason"],
+            factor_at=self._factor(request),
+        )
+        return self._fresh(book)
+
+    @extend_schema(
+        request=RegisterBookHandoverInputSerializer,
+        responses={
+            200: RegisterBookOutputSerializer,
+            (403, PROBLEM): REGISTER_REFUSED,
+            (422, PROBLEM): BOOK_RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="handover")
+    def handover(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """A keeper records the closed book's handover to SÚJB (act 281/2002 Sb., § 16 odst. 3)."""
+        book: RegisterBook = self.get_object()
+        data = RegisterBookHandoverInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.register_book_handover(
+            access=access_of(request),
+            book=book,
+            handed_over_on=data.validated_data["handed_over_on"],
+            reference=data.validated_data["reference"],
+            factor_at=self._factor(request),
+        )
+        return self._fresh(book)
 
 
 # --- the GMO operating diary (#183) -------------------------------------------------------------

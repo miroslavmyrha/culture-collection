@@ -410,7 +410,22 @@ test('M17 read the register of the regulated agents and download a sheet', async
   await expect(w.page.getByRole('link', { name: 'Download the sheet as CSV' })).toBeVisible()
   // A manager reads the register; bac-curator keeps it and signs its lines.
   await expect(w.page.getByRole('button', { name: /^Sign line/ })).toHaveCount(0)
-  w.note('The sheet is read on screen and downloaded as CSV: no printed page in the layout of the SÚJB sheet yet')
+  // #355: the sheet's book, its opening page and the whole book as CSV.
+  await w.click(w.page.getByRole('link', { name: 'All sheets of the register' }))
+  const books = w.page.getByRole('table', { name: 'Register books' })
+  await w.read(books)
+  await w.click(
+    books
+      .getByRole('row')
+      .filter({ hasText: 'Bacteriology suite' })
+      .filter({ hasText: /^RAT \d+/ })
+      .first()
+      .getByRole('link'),
+  )
+  await w.read(w.page.getByRole('region', { name: 'Opening page' }))
+  await expect(w.page.getByRole('link', { name: 'Export the whole book (CSV)' })).toBeVisible()
+  await expect(w.page.getByRole('button', { name: 'Close the book' })).toHaveCount(0)
+  w.note('The sheet and the whole book are read on screen and downloaded as CSV: no printed page in the layout of the SÚJB forms yet')
   await w.done()
 })
 

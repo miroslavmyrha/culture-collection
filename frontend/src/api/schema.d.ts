@@ -1539,6 +1539,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/register-books/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab's register books (#355): the opening page, the designated persons' signatures,
+         *     the close and the handover to SÚJB, each a keeper's signature with a fresh second factor
+         *     (the service checks it); the whole book as CSV.
+         */
+        get: operations["labs_register_books_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab's register books (#355): the opening page, the designated persons' signatures,
+         *     the close and the handover to SÚJB, each a keeper's signature with a fresh second factor
+         *     (the service checks it); the whole book as CSV.
+         */
+        get: operations["labs_register_books_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper closes the book (§ 5 odst. 3 a) 3, odst. 5; kept ten years, § 6a). */
+        post: operations["labs_register_books_close_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The whole book as CSV: the opening page, the list of registered agents and every sheet
+         *     with its lines (decree 474/2002 Sb., § 5 odst. 3; act 281/2002 Sb., § 16 odst. 3).
+         */
+        get: operations["labs_register_books_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/handover/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper records the closed book's handover to SÚJB (act 281/2002 Sb., § 16 odst. 3). */
+        post: operations["labs_register_books_handover_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/opening/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper records the book's opening page (§ 5 odst. 3 a) 1, 2, 4). */
+        post: operations["labs_register_books_opening_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A keeper signs the opening page as a designated person, with their permanent address
+         *     (§ 5 odst. 3 a) 5).
+         */
+        post: operations["labs_register_books_sign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/statutory-sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A statutory representative signs the opening page for the statutory body, with their
+         *     permanent address (§ 5 odst. 3 a) 4; Mirek's decision of 2026-12-07).
+         */
+        post: operations["labs_register_books_statutory_sign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/register-lines/": {
         parameters: {
             query?: never;
@@ -4866,6 +5019,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["PermitOutput"][];
         };
+        PaginatedRegisterBookOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RegisterBookOutput"][];
+        };
         PaginatedRegisterLineOutputList: {
             /** @example 123 */
             count: number;
@@ -5297,6 +5465,94 @@ export interface components {
         };
         RecoveryCodesOutput: {
             recovery_codes: string[];
+        };
+        RegisterBookCloseInputRequest: {
+            /** Format: date */
+            closed_on: string;
+            reason: string;
+        };
+        RegisterBookHandoverInputRequest: {
+            /** Format: date */
+            handed_over_on: string;
+            reference: string;
+        };
+        /**
+         * @description A designated person who signed the book's opening page: the name and permanent address
+         *     kept on the book as they were (decree 474/2002 Sb., § 5 odst. 3 a) 5; #351).
+         */
+        RegisterBookKeeperOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
+            readonly address: string;
+            /** Format: date-time */
+            readonly signed_at: string;
+        };
+        RegisterBookOpeningInputRequest: {
+            holder_name: string;
+            holder_seat: string;
+            holder_ico: string;
+            /** Format: date */
+            records_from: string;
+        };
+        /**
+         * @description A register book (#355): its opening page with the designated persons who signed it, its
+         *     list of registered agents, its close with the keep-until day and its handover to SÚJB. Names
+         *     and addresses are those kept on the book, shown to the people who read the register.
+         */
+        RegisterBookOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly book: components["schemas"]["RestrictionKind"];
+            readonly number: number;
+            readonly workplace: string;
+            readonly workplace_location: string;
+            readonly holder_name: string;
+            readonly holder_seat: string;
+            readonly holder_ico: string;
+            /** Format: date */
+            readonly records_from: string | null;
+            readonly statutory_name: string;
+            readonly statutory_address: string;
+            /** Format: date-time */
+            readonly statutory_signed_at: string | null;
+            readonly recorded_by_name: string;
+            readonly keepers: components["schemas"]["RegisterBookKeeperOutput"][];
+            readonly sheets: components["schemas"]["RegisterBookSheet"][];
+            readonly sheet_count: number;
+            readonly unsigned: number;
+            readonly opening_complete: boolean;
+            /** Format: date */
+            readonly closed_on: string | null;
+            readonly close_reason: string;
+            /** Format: date */
+            readonly last_record_on: string | null;
+            readonly closed_by_name: string;
+            /** Format: date */
+            readonly keep_until: string | null;
+            /** Format: date */
+            readonly handed_over_on: string | null;
+            readonly handover_reference: string;
+            readonly handed_over_by_name: string;
+            readonly handover_due: boolean;
+            readonly can_sign: boolean;
+            readonly signed_by_reader: boolean;
+            readonly can_sign_statutory: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /** @description A sheet on the book's list of registered agents (§ 5 odst. 3 b)). */
+        RegisterBookSheet: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly ordinal: number;
+            readonly agent_name: string;
+            readonly unit_label: string;
+            /** Format: date-time */
+            readonly closed_at: string | null;
+        };
+        RegisterBookSignInputRequest: {
+            address: string;
         };
         RegisterCorrectInputRequest: {
             /** Format: decimal */
@@ -6378,13 +6634,16 @@ export interface components {
          *     * `vials_to_destroy` - vials_to_destroy
          *     * `destruction_to_confirm` - destruction_to_confirm
          *     * `register_to_sign` - register_to_sign
+         *     * `register_book_to_complete` - register_book_to_complete
+         *     * `register_book_to_hand_over` - register_book_to_hand_over
+         *     * `register_book_statutory_to_sign` - register_book_statutory_to_sign
          *     * `gmo_diary_to_sign` - gmo_diary_to_sign
          *     * `gmo_handler_without_name` - gmo_handler_without_name
          *     * `vrat_training_runs_out` - vrat_training_runs_out
          *     * `vrat_access_stopped` - vrat_access_stopped
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -6408,11 +6667,12 @@ export interface components {
          *     * `requesters` - requesters
          *     * `permits` - permits
          *     * `register` - register
+         *     * `register_book` - register_book
          *     * `gmo_diary` - gmo_diary
          *     * `lab` - lab
          * @enum {string}
          */
-        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "permits" | "register" | "gmo_diary" | "lab";
+        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "permits" | "register" | "register_book" | "gmo_diary" | "lab";
         /** @description A workplace of the lab, where its register counts (#171). */
         Workplace: {
             /** Format: uuid */
@@ -13108,6 +13368,588 @@ export interface operations {
                 };
             };
             /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegisterBookOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_close_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookCloseInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_export_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_handover_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookHandoverInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_opening_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookOpeningInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_sign_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookSignInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookKeeperOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_statutory_sign_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookSignInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_statutory_representative: only a statutory representative of the lab signs for its statutory body; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
             422: {
                 headers: {
                     [name: string]: unknown;

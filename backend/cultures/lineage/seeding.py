@@ -36,6 +36,7 @@ from .models import (
     Method,
     Passage,
     Purpose,
+    StatutoryRepresentative,
     Vial,
 )
 
@@ -204,6 +205,15 @@ def gmo_diary(
         )
         services.gmo_diary_entry_sign(access=access_for(keeper), entry=entry, factor_at=time.time())
     return diary
+
+
+def statutory(lab: Lab, user: User, *, by: User, reason: str) -> None:
+    """The member represents the lab's statutory body for the register books (#355); an open
+    designation is kept."""
+    if not StatutoryRepresentative.objects.filter(
+        lab=lab, user=user, ended_at__isnull=True
+    ).exists():
+        services.statutory_designate(lab=lab, user=user, by=by, reason=reason)
 
 
 def named(user: User, first: str, last: str) -> User:

@@ -492,6 +492,29 @@ REGISTER_LINE_WRITTEN = register(
     EventType("register_line_written", "{actor} wrote a register line")
 )
 REGISTER_LINE_SIGNED = register(EventType("register_line_signed", "{actor} signed a register line"))
+# #355. A register book: opened with its first sheet, its opening page recorded, signed by a
+# designated person, closed once, handed over to SÚJB once.
+REGISTER_BOOK_OPENED = register(EventType("register_book_opened", "{actor} opened a register book"))
+REGISTER_BOOK_OPENING_RECORDED = register(
+    EventType("register_book_opening_recorded", "{actor} recorded a register book's opening page")
+)
+REGISTER_BOOK_SIGNED = register(
+    EventType("register_book_signed", "{actor} signed a register book's opening page")
+)
+REGISTER_BOOK_STATUTORY_SIGNED = register(
+    EventType(
+        "register_book_statutory_signed",
+        "{actor} signed a register book's opening page for the statutory body",
+    )
+)
+STATUTORY_DESIGNATED = register(
+    EventType("statutory_designated", "{actor} recorded a statutory representative")
+)
+STATUTORY_ENDED = register(EventType("statutory_ended", "{actor} ended a statutory representative"))
+REGISTER_BOOK_CLOSED = register(EventType("register_book_closed", "{actor} closed a register book"))
+REGISTER_BOOK_HANDED_OVER = register(
+    EventType("register_book_handed_over", "{actor} recorded a register book's handover to SÚJB")
+)
 # #183. The GMO operating diary of an authorisation: opened, described once, entries written by
 # a movement or by a person, signed by a register keeper, closed once with the final report.
 GMO_DIARY_OPENED = register(EventType("gmo_diary_opened", "{actor} opened a GMO diary"))
@@ -1379,7 +1402,75 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "unit",
             "ordinal",
             "closed_at",
+            "register_book_id",
         ),
+    ),
+    # #355. The register books: the opening page, the close, the handover; the designated
+    # persons who signed a book. Names and addresses are personal (#351).
+    "lineage_registerbook": RowAudit(
+        label="lineage.registerbook",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "workplace_id",
+            "book",
+            "number",
+            "holder_name",
+            "holder_seat",
+            "holder_ico",
+            "records_from",
+            "recorded_by_id",
+            "closed_on",
+            "close_reason",
+            "last_record_on",
+            "closed_by_id",
+            "keep_until",
+            "handed_over_on",
+            "handover_reference",
+            "handed_over_by_id",
+            "statutory_by_id",
+            "statutory_signed_at",
+        ),
+        personal=(
+            "statutory_name",
+            "statutory_address",
+            "recorded_by_name",
+            "closed_by_name",
+            "handed_over_by_name",
+        ),
+    ),
+    "lineage_statutoryrepresentative": RowAudit(
+        label="lineage.statutoryrepresentative",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "user_id",
+            "designated_by_id",
+            "reason",
+            "ended_at",
+            "ended_by_id",
+            "end_reason",
+        ),
+    ),
+    "lineage_registerbookkeeper": RowAudit(
+        label="lineage.registerbookkeeper",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "register_book_id",
+            "user_id",
+            "signed_at",
+        ),
+        personal=("name", "address"),
     ),
     # #183. The GMO operating diary and its entries.
     "lineage_gmodiary": RowAudit(

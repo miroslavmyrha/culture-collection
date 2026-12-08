@@ -35,7 +35,7 @@ from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import RANK, ROLES, Role, role_has
 from cultures.labs.tests.conftest import give_vrat_access, member_of, train
 from cultures.lineage import services as lineage
-from cultures.lineage.models import Batch, VialStatus
+from cultures.lineage.models import Batch, RegisterBook, VialStatus
 from cultures.lineage.tests.support import destroy, mark_to_destroy, pass_all, vials_of
 from cultures.overview.selectors import KIND_PERM, Kind
 from cultures.strains.services import RestrictionInput
@@ -88,6 +88,14 @@ LOWEST: dict[Kind, Role] = {
     # #171: the register's readers; its lines wait only for the lab's keepers, a person and not a
     # role (lineage/tests/test_register.py::test_home_shows_a_keeper_each_sheet_with_lines_to_sign).
     Kind.REGISTER_TO_SIGN: Role.CURATOR,
+    # #355: a book's opening page waits only for the lab's keepers
+    # (lineage/tests/test_register_book.py::test_home_asks_a_keeper_to_complete_the_opening_page);
+    # its handover to SÚJB for the managers, who answer to SÚJB.
+    Kind.REGISTER_BOOK_TO_COMPLETE: Role.CURATOR,
+    Kind.REGISTER_BOOK_TO_HAND_OVER: Role.MANAGER,
+    # #355: waits for the lab's statutory representatives, a person and not a role
+    # (lineage/tests/test_register_book.py::test_the_statutory_representative_signs_once).
+    Kind.REGISTER_BOOK_STATUTORY_TO_SIGN: Role.CURATOR,
     # #183: the GMO diary's readers and writers; its entries wait only for the lab's keepers
     # (lineage/tests/test_gmo_diary.py::test_home_shows_a_keeper_the_diary_to_sign_and_to_describe).
     Kind.GMO_DIARY_TO_SIGN: Role.TECHNICIAN,
@@ -98,7 +106,12 @@ LOWEST: dict[Kind, Role] = {
     Kind.VRAT_ACCESS_STOPPED: Role.MANAGER,
 }
 # Kinds that wait for a person the lab designated, not for a role.
-BY_PERSON = {Kind.REGISTER_TO_SIGN, Kind.GMO_DIARY_TO_SIGN}
+BY_PERSON = {
+    Kind.REGISTER_TO_SIGN,
+    Kind.GMO_DIARY_TO_SIGN,
+    Kind.REGISTER_BOOK_TO_COMPLETE,
+    Kind.REGISTER_BOOK_STATUTORY_TO_SIGN,
+}
 
 
 @pytest.mark.parametrize("kind", list(Kind))
@@ -241,6 +254,8 @@ def make_one(
         Kind.GMO_HANDLER_WITHOUT_NAME: unnamed_handler,
         Kind.VRAT_TRAINING_RUNS_OUT: lambda: training_runs_out(lab),
         Kind.VRAT_ACCESS_STOPPED: lambda: access_stopped(lab),
+        # #355: a VRAT book of the lab, its one VRAT permit ended today.
+        Kind.REGISTER_BOOK_TO_HAND_OVER: lambda: book_to_hand_over(lab, curator),
     }
 
 
@@ -307,6 +322,16 @@ def gmo_permit_expiring(lab: Lab) -> None:
         category=3,
         added_on=permit.filed_on,
     )
+
+
+def book_to_hand_over(lab: Lab, curator: User) -> None:
+    """A VRAT book of the lab, its one VRAT permit ended today (#355)."""
+    permit = make_permit(lab, AuthorisationKind.CZ_VRAT, covers=[])
+    with as_actor(curator):
+        biosafety.authorisation_end(authorisation=permit, ended_on=permit_today(), reason="Ended.")
+        RegisterBook.objects.create(
+            lab=lab, workplace=Workplace.objects.get(lab=lab), book="cz_vrat", number=1
+        )
 
 
 def void(_: object) -> None:
