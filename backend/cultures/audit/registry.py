@@ -401,6 +401,11 @@ VRAT_ACCESS_ENDED = register(
 VRAT_ACCESS_PLACED = register(
     EventType("vrat_access_placed", "{actor} placed {user} on the VRAT access list of a workplace")
 )
+# The fills of labs 0013 and lineage 0022 (#351, #365): a retained record got the names its
+# people held then, one event per record so audit_reconcile reads the change as the migration's.
+RECORD_NAMES_KEPT = register(
+    EventType("record_names_kept", "{actor} kept the names on a retained record")
+)
 # Trainings (#330): act 281/2002 Sb., § 14a(6) and act 78/2004 Sb., § 19 g). Recorded with the
 # day, topic and trainer; withdrawn once, with a reason, when recorded in error.
 TRAINING_RECORDED = register(

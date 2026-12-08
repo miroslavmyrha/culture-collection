@@ -27,7 +27,9 @@ from django.db import connection, migrations, models
 from django.db.models import Q
 
 from cultures.audit.context import migration_audit
+from cultures.audit.events import Change, record_event
 from cultures.audit.operations import attach_row_audit
+from cultures.audit.registry import REGISTER_BOOK_OPENED
 
 GUARDS = r"""
 CREATE OR REPLACE FUNCTION lineage_registerline_guard() RETURNS trigger
@@ -361,28 +363,62 @@ FILL = [
     "ALTER TABLE lineage_registersheet DISABLE TRIGGER lineage_registersheet_guard",
     "INSERT INTO lineage_registerbook (public_id, created_at, updated_at, lab_id, workplace_id,"
     " book, number) SELECT gen_random_uuid(), now(), now(), lab_id, workplace_id, book, 1"
-    " FROM lineage_registersheet GROUP BY lab_id, workplace_id, book",
+    " FROM lineage_registersheet GROUP BY lab_id, workplace_id, book"
+    " RETURNING id, public_id, lab_id, book, number, workplace_id",
     "UPDATE lineage_registersheet s SET register_book_id = b.id FROM lineage_registerbook b"
     " WHERE b.lab_id = s.lab_id AND b.workplace_id = s.workplace_id AND b.book = s.book",
+    # The deferred checks fire now: a table with pending trigger events takes no ALTER TABLE
+    # (#365: without it the fill failed on any database with register sheets).
+    "SET CONSTRAINTS ALL IMMEDIATE",
     "ALTER TABLE lineage_registersheet ENABLE TRIGGER lineage_registersheet_guard",
 ]
 
 UNFILL = [
     "ALTER TABLE lineage_registersheet DISABLE TRIGGER lineage_registersheet_guard",
     "UPDATE lineage_registersheet SET register_book_id = NULL",
+    "SET CONSTRAINTS ALL IMMEDIATE",
     "ALTER TABLE lineage_registersheet ENABLE TRIGGER lineage_registersheet_guard",
     "ALTER TABLE lineage_registerbook DISABLE TRIGGER lineage_registerbook_guard",
     "DELETE FROM lineage_registerbook",
+    "SET CONSTRAINTS ALL IMMEDIATE",
     "ALTER TABLE lineage_registerbook ENABLE TRIGGER lineage_registerbook_guard",
 ]
 
 
-def _run(statements: list[str]) -> None:
+def _run(statements: list[str]) -> list[tuple[Any, ...]]:
+    """The statements in the migration's audit context; the rows the INSERT returned."""
+    opened: list[tuple[Any, ...]] = []
     with migration_audit(
         "lineage_0025_register_book", reason="Put every register sheet in its book (#355)."
     ), connection.cursor() as cursor:
         for statement in statements:
             cursor.execute(statement)
+            if statement.startswith("INSERT"):
+                opened = cursor.fetchall()
+        # Each book the fill opens gets its event in the same transaction, so audit_reconcile
+        # reads the new books and the sheets put in them as the migration's (#365).
+        for book_id, public_id, lab_id, kind, number, workplace_id in opened:
+            cursor.execute("SELECT public_id FROM labs_workplace WHERE id = %s", [workplace_id])
+            (workplace,) = cursor.fetchone()
+            cursor.execute(
+                "SELECT count(*) FROM lineage_registersheet WHERE register_book_id = %s", [book_id]
+            )
+            (sheets,) = cursor.fetchone()
+            record_event(
+                REGISTER_BOOK_OPENED,
+                Change(
+                    "register_book",
+                    public_id,
+                    {
+                        "book": [None, kind],
+                        "number": [None, number],
+                        "workplace": [None, str(workplace)],
+                        "sheets": [None, sheets],
+                    },
+                    lab_id=lab_id,
+                ),
+            )
+    return opened
 
 
 def fill(apps: Any, schema_editor: Any) -> None:
