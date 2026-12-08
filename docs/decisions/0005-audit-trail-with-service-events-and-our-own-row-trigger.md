@@ -276,3 +276,22 @@ Revisit when: a new table holds a person (classify its columns as
 personal), a note or comment field arrives (free text), or the first
 production database with real people exists before a change of this policy
 (then the scrub above is required).
+
+## Update 2026-12-08: data migrations that switch a guard off (#365)
+
+A data migration that disables a guard trigger, updates rows and enables the trigger again in one
+transaction fails with "pending trigger events" as soon as a row really changes: the deferred
+constraint triggers still wait. labs 0013 and lineage 0022 (#351) and lineage 0025 (#355) did
+exactly that and recorded no event, so on a database with rows they could not migrate at all,
+and had they run their row changes would have been `no_event` alarms. CI did not see it: its
+tables are empty when migrations run.
+
+They are fixed in place, not by later migrations. A later migration cannot help a migration that
+stops the run, and wherever they did apply they changed no row (that is the only way they could
+apply), so the edit changes nothing on those databases. Each now runs `SET CONSTRAINTS ALL
+IMMEDIATE` before enabling the trigger and records an event in the same transaction for what it
+changed: `record_names_kept` per record whose names it filled, `register_book_opened` per book it
+opened. A migration test per fill builds rows first and asserts the migration passes and
+audit_reconcile reports no alarm. Every new data migration that switches a guard off follows
+labs 0016: SET CONSTRAINTS before ENABLE, an event per change, a test with rows.
+

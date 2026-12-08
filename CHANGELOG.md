@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- The name fills of #351 and the book fill of #355 migrate on a database with rows and record their events: they failed on pending trigger events, and audit_reconcile would have reported their row changes (#365).
 - The register keeper admin opens its add page and refuses a non-member on the form instead of with a server error (#367).
 - The VRAT access list is kept per workplace and a VRAT vial is placed, moved, changed, revived or preserved only by a person on the list of its workplace; a person goes on a list only with a VRAT security training from the last year, and the access stops counting the day after that year by the Czech day. Managers record trainings (VRAT security, GMO, other) on the lab page, the list prints per workplace, and Home warns 30 days before a training runs out and lists access that stopped (R-ACCESS-06, R-ACCESS-07) (#329, #330).
 - The SÚJB register book: a book per workplace and group with its opening page (holder, the statutory body signed by a statutory representative of the lab, designated persons, with names and addresses that outlast an erasure), a close by a keeper (kept ten years, no record after it) and the handover to SÚJB when the VRAT permit ends, with a whole-book export (#355).

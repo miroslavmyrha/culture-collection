@@ -234,6 +234,9 @@ SHOWN: dict[str, Shown] = {
 }
 
 HIDDEN: dict[str, str] = {
+    "record_names_kept": (
+        "a migration's note that it filled the names on existing records (#365): nobody did it"
+    ),
     # #171: the register is read on its own page, by curators, managers and keepers; a line per
     # movement would repeat on Home what the movement's own event already says.
     "workplace_created": "the register's setup by staff, read on the register page",
