@@ -8,36 +8,59 @@ updates:
     schedule:
       interval: weekly
     labels: ["type: chore", "area: ops"]
+    # Postgres majors need a data upgrade in production: offered again with #370.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /frontend
     target-branch: develop
     schedule:
       interval: weekly
     labels: ["type: chore", "area: ops"]
+    # Postgres majors need a data upgrade in production: offered again with #370.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /deploy
     target-branch: develop
     schedule:
       interval: weekly
     labels: ["type: chore", "area: ops"]
+    # Postgres majors need a data upgrade in production: offered again with #370.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /
     target-branch: develop
     schedule:
       interval: weekly
     labels: ["type: chore", "area: ops"]
+    # Postgres majors need a data upgrade in production: offered again with #370.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
   # Libraries too (#335): Django 6.1.3 and 6.1.4 carried security fixes that pip-audit could not
   # see yet, and no pull request proposed them. Weekly version updates, security updates as they
-  # come; each goes through the full check like any change.
+  # come; each goes through the full check like any change. Minor and patch updates come as one
+  # pull request per ecosystem a week, majors one by one (#371).
   - package-ecosystem: uv
     directory: /backend
     target-branch: develop
     schedule:
       interval: weekly
     labels: ["type: chore", "area: backend"]
+    groups:
+      backend-minor-and-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: npm
     directory: /frontend
     target-branch: develop
     schedule:
       interval: weekly
     labels: ["type: chore", "area: frontend"]
+    groups:
+      frontend-minor-and-patch:
+        update-types: ["minor", "patch"]

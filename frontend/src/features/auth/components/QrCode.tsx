@@ -12,7 +12,6 @@ export function qrPath(data: boolean[][]): string {
 export function QrCode({ value, label, size = 192 }: { value: string; label: string; size?: number }) {
   const { data, size: modules } = encode(value, { ecc: 'M', border: 2 })
   return (
-    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an inline SVG drawn here has no <img> equivalent without a data URL; role="img" with a name is the pattern for it
     <svg role="img" aria-label={label} viewBox={`0 0 ${modules} ${modules}`} width={size} height={size} shapeRendering="crispEdges">
       <rect width={modules} height={modules} fill="#fff" />
       <path d={qrPath(data)} fill="#000" />
