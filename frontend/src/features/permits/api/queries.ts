@@ -1,5 +1,6 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
-import { api, unwrap } from '@/lib/api'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, ensureCsrf, unwrap } from '@/lib/api'
+import type { components } from '@/api/schema'
 import { permitKeys } from './keys'
 
 /** One options object for the hook, the route loader and typed cache access in tests. */
@@ -56,4 +57,22 @@ export const healthNoticeListOptions = (labId: string) =>
 
 export function useHealthNoticeList(labId: string) {
   return useQuery(healthNoticeListOptions(labId))
+}
+
+/** A manager records the final report on an ended contained use sent to the ministry (#354; act 78/2004 Sb., § 19 d)). */
+export function useRecordGmoFinalReport(labId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ authorisationId, ...body }: components['schemas']['GmoFinalReportInputRequest'] & { authorisationId: string }) => {
+      await ensureCsrf()
+      return unwrap(
+        api.POST('/api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/final-report/', {
+          params: { path: { lab_public_id: labId, public_id: authorisationId } },
+          body,
+        }),
+      )
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: permitKeys.gmoAuthorisations(labId) }),
+    meta: { handlesError: true },
+  })
 }

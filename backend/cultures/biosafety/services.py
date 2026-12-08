@@ -22,6 +22,7 @@ from cultures.audit.registry import (
     DIAGNOSTIC_DESIGNATION_ENDED,
     GMO_AUTHORISATION_ADDED,
     GMO_AUTHORISATION_ENDED,
+    GMO_FINAL_REPORT_SENT,
     GMO_ORGANISM_ADDED,
     GMO_PERMIT_RENEWAL_DECIDED,
     GMO_PERMIT_RENEWAL_REQUESTED,
@@ -35,13 +36,17 @@ from cultures.audit.registry import (
 )
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, DomainError, NotFound
-from cultures.labs.locks import lock_lab
+from cultures.labs.access import Access
+from cultures.labs.locks import lock_lab, require_committed
 from cultures.labs.models import Lab, Workplace
+from cultures.labs.permissions import Perm
+from cultures.users.names import signing_name
 
 from .models import (
     AUTHORISATION_UNIQUE,
     COUNTED_UNITS,
     GMO_AUTHORISATION_UNIQUE,
+    GMO_FINAL_REPORT_UNIQUE,
     GMO_ORGANISM_UNIQUE,
     GMO_RENEWAL_UNIQUE,
     HEALTH_NOTICE_UNIQUE,
@@ -52,6 +57,7 @@ from .models import (
     DiagnosticDesignation,
     GmoAuthorisation,
     GmoAuthorisationKind,
+    GmoFinalReport,
     GmoOrganism,
     GmoPermitRenewal,
     HealthNotice,
@@ -64,7 +70,7 @@ from .models import (
     RegulatoryListEntry,
     RestrictionKind,
 )
-from .policy import gmo_name, permit_today, written
+from .policy import gmo_end_day, gmo_name, permit_today, written
 from .selectors import list_entry
 
 AUTHORISATION = "lab_authorisation"
@@ -986,3 +992,81 @@ def health_notice_end(*, notice: HealthNotice, ended_on: date, reason: str) -> H
             reason=reason,
         )
     return locked
+
+
+# --- the final report on a contained use (#354) ----------------------------------------------
+
+
+class FinalReportRecorded(Conflict):
+    """One final report per authorisation (act 78/2004 Sb., § 19 d))."""
+
+    default_code = "gmo_final_report_recorded"
+    default_detail = "The final report on this authorisation is recorded already."
+
+
+class FinalReportNotDue(Conflict):
+    default_code = "gmo_final_report_not_due"
+    default_detail = (
+        "Contained use under this authorisation has not ended: the final report follows its end."
+    )
+
+
+def gmo_final_report_record(
+    *, access: Access, authorisation: GmoAuthorisation, sent_on: date, reference: str
+) -> GmoFinalReport:
+    """A manager records the day the final report on the contained use reached the ministry and
+    its reference (#354; act 78/2004 Sb., § 19 d): "zaslat ministerstvu do 60 dnů od ukončení
+    nakládání ... závěrečnou zprávu"). Only after the use ended (policy.gmo_end_day); when the
+    authorisation has a GMO diary, after the diary closed with its final report (decree
+    209/2004 Sb., § 8 odst. 8, #183): the report sent is that one. Nothing else waits for it;
+    Home lists the report until it is recorded. The recorder's name stays on the row (#351)."""
+    reference = reference.strip()
+    if not reference:
+        raise InvalidGmoAuthorisation("Give the reference of the report.", attr="reference")
+    today = permit_today()
+    if sent_on > today:
+        raise InvalidGmoAuthorisation("This date is in the future.", attr="sent_on")
+    with audited_atomic():
+        lock_lab(authorisation.lab_id)
+        require_committed(access, authorisation.lab_id, Perm.APPROVE_REGULATED)
+        locked = GmoAuthorisation.objects.select_for_update().filter(pk=authorisation.pk).first()
+        if locked is None:
+            raise NotFound
+        end = gmo_end_day(locked, locked.renewals.all(), today)
+        if end is None:
+            raise FinalReportNotDue
+        if sent_on < end:
+            raise InvalidGmoAuthorisation(
+                f"The report follows the end of the use on {end.isoformat()}.", attr="sent_on"
+            )
+        diary = getattr(locked, "diary", None)
+        if diary is not None and diary.closed_on is None:
+            raise InvalidGmoAuthorisation(
+                "Close the GMO diary of this authorisation with its final report first: that"
+                " report is the one sent (decree 209/2004 Sb., § 8 odst. 8).",
+                attr="sent_on",
+            )
+        name = signing_name(access.user)
+        report = GmoFinalReport(
+            lab_id=locked.lab_id,
+            authorisation=locked,
+            sent_on=sent_on,
+            reference=reference,
+            recorded_by=access.user,
+            recorded_by_name=name,
+        )
+        save_arbitrated(report, {GMO_FINAL_REPORT_UNIQUE: FinalReportRecorded()})
+        record_event(
+            GMO_FINAL_REPORT_SENT,
+            Change(
+                GMO_AUTHORISATION,
+                locked.public_id,
+                {
+                    "final_report": [None, str(report.public_id)],
+                    "sent_on": [None, sent_on.isoformat()],
+                    "reference": [None, reference],
+                },
+                lab_id=locked.lab_id,
+            ),
+        )
+    return report

@@ -4,9 +4,12 @@ from typing import Any
 
 from django.db.models import Model, QuerySet
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
+from rest_framework.decorators import action
+from rest_framework.request import Request
+from rest_framework.response import Response
 
-from cultures.biosafety import selectors
+from cultures.biosafety import selectors, services
 from cultures.biosafety.models import (
     DiagnosticDesignation,
     GmoAuthorisation,
@@ -17,6 +20,8 @@ from cultures.biosafety.models import (
 )
 from cultures.biosafety.policy import permit_today
 from cultures.core.api import ScopedReadOnlyViewSet
+from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
+from cultures.core.errors import ProblemSerializer
 from cultures.labs import selectors as labs
 from cultures.labs.access import access_of
 from cultures.labs.models import Lab
@@ -25,6 +30,7 @@ from cultures.labs.permissions import Perm
 from .serializers import (
     DiagnosticDesignationOutputSerializer,
     GmoAuthorisationOutputSerializer,
+    GmoFinalReportInputSerializer,
     HealthNoticeOutputSerializer,
     LabGmoOutputSerializer,
     LabPermitOutputSerializer,
@@ -95,6 +101,11 @@ class DiagnosticDesignationViewSet(PermitViewSet):
 # The lab's authorisations for contained use of GMOs (#182), read like the permits.
 @extend_schema(parameters=[LAB_PARAMETER])
 class GmoAuthorisationViewSet(PermitViewSet):
+    action_perms = {
+        "list": Perm.VIEW_LAB_PERMITS,
+        "retrieve": Perm.VIEW_LAB_PERMITS,
+        "final_report": Perm.APPROVE_REGULATED,
+    }
     serializer_class = GmoAuthorisationOutputSerializer  # type: ignore[assignment]
 
     def scoped_queryset(self) -> QuerySet[Any]:
@@ -103,6 +114,38 @@ class GmoAuthorisationViewSet(PermitViewSet):
     def has_perm(self, perm: str, obj: Model | None) -> bool:
         lab_id = obj.lab_id if isinstance(obj, GmoAuthorisation) else self.lab.pk
         return access_of(self.request).can(Perm(perm), lab_id)
+
+    # #354: a manager records the final report sent to the ministry (act 78/2004 Sb., § 19 d)).
+    @extend_schema(
+        request=GmoFinalReportInputSerializer,
+        responses={
+            200: GmoAuthorisationOutputSerializer,
+            (400, PROBLEM): OpenApiResponse(
+                ProblemSerializer,
+                "Invalid input on a field: an empty reference, a day in the future or before the"
+                " use ended, a GMO diary not closed yet",
+            ),
+            (409, PROBLEM): OpenApiResponse(
+                ProblemSerializer,
+                "gmo_final_report_not_due: the use has not ended; gmo_final_report_recorded: the"
+                " report is recorded already",
+            ),
+            (422, PROBLEM): OpenApiResponse(ProblemSerializer, "name_missing"),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="final-report")
+    def final_report(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        authorisation: GmoAuthorisation = self.get_object()
+        data = GmoFinalReportInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.gmo_final_report_record(
+            access=access_of(request),
+            authorisation=authorisation,
+            sent_on=data.validated_data["sent_on"],
+            reference=data.validated_data["reference"],
+        )
+        fresh = self.scoped_queryset().get(pk=authorisation.pk)
+        return Response(self.get_serializer(fresh).data)
 
 
 # The lab's list of GMOs (#182): what a curator picks for a GMO restriction, read by whoever reads

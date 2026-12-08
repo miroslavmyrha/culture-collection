@@ -962,6 +962,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/final-report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_gmo_authorisations_final_report_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/gmo-diaries/": {
         parameters: {
             query?: never;
@@ -4209,6 +4225,11 @@ export interface components {
             readonly end_reason: string;
             readonly organisms: components["schemas"]["GmoOrganismOutput"][];
             readonly renewals: components["schemas"]["GmoPermitRenewalOutput"][];
+            /** Format: date */
+            readonly use_ended_on: string | null;
+            /** Format: date */
+            readonly final_report_due: string | null;
+            readonly final_report: components["schemas"]["GmoFinalReportOutput"] | null;
         };
         /**
          * @description * `notification` - Notification (risk categories 1 and 2)
@@ -4323,6 +4344,25 @@ export interface components {
             /** Format: date */
             readonly keep_until: string | null;
             readonly can_sign: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        GmoFinalReportInputRequest: {
+            /** Format: date */
+            sent_on: string;
+            reference: string;
+        };
+        /**
+         * @description The final report sent to the ministry (#354; act 78/2004 Sb., § 19 d)), with the name of
+         *     who recorded it as it was then (#351).
+         */
+        GmoFinalReportOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            /** Format: date */
+            readonly sent_on: string;
+            readonly reference: string;
+            readonly recorded_by_name: string;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -6641,9 +6681,12 @@ export interface components {
          *     * `gmo_handler_without_name` - gmo_handler_without_name
          *     * `vrat_training_runs_out` - vrat_training_runs_out
          *     * `vrat_access_stopped` - vrat_access_stopped
+         *     * `gmo_final_report_due` - gmo_final_report_due
+         *     * `gmo_training_runs_out` - gmo_training_runs_out
+         *     * `gmo_work_stopped` - gmo_work_stopped
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -10517,6 +10560,91 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_authorisations_final_report_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmoFinalReportInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoAuthorisationOutput"];
+                };
+            };
+            /** @description Invalid input on a field: an empty reference, a day in the future or before the use ended, a GMO diary not closed yet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_final_report_not_due: the use has not ended; gmo_final_report_recorded: the report is recorded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description name_missing */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

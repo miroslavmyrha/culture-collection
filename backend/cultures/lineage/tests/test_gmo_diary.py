@@ -10,26 +10,29 @@ five years. Nothing ever changes but by those writes (triggers).
 """
 
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
+import time_machine
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from cultures.audit.context import AuditContext, audit_context
 from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.biosafety import services as biosafety
-from cultures.biosafety.models import GmoAuthorisation
-from cultures.biosafety.policy import permit_today
+from cultures.biosafety.models import GmoAuthorisation, GmoFinalReport
+from cultures.biosafety.policy import PERMIT_TIME_ZONE, permit_today
+from cultures.core.exceptions import Forbidden
 from cultures.core.testing import ViewsetContract, assert_problem, logged_in
 from cultures.deposits import services as deposits
 from cultures.deposits.tests.support import GMO, MakeDeposit, as_actor, facts
 from cultures.labs import services as labs
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, Workplace
+from cultures.labs.models import Lab, Membership, Training, TrainingKind, Workplace
 from cultures.labs.permissions import Role
-from cultures.labs.tests.conftest import member_of
+from cultures.labs.tests.conftest import member_of, train
 from cultures.lineage import services
 from cultures.lineage.api.views import GmoDiaryEntryViewSet, GmoDiaryViewSet
 from cultures.lineage.models import (
@@ -658,3 +661,205 @@ def test_a_member_without_a_name_moves_no_gmo_and_home_tells_the_managers(
             " records the name",
         )
     ]
+
+
+# #354: the final report to the ministry and the GMO training.
+
+
+def as_preserved(user: User, passage: Passage) -> Any:
+    with as_actor(user):
+        return preserve(user, passage, vial_count=1)
+
+
+def end_use(authorisation: GmoAuthorisation, staff: User, ended_on: date) -> GmoAuthorisation:
+    with audit_context(channel=Channel.COMMAND, actor=staff, request_id="cmd-end"):
+        return biosafety.gmo_authorisation_end(
+            authorisation=authorisation, ended_on=ended_on, reason="The lab gave the use up."
+        )
+
+
+def report(
+    user: User, authorisation: GmoAuthorisation, sent_on: date, reference: str = " MŽP/77 "
+) -> GmoFinalReport:
+    with audit_context(channel=Channel.API, actor=user, request_id="req-report"):
+        return biosafety.gmo_final_report_record(
+            access=access_for(user),
+            authorisation=authorisation,
+            sent_on=sent_on,
+            reference=reference,
+        )
+
+
+@pytest.mark.rule("R-GMO-12")
+def test_the_final_report_is_due_60_days_after_the_use_ended_and_recorded_once(
+    *, diary: GmoDiary, manager: User, curator: User, register_keeper: User
+) -> None:
+    authorisation = diary.authorisation
+    today = permit_today()
+    refused(
+        biosafety.FinalReportNotDue,
+        "gmo_final_report_not_due",
+        None,
+        lambda: report(manager, authorisation, today),
+        "Contained use under this authorisation has not ended: the final report follows its end.",
+    )
+    end = today - timedelta(days=10)
+    end_use(authorisation, manager, end)
+    waiting = [i for g in overview.waiting(access=access_for(manager)) for i in g.items]
+    due = [i for i in waiting if i.kind == "gmo_final_report_due"]
+    assert [(i.since, i.due) for i in due] == [(end, end + timedelta(days=60))]
+    assert due[0].reason == (
+        f"Contained use ended on {end.isoformat()}: the final report to the ministry is due by"
+        f" {(end + timedelta(days=60)).isoformat()} (act 78/2004 Sb., § 19 d))"
+    )
+    refused(
+        biosafety.InvalidGmoAuthorisation,
+        "invalid_gmo_authorisation",
+        "sent_on",
+        lambda: report(manager, authorisation, today),
+        "Close the GMO diary of this authorisation with its final report first: that report is"
+        " the one sent (decree 209/2004 Sb., § 8 odst. 8).",
+    )
+    for entry in diary.entries.all():
+        sign(register_keeper, entry)
+    close(register_keeper, diary, end)
+    refused(
+        biosafety.InvalidGmoAuthorisation,
+        "invalid_gmo_authorisation",
+        "sent_on",
+        lambda: report(manager, authorisation, end - timedelta(days=1)),
+        f"The report follows the end of the use on {end.isoformat()}.",
+    )
+    refused(
+        biosafety.InvalidGmoAuthorisation,
+        "invalid_gmo_authorisation",
+        "sent_on",
+        lambda: report(manager, authorisation, today + timedelta(days=1)),
+        "This date is in the future.",
+    )
+    with pytest.raises(Forbidden):
+        report(curator, authorisation, today)
+    made = report(manager, authorisation, today)
+    assert (made.sent_on, made.reference, made.recorded_by_name) == (
+        today,
+        "MŽP/77",
+        "Marie Příkladná",
+    )
+    event = AuditEvent.objects.get(event_type="gmo_final_report_sent")
+    assert event.changes["reference"] == [None, "MŽP/77"]
+    refused(
+        biosafety.FinalReportRecorded,
+        "gmo_final_report_recorded",
+        None,
+        lambda: report(manager, authorisation, today),
+        "The final report on this authorisation is recorded already.",
+    )
+    waiting = [i for g in overview.waiting(access=access_for(manager)) for i in g.items]
+    assert not [i for i in waiting if i.kind == "gmo_final_report_due"]
+
+
+@pytest.mark.rule("R-GMO-12")
+def test_the_recorder_s_name_stays_on_the_report_through_an_erasure(
+    *, diary: GmoDiary, lab: Lab, manager: User, register_keeper: User
+) -> None:
+    end = permit_today() - timedelta(days=3)
+    end_use(diary.authorisation, manager, end)
+    for entry in diary.entries.all():
+        sign(register_keeper, entry)
+    close(register_keeper, diary, end)
+    deputy = member_of(lab, Role.MANAGER, "report-deputy", first_name="Pavla", last_name="Zástupná")
+    made = report(deputy, diary.authorisation, permit_today())
+    with audit_context(channel=Channel.COMMAND, actor=manager, request_id="cmd-erase"):
+        user_services.user_erase(user=deputy, reason="The person asked.")
+    made.refresh_from_db()
+    assert made.recorded_by_name == "Pavla Zástupná"
+    with pytest.raises(Exception, match="never changed or deleted"), transaction.atomic():
+        GmoFinalReport.objects.filter(pk=made.pk).update(reference="other")
+
+
+@pytest.mark.rule("R-GMO-13")
+def test_a_member_without_a_gmo_training_moves_no_gmo_and_writes_nothing(
+    *, gmo: Strain, diary: GmoDiary, lab: Lab
+) -> None:
+    technician = member_of(lab, Role.TECHNICIAN, "untrained-tech", gmo_trained=False)
+    detail = (
+        "You hold no GMO training of the lab from the last year: the lab records it before you"
+        " move a GMO or write in its diary (act 78/2004 Sb., § 19 g))."
+    )
+    passage = Passage.objects.get(strain=gmo, number=0)
+    refused(
+        services.GmoTrainingRequired,
+        "gmo_training_required",
+        None,
+        lambda: as_preserved(technician, passage),
+        detail,
+    )
+    refused(
+        services.GmoTrainingRequired,
+        "gmo_training_required",
+        None,
+        lambda: write(technician, diary, kind="data", text="x"),
+        detail,
+    )
+    trained_on = permit_today() - timedelta(days=20)
+    train(lab, technician, trained_on, kind=TrainingKind.GMO)
+    as_preserved(technician, passage)
+    # A training counts through the same day a year later (#330's year), not the next.
+    last = trained_on.replace(year=trained_on.year + 1)
+    with time_machine.travel(
+        datetime.combine(last, datetime.min.time(), PERMIT_TIME_ZONE) + timedelta(hours=12),
+        tick=False,
+    ):
+        write(technician, diary, kind="data", text="The last day of the year.")
+    with time_machine.travel(
+        datetime.combine(last + timedelta(days=1), datetime.min.time(), PERMIT_TIME_ZONE)
+        + timedelta(hours=12),
+        tick=False,
+    ):
+        refused(
+            services.GmoTrainingRequired,
+            "gmo_training_required",
+            None,
+            lambda: write(technician, diary, kind="data", text="The day after."),
+            detail,
+        )
+
+
+@pytest.mark.rule("R-GMO-13")
+def test_home_warns_30_days_before_a_gmo_training_runs_out_and_lists_who_stopped(
+    *, gmo: Strain, lab: Lab, manager: User
+) -> None:
+    for member in Membership.objects.filter(lab=lab).exclude(user=manager):
+        member.delete()
+    Training.objects.filter(kind=TrainingKind.GMO).update(
+        withdrawn_at=timezone.now(), withdrawn_by=manager, withdraw_reason="Reset for the test."
+    )
+    technician = member_of(lab, Role.TECHNICIAN, "soon-tech", gmo_trained=False)
+    curator = member_of(lab, Role.CURATOR, "later-curator", gmo_trained=False)
+    today = permit_today()
+    train(
+        lab,
+        technician,
+        today.replace(year=today.year - 1) + timedelta(days=30),
+        kind=TrainingKind.GMO,
+    )
+    train(
+        lab, curator, today.replace(year=today.year - 1) + timedelta(days=31), kind=TrainingKind.GMO
+    )
+    train(lab, manager, today - timedelta(days=5), kind=TrainingKind.GMO)
+    waiting = [i for g in overview.waiting(access=access_for(manager)) for i in g.items]
+    soon = [(i.subject, i.due) for i in waiting if i.kind == "gmo_training_runs_out"]
+    assert soon == [(technician.username, today + timedelta(days=30))]
+    assert not [
+        i for i in waiting if i.kind == "gmo_work_stopped" and i.subject == curator.username
+    ]
+    Training.objects.filter(user=technician, kind=TrainingKind.GMO).update(
+        withdrawn_at=timezone.now(), withdrawn_by=manager, withdraw_reason="Entered in error."
+    )
+    waiting = [i for g in overview.waiting(access=access_for(manager)) for i in g.items]
+    stopped = [i for i in waiting if i.kind == "gmo_work_stopped"]
+    assert [i.subject for i in stopped] == [technician.username]
+    assert stopped[0].reason == (
+        "No GMO training from the last year: moves none of the lab's GMO and writes nothing in its"
+        " diary until a training is recorded (act 78/2004 Sb., § 19 g))"
+    )

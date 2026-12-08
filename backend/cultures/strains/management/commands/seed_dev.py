@@ -430,6 +430,9 @@ class Command(BaseCommand):
             )
             if _vrat_in_force(row):
                 self._vrat_access(lab)
+            # #354: who moves the lab's GMO or writes its diary holds a GMO training of the year.
+            if GmoAuthorisation.objects.filter(lab=lab).exists():
+                self._gmo_training(lab)
             # #183: the diary of each GMO authorisation, its handling described and one inspection
             # the keeper writes and signs.
             for gmo in GmoAuthorisation.objects.filter(lab=lab).order_by("pk"):
@@ -440,6 +443,19 @@ class Command(BaseCommand):
                     description=f"Contained use under {gmo.reference}.",
                 )
         return lab
+
+    def _gmo_training(self, lab: Lab) -> None:
+        """#354: the manager, curator and technician of a lab with a GMO authorisation hold a GMO
+        training that counts today, so they may move its GMO and write its diary."""
+        manager = User.objects.get(username=lab_username(lab.code, Role.MANAGER))
+        for role in (Role.MANAGER, Role.CURATOR, Role.TECHNICIAN):
+            seed_labs.gmo_training(
+                lab,
+                User.objects.get(username=lab_username(lab.code, role)),
+                by=manager,
+                topic="Contained use of GMOs and the operating rules (invented example)",
+                trainer="Expert adviser of the institute (invented example)",
+            )
 
     def _vrat_access(self, lab: Lab) -> None:
         """#329, #330: the manager, curator and technician of a lab with a VRAT permit in force

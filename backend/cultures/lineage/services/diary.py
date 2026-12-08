@@ -32,8 +32,9 @@ from cultures.biosafety.policy import gmo_covers, permit_today
 from cultures.core.exceptions import Conflict, Forbidden, NotFound, RuleViolation
 from cultures.labs.access import Access
 from cultures.labs.locks import lock_lab
-from cultures.labs.models import Membership, Workplace
+from cultures.labs.models import Membership, TrainingKind, Workplace
 from cultures.labs.permissions import Perm
+from cultures.labs.selectors import is_trained
 from cultures.strains.models import Strain, StrainRestriction
 from cultures.users.models import User
 from cultures.users.names import NameMissing as BaseNameMissing
@@ -89,6 +90,25 @@ class NameMissing(BaseNameMissing):
         " writes and signs, so an administrator records them before you move a GMO or write in"
         " its diary."
     )
+
+
+class GmoTrainingRequired(RuleViolation):
+    """Act 78/2004 Sb., § 19 g): "zajistit školení zaměstnanců před zahájením nakládání s
+    geneticky modifikovanými organismy a jejich proškolování ..., nejméně však jedenkrát za rok"
+    (#354, Mirek's decision of 2026-12-08: gated like the VRAT security training of #330)."""
+
+    default_code = "gmo_training_required"
+    default_detail = (
+        "You hold no GMO training of the lab from the last year: the lab records it before you"
+        " move a GMO or write in its diary (act 78/2004 Sb., § 19 g))."
+    )
+
+
+def _require_gmo_training(user: User, lab_id: int) -> None:
+    """Who moves a lab's GMO or writes its diary holds a GMO training of the lab that counts on
+    the Czech day (labs.selectors.training_valid_until, a calendar year as #330)."""
+    if not is_trained(user=user, lab_id=lab_id, day=permit_today(), kind=TrainingKind.GMO):
+        raise GmoTrainingRequired
 
 
 # --- names kept on the record (Mirek's decision of 2026-12-05) --------------------------------
@@ -201,6 +221,7 @@ def _insert(
     corrects: GmoDiaryEntry | None = None,
     decided_by: User | None = None,
 ) -> GmoDiaryEntry:
+    _require_gmo_training(access.user, diary.lab_id)
     last = diary.entries.aggregate(m=Max("number"))["m"]
     entry = GmoDiaryEntry.objects.create(
         lab_id=diary.lab_id,

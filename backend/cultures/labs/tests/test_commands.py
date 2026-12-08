@@ -286,12 +286,16 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "statutory_designated",  # #355: the curator represents the lab's statutory body
         # #183: the manager gets an invented name (the diary keeps the names of who moves and
         # signs); #351: e2e-technician too, for the VRAT access list; #330: e2e-technician's
-        # VRAT security training of today; then the curator's name and the notification's
-        # diary, its handling described, one inspection written and signed.
+        # VRAT security training of today; then the curator's name, the GMO trainings of the
+        # manager, the curator and the technician (#354), and the notification's diary, its
+        # handling described, one inspection written and signed.
         "user_changed",
         "user_changed",
         "training_recorded",
         "user_changed",
+        "training_recorded",
+        "training_recorded",
+        "training_recorded",
         "gmo_diary_opened",
         "gmo_diary_described",
         "gmo_diary_entry_written",

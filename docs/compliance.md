@@ -961,6 +961,40 @@ and the rules and duties it decides are changed in the same commit.
   shows its keep-until day, five years from the close (a close on 29 February keeps to 1 March).
   Nothing is ever deleted (triggers).
 
+#### R-GMO-12 The final report reaches the ministry within 60 days of the end
+
+- Kind: law
+- Source: act 78/2004 Sb., § 19 d); decree 209/2004 Sb., § 8(1) j), (8)
+- Quote: „zaslat ministerstvu do 60 dnů od ukončení nakládání s geneticky modifikovanými organismy závěrečnou zprávu o průběhu a důsledcích této činnosti, zejména s ohledem na rizika ohrožení zdraví a životního prostředí“
+- English: within 60 days of the end of the contained use, the final report on its course and
+  consequences goes to the ministry.
+- Code: `backend/cultures/biosafety/policy.py::gmo_end_day`, `backend/cultures/biosafety/policy.py::gmo_final_report_due`, `backend/cultures/biosafety/services.py::gmo_final_report_record`, `backend/cultures/overview/selectors.py::_gmo_final_reports_due`
+- Tests: `backend/cultures/lineage/tests/test_gmo_diary.py::test_the_final_report_is_due_60_days_after_the_use_ended_and_recorded_once`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_the_recorder_s_name_stays_on_the_report_through_an_erasure`
+- How: the use ends on the authorisation's recorded end, or for a permit on its last day once
+  passed with no renewal keeping it (`gmo_end_day`). Home lists the report to managers from that
+  day, due 60 days after it counted by the administrative code (`policy.period_end`, #352).
+  A manager records the day sent and the reference once, after the use ended and after the GMO
+  diary closed with its final report (that report is the one sent, § 8(8)); the recorder's name
+  stays on the row through an erasure (#351); the row never changes (trigger, biosafety 0016).
+  Nothing else waits for it (Mirek's decision of 2026-12-08).
+
+#### R-GMO-13 Who moves a GMO or writes its diary holds a GMO training of the last year
+
+- Kind: law
+- Source: act 78/2004 Sb., § 19 g); decree 209/2004 Sb., § 8(1) k)
+- Quote: „zajistit školení zaměstnanců před zahájením nakládání s geneticky modifikovanými organismy a jejich proškolování při každé změně pracovních postupů, nejméně však jedenkrát za rok“
+- English: staff are trained before contained use starts, again at every change of the working
+  procedures, and at least once a year.
+- Code: `backend/cultures/lineage/services/diary.py::_require_gmo_training`, `backend/cultures/labs/selectors.py::is_trained`, `backend/cultures/overview/selectors.py::_gmo_training_to_renew`
+- Tests: `backend/cultures/lineage/tests/test_gmo_diary.py::test_a_member_without_a_gmo_training_moves_no_gmo_and_writes_nothing`, `backend/cultures/lineage/tests/test_gmo_diary.py::test_home_warns_30_days_before_a_gmo_training_runs_out_and_lists_who_stopped`
+- How: gated like the VRAT security training of #330 (Mirek's decision of 2026-12-08): every
+  entry of the GMO diary, which every movement of GMO material writes (R-GMO-08), needs its
+  writer's GMO training (`Training`, kind GMO) counting on the Czech day, a calendar year by
+  `training_valid_until`; without one the movement is refused with `gmo_training_required`.
+  Home warns managers 30 days before a handler's training runs out and lists handlers whose GMO
+  work stopped. A training at a change of the working procedures is recorded the same way; the
+  app does not know when procedures change.
+
 ### Where regulated material is stored
 
 #### R-MASK-01 A regulated vial's location is masked in every list, detail and write answer
@@ -1877,7 +1911,7 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
 - Today: no export. A GMO's destruction records the day, the description and the verification of
   the inactivation that § 8(8) h) asks for (R-END-05, R-END-10).
 - Issue: #160 (part 2, the yearly export only). The operating diary is kept since #183
-  (R-GMO-08 to R-GMO-11).
+  (R-GMO-08 to R-GMO-13).
 
 ### D-14 A confinement facility keeps records of quarantine material in and out for three years, and notifies the end of its activity a month before
 

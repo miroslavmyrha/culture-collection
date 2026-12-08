@@ -390,7 +390,7 @@ def gmo_authorisation_list(*, access: Access, lab: Lab) -> QuerySet[GmoAuthorisa
         GmoAuthorisation.objects.for_access(access, Perm.VIEW_LAB_PERMITS)
         .filter(lab=lab)
         .select_related("workplace")
-        .prefetch_related(Prefetch("organisms", queryset=organisms), "renewals")
+        .prefetch_related(Prefetch("organisms", queryset=organisms), "renewals", "final_reports")
         .order_by("-filed_on", "-pk")
     )
 

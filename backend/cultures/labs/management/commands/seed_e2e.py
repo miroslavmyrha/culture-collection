@@ -149,6 +149,7 @@ SOLO_LAB_NAME, SOLO_LAB_CODE = "E2E solo lab", "E2S"
 # #171: the workplace of E2E lab whose register the specs write, and the reason e2e-curator keeps
 # it.
 E2E_WORKPLACE = "E2E workplace"
+E2E_GMO_TRAINING_TOPIC = "Contained use of GMOs in the E2E lab (invented example)"
 E2E_TRAINING_TOPIC = "Handling VRAT in the BSL-3 suite (invented example)"
 KEEPER_REASON = "Keeps the register of the e2e lab (invented example)."
 STATUTORY_REASON = "Represents the statutory body of the e2e lab (invented example)."
@@ -382,6 +383,17 @@ class Command(BaseCommand):
                 topic=E2E_TRAINING_TOPIC,
                 trainer="E2E safety officer (invented example)",
             )
+            # #354: who moves the lab's GMO or writes its diary holds a GMO training of the year;
+            # a training keeps the person's name, so the curator gets the name gmo_diary gives.
+            seed_lineage.named(User.objects.get(username=CURATOR), "Klára", "Příkladná")
+            for handler in (user.username, CURATOR, TECHNICIAN):
+                seed_labs.gmo_training(
+                    lab,
+                    User.objects.get(username=handler),
+                    by=user,
+                    topic=E2E_GMO_TRAINING_TOPIC,
+                    trainer="E2E expert adviser (invented example)",
+                )
             seed_lineage.gmo_diary(
                 notification,
                 keeper=User.objects.get(username=CURATOR),

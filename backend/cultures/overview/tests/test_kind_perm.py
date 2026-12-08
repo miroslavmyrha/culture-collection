@@ -31,7 +31,7 @@ from cultures.distribution.tests.support import (
     submit,
 )
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, Membership, Workplace
+from cultures.labs.models import Lab, Membership, TrainingKind, Workplace
 from cultures.labs.permissions import RANK, ROLES, Role, role_has
 from cultures.labs.tests.conftest import give_vrat_access, member_of, train
 from cultures.lineage import services as lineage
@@ -104,6 +104,10 @@ LOWEST: dict[Kind, Role] = {
     # #330: the managers keep the VRAT access lists and the trainings.
     Kind.VRAT_TRAINING_RUNS_OUT: Role.MANAGER,
     Kind.VRAT_ACCESS_STOPPED: Role.MANAGER,
+    # #354: the managers answer for the final report and record the GMO trainings.
+    Kind.GMO_FINAL_REPORT_DUE: Role.MANAGER,
+    Kind.GMO_TRAINING_RUNS_OUT: Role.MANAGER,
+    Kind.GMO_WORK_STOPPED: Role.MANAGER,
 }
 # Kinds that wait for a person the lab designated, not for a role.
 BY_PERSON = {
@@ -254,9 +258,27 @@ def make_one(
         Kind.GMO_HANDLER_WITHOUT_NAME: unnamed_handler,
         Kind.VRAT_TRAINING_RUNS_OUT: lambda: training_runs_out(lab),
         Kind.VRAT_ACCESS_STOPPED: lambda: access_stopped(lab),
+        Kind.GMO_FINAL_REPORT_DUE: lambda: gmo_use_ended(lab),
+        Kind.GMO_TRAINING_RUNS_OUT: lambda: gmo_training_runs_out(lab),
+        Kind.GMO_WORK_STOPPED: lambda: void(
+            member_of(lab, Role.TECHNICIAN, "gmo-untrained", gmo_trained=False)
+        ),
         # #355: a VRAT book of the lab, its one VRAT permit ended today.
         Kind.REGISTER_BOOK_TO_HAND_OVER: lambda: book_to_hand_over(lab, curator),
     }
+
+
+def gmo_use_ended(lab: Lab) -> None:
+    """The test lab's GMO permit ended five days ago: its final report is due (#354)."""
+    GmoAuthorisation.objects.filter(lab=lab).update(
+        ended_on=permit_today() - timedelta(days=5), end_reason="ended"
+    )
+
+
+def gmo_training_runs_out(lab: Lab) -> None:
+    """A handler of the lab's GMO whose GMO training counts 15 days more (#354)."""
+    person = member_of(lab, Role.TECHNICIAN, "gmo-runs-out", gmo_trained=False)
+    train(lab, person, permit_today() - timedelta(days=350), kind=TrainingKind.GMO)
 
 
 def training_runs_out(lab: Lab) -> None:
