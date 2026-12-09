@@ -84,6 +84,9 @@ export type Target =
   | { to: '/labs/$labId/requests/$requestId'; params: { labId: string; requestId: string } }
   | { to: '/labs/$labId/strains' | '/labs/$labId/deposits' | '/labs/$labId/requests'; params: { labId: string }; search: { search: string } }
 
+/** The kind the branches of targetOf leave: a new Kind without its branch fails to compile here. */
+const onlyRequestLeft = (kind: 'request'): 'request' => kind
+
 export function targetOf(kind: Kind, hit: SearchHit): Target | null {
   const labId = hit.lab
   if (kind === 'strain') return { to: '/labs/$labId/strains/$strainId', params: { labId, strainId: hit.public_id } }
@@ -92,7 +95,7 @@ export function targetOf(kind: Kind, hit: SearchHit): Target | null {
       ? null
       : { to: '/labs/$labId/strains/$strainId/material', params: { labId, strainId: hit.strain }, search: { vial: hit.public_id } }
   if (kind === 'deposit') return { to: '/labs/$labId/deposits/$depositId', params: { labId, depositId: hit.public_id } }
-  void (kind satisfies 'request')
+  onlyRequestLeft(kind)
   return { to: '/labs/$labId/requests/$requestId', params: { labId, requestId: hit.public_id } }
 }
 
