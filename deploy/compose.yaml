@@ -44,9 +44,11 @@ services:
       # The proxy's fixed address below: the only peer whose X-Forwarded-* the app reads.
       DJANGO_TRUSTED_PROXIES: ${PROXY_ADDRESS:-10.178.0.10}
       REQUEST_ID_FROM_PROXY: "true"
+      # Erasures kept beside the backups, never in them (#356): a restore replays them.
+      ERASURE_LIST: /var/lib/cultures/erasures/erasures.jsonl
     secrets: [django_secret_key, mfa_secret_key, database_url]
     # The trust bundle of the timestamp provider (#283): AUDIT_TIMESTAMP_CA_FILE=/run/tsa/ca.pem.
-    volumes: ["${TSA_DIR:-./tsa}:/run/tsa:ro"]
+    volumes: ["${TSA_DIR:-./tsa}:/run/tsa:ro", "${ERASURES_DIR:-./erasures}:/var/lib/cultures/erasures"]
     networks: [data, web]
     depends_on:
       db: {condition: service_healthy}
@@ -93,9 +95,10 @@ services:
       MFA_SECRET_KEY_FILE: /run/secrets/mfa_secret_key
       DATABASE_URL_FILE: /run/secrets/database_url
       HEALTHCHECKS_PING_URL_FILE: /run/secrets/healthchecks_ping_url
+      ERASURE_LIST: /var/lib/cultures/erasures/erasures.jsonl
     secrets: [django_secret_key, mfa_secret_key, database_url, healthchecks_ping_url]
     # The anchor job verifies the token against the same bundle as the API (#283).
-    volumes: ["${TSA_DIR:-./tsa}:/run/tsa:ro"]
+    volumes: ["${TSA_DIR:-./tsa}:/run/tsa:ro", "${ERASURES_DIR:-./erasures}:/var/lib/cultures/erasures"]
     command: ["supercronic", "-passthrough-logs", "-prometheus-listen-address", "127.0.0.1:9746", "${SCHEDULER_CRONTAB:-/app/crontab}"]
     # data for the database and the API, web for the proxy and the way out to Healthchecks.
     networks: [data, web]

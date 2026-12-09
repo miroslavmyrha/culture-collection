@@ -111,6 +111,28 @@ set, why, the result of the verification.
 3. `deploy/backup.sh verify <set> --into <project>` checks a restored stack again without
    restoring.
 
+### Erasures (#356)
+
+A backup taken before a person was erased holds their values. Every user and contact erasure is
+therefore also written to `deploy/erasures/erasures.jsonl` (`ERASURES_DIR`, mounted into the
+backend and the scheduler as `ERASURE_LIST`): one line per erasure, its kind, public id and Czech
+day, never a name. The list lives beside the backups, never in a set, so a restore cannot bring
+back an older list.
+
+- After every restore, once it verified, `deploy/backup.sh restore` runs
+  `manage.py erasures_replay` in the restored stack: every person the list names and the
+  database does not hold erased is erased again (reason "Replayed from the erasure list after a
+  restore (#356)"). A replay that cannot erase someone (the last manager of a lab) fails and
+  names them: make another member a manager, then run it again
+  (`docker compose -f deploy/compose.yaml run --rm backend python manage.py erasures_replay`).
+- Every scheduled backup copies the list to the repository with the tag `cultures-erasures`,
+  and runs `manage.py erasures_check`: the backup job fails when an erasure the database records
+  is not on the list. On a database that had erasures before the list existed, run
+  `manage.py erasures_check --add-missing` once.
+- When the host is lost, fetch the newest list from the repository before the replay:
+  `restic dump --tag cultures-erasures latest /erasures.jsonl > deploy/erasures/erasures.jsonl`
+  (through `deploy/backup.sh`'s restic container), then restore.
+
 `deploy/e2e-restore.sh` runs all of this against a local repository, and CI runs it on every
 pull request: a backup, a restore into an empty stack, the verification, and three refusals (a
 restore over data, a row missing, an audit event edited).

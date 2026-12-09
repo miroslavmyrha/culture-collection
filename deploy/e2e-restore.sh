@@ -64,4 +64,29 @@ compose down -v >/dev/null 2>&1
 ./deploy.sh >/dev/null
 code=$(curl -ks -o /dev/null -w '%{http_code}' "https://localhost:$HTTPS_PORT/api/v1/auth/csrf/")
 [ "$code" = 204 ] || fail "the stack restored in place answers $code through the proxy"
-echo "restored and verified; a restore over data, a missing row and an edited event are refused, and the restore replaced the running stack"
+echo "== an erasure made after the backup comes back out of the restore (#356)"
+in_stack() { compose run --rm -T --no-deps backend python manage.py shell --no-imports -c "$1" | sed -n 's/^DRILL //p'; }
+person=$(in_stack "
+from cultures.audit.context import audit_context
+from cultures.audit.models import ActorKind, Channel
+from cultures.users import services
+with audit_context(channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label='command:drill', reason='Restore drill.'):
+    print('DRILL', services.user_create(username='drill-person', password=None).public_id)")
+[ -n "$person" ] || fail "the drill's person was not created"
+./backup.sh run >/dev/null
+in_stack "
+from cultures.audit.context import audit_context
+from cultures.audit.models import ActorKind, Channel
+from cultures.users import services
+from cultures.users.models import User
+with audit_context(channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label='command:drill', reason='Restore drill.'):
+    services.user_erase(user=User.objects.get(public_id='$person'), reason='Restore drill (#356).')
+print('DRILL erased')" >/dev/null
+grep -q "$person" "$ERASURES_DIR/erasures.jsonl" || fail "the erasure is not on the erasure list"
+compose down -v >/dev/null 2>&1
+./backup.sh restore latest --into "$COMPOSE_PROJECT_NAME" >/dev/null
+erased=$(compose exec -T db psql -U cultures -d cultures -qAtX -c \
+  "SELECT erased_at IS NOT NULL FROM users_user WHERE public_id = '$person'")
+[ "$erased" = t ] || fail "the person erased after the backup is back after the restore"
+./deploy.sh >/dev/null
+echo "restored and verified; a restore over data, a missing row and an edited event are refused, the restore replaced the running stack and replayed an erasure made after its backup"

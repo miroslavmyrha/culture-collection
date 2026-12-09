@@ -31,6 +31,7 @@ SOUND_ENV = {
     "DJANGO_ALLOWED_HOSTS": "app.example.com",
     "DJANGO_ADMIN_PATH": "ops-x7k2/",
     "DATABASE_URL": "postgres://u:p@db:5432/app",
+    "ERASURE_LIST": "/var/lib/cultures/erasures/erasures.jsonl",
 }
 LOAD = "import django; django.setup(); print('loaded')"
 
@@ -63,6 +64,11 @@ def test_a_sound_configuration_loads() -> None:
     [
         pytest.param(
             {"DJANGO_SECRET_KEY": "short"}, "must be a real random secret", id="too-short"
+        ),
+        pytest.param(
+            {"ERASURE_LIST": ""},
+            "ERASURE_LIST must name the erasure list outside the database backup",
+            id="no-erasure-list",
         ),
         pytest.param(
             {"DJANGO_SECRET_KEY": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},

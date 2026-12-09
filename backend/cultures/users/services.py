@@ -63,7 +63,7 @@ from cultures.labs.services import (
     vrat_access_end_for_users,
 )
 
-from . import factors, login_limits
+from . import erasures, factors, login_limits
 from .models import ERASED_PREFIX, User
 from .sessions import end_sessions
 
@@ -418,6 +418,8 @@ def user_erase(*, user: User, reason: str | None = None) -> User:
             ),
             reason=reason,
         )
+        # #356: the erasure outlives a restore of an older backup.
+        erasures.note_erasure(erasures.USER, target.public_id)
     return target
 
 
