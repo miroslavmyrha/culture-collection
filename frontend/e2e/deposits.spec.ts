@@ -167,7 +167,7 @@ test('a curator receives, checks and accepts a deposit by keyboard, and finds th
   await expect(filters.getByRole('searchbox', { name: 'Isolation source' })).toHaveValue(`no such source ${RUN}`)
   await filters.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page).not.toHaveURL(/depositor=|country=|isolation_source=/)
-  await page.goto(page.url().replace(/\/strains\?.*$/, `/deposits?search=${RUN}&status=accepted`))
+  await page.goto(page.url().replace(/\/strains(\?.*)?$/, `/deposits?search=${RUN}&status=accepted`))
   await expect(page.getByRole('row', { name: new RegExp(RUN) })).toContainText(number)
   expect(violations()).toEqual([])
   await close()
