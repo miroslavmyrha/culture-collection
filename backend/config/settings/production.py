@@ -15,6 +15,7 @@ from .base import (
     ALLOWED_HOSTS,
     AUDIT_TIMESTAMP_AUTHORITY,
     DEFAULT_ADMIN_PATH,
+    ERASURE_LIST,
     MFA_SECRET_KEY,
     MIDDLEWARE,
     SECRET_KEY,
@@ -40,6 +41,12 @@ if not WEBAUTHN_RP_ID:
     raise ImproperlyConfigured("WEBAUTHN_RP_ID must name the host the security keys bind to.")
 
 refuse_default_admin_path(ADMIN_PATH, DEFAULT_ADMIN_PATH)
+
+# A restore must replay the erasures made after its backup (#356): production keeps the list.
+if not ERASURE_LIST:
+    raise ImproperlyConfigured(
+        "ERASURE_LIST must name the erasure list outside the database backup (docs/runbook.md)."
+    )
 
 # The fake authority's token is evidence of nothing (cultures/audit/timestamping.py).
 if AUDIT_TIMESTAMP_AUTHORITY["BACKEND"].endswith("FakeAuthority"):

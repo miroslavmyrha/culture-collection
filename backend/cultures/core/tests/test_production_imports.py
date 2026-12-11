@@ -27,6 +27,7 @@ ENV = {
     "DJANGO_ALLOWED_HOSTS": "app.example.com",
     "DJANGO_ADMIN_PATH": "ops-x7k2/",
     "DATABASE_URL": "postgres://u:p@db:5432/app",
+    "ERASURE_LIST": "/var/lib/cultures/erasures/erasures.jsonl",
 }
 
 

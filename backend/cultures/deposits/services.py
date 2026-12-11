@@ -58,6 +58,7 @@ from cultures.strains.countries import COUNTRY_CODES
 from cultures.strains.models import Pathogenicity
 from cultures.strains.services import normalised
 from cultures.taxonomy.models import Taxon
+from cultures.users import erasures
 
 from .models import (
     MTA_CODE,
@@ -373,6 +374,8 @@ def contact_erase(*, contact: Contact, reason: str) -> Contact:
             ),
             reason=reason,
         )
+        # #356: the erasure outlives a restore of an older backup.
+        erasures.note_erasure(erasures.CONTACT, locked.public_id)
     return locked
 
 

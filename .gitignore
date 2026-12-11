@@ -15,6 +15,7 @@ deploy/.env
 deploy/secrets/
 deploy/certs/
 deploy/tsa/
+deploy/erasures/
 deploy/state/
 backend/setup.cfg
 backend/mutants/

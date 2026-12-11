@@ -422,6 +422,15 @@ VRAT_ACCESS_PLACED = register(
 RECORD_NAMES_KEPT = register(
     EventType("record_names_kept", "{actor} kept the names on a retained record")
 )
+# Retention (#356): after the period the law keeps a record, an administrator replaces its names
+# and addresses with a marker, with a reason; the record and its trail stay (ADR 0005).
+RECORD_ANONYMISED = register(
+    EventType(
+        "record_anonymised",
+        "{actor} anonymised a record whose keeping period is over",
+        reason_required=True,
+    )
+)
 # Trainings (#330): act 281/2002 Sb., § 14a(6) and act 78/2004 Sb., § 19 g). Recorded with the
 # day, topic and trainer; withdrawn once, with a reason, when recorded in error.
 TRAINING_RECORDED = register(

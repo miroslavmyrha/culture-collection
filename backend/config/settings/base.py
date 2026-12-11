@@ -255,6 +255,11 @@ SERVER_EMAIL = env_str("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 # service provider (cultures/audit/timestamping.py, manage.py audit_chain_anchor). A
 # qualified timestamp is a paid external service, so the default stamps nothing: the days
 # stay unanchored and the daily job alerts on its exit code. No write ever waits for it.
+# Erasures kept outside the database backup (#356): one line per user or contact erasure, ids and
+# the day only, appended after the erasure commits. A restore replays them (erasures_replay). Empty:
+# no list (development and tests that do not ask for one); production requires it.
+ERASURE_LIST = env_str("ERASURE_LIST", "")
+
 AUDIT_TIMESTAMP_AUTHORITY: dict[str, Any] = {
     "BACKEND": env_str("AUDIT_TIMESTAMP_BACKEND", "cultures.audit.timestamping.NoAuthority"),
     # Rfc3161Authority (#283): the provider's URL, its roots and intermediates as PEM (also

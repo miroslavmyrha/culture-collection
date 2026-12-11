@@ -793,6 +793,9 @@ REGISTER_BOOK = {
     "register_book_opening",
     "register_book_sign",
 }
+# Retention (#356): an administrator's command on a record past its period, with no lab access
+# (no Access, no strain); tested in test_retention.py and its siblings.
+RETENTION = {"is_expired", "record_anonymise", "retention_overview", "years_after"}
 # Viewers may reveal (strains.view): the grant decides, tested in test_masking.py.
 VIEWER_MAY = {"vial_reveal_location"}
 
@@ -811,6 +814,7 @@ def test_every_service_has_a_scenario_here() -> None:
         - REGISTER
         - GMO_DIARY
         - REGISTER_BOOK
+        - RETENTION
         == (set(SCENARIOS) | set(CHECK_SCENARIOS))
     )
     assert not set(SCENARIOS) & set(CHECK_SCENARIOS)

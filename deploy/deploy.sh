@@ -68,6 +68,10 @@ done
 # The timestamp provider's trust bundle (#283) is mounted from here: made by us, not by Docker
 # as root when it is missing. Empty until a provider is configured.
 mkdir -p "${TSA_DIR:-./tsa}"
+# The erasure list (#356) is kept here, beside the backups and never in a database dump: a restore
+# replays it. The backend writes it as its own user (uid 10001), so the directory is handed to it.
+erasures_dir=${ERASURES_DIR:-./erasures}
+mkdir -p "$erasures_dir"
 
 version=${1:-}
 release=false
@@ -141,6 +145,9 @@ fi
 
 echo "== database"
 compose up -d --wait db >/dev/null || step_failed "the database did not start: docker compose -f deploy/compose.yaml logs db"
+# The erasure list's directory belongs to the backend's user (#356), as a named volume would.
+compose run --rm -T --no-deps --user 0 --cap-add CHOWN --entrypoint chown backend 10001:10001 \
+  /var/lib/cultures/erasures || step_failed "handing the erasure list's directory to the backend"
 
 # The URLs carry passwords: they reach the containers through this script's environment
 # (docker compose run -e NAME), never through its arguments.

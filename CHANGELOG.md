@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- A record past the period the law keeps it (the register book ten years, the GMO diary five, destruction records and VRAT access entries ten) is never deleted: an administrator anonymises its names and addresses with a reason and an event, and the guards let only that through. Every erasure also goes to a list outside the database backup, and a restore replays it (#356).
 - The name fills of #351 and the book fill of #355 migrate on a database with rows and record their events: they failed on pending trigger events, and audit_reconcile would have reported their row changes (#365).
 - The GMO final report: Home reminds managers when contained use under an authorisation ended, due 60 days after, and a manager records the day it was sent; nobody moves a GMO or writes its diary without a GMO training of the last year, and Home warns 30 days before one runs out (#354).
 - Dependency updates in one batch: uv 0.13.12, ruff 0.17.6, pytest 9.2.0, mypy 2.4.1, coverage 7.18.0, filelock 4.3.0 (30 advisories against 4.2.4), the python base image digest, react-hook-form 7.92.0, oxlint 1.95.0, @mui/material 9.6.0; Dependabot now groups minor and patch updates per ecosystem and leaves postgres majors to #370 (#371).

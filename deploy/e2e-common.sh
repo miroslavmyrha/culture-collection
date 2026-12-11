@@ -8,6 +8,7 @@ compose() { docker compose -f compose.yaml "$@"; }
 
 work=$(mktemp -d)
 export ENV_FILE=$work/env SECRETS_DIR=$work/secrets TLS_DIR=$work/certs STATE_DIR=$work/state
+export ERASURES_DIR=$work/erasures
 export RESTIC_REPOSITORY=$work/restic
 export DJANGO_ADMIN_PATH=e2e-admin-$RANDOM/
 
@@ -31,6 +32,10 @@ chmod 644 "$TLS_DIR/privkey.pem"
 e2e_cleanup() {
   local status=$1
   [ "$status" -eq 0 ] || compose logs --tail 60 backend proxy scheduler 2>&1 || true
+  # deploy.sh hands the erasure list's directory to uid 10001 (#356): hand it back, or the
+  # runner cannot remove $work.
+  compose run --rm -T --no-deps --user 0 --cap-add CHOWN --entrypoint chown backend \
+    -R "$(id -u):$(id -g)" /var/lib/cultures/erasures >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$work"
 }
