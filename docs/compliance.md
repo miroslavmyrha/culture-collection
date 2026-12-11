@@ -1859,6 +1859,64 @@ listed here so that the test can tell them from a regulated gate without a rule.
   rows and recompute the whole chain from the change onwards is caught only by an anchor over a
   head that is older than the change.
 
+### Retention and erasure
+
+#### R-RET-01 A record past the period the law keeps it is anonymised, never deleted
+
+- Kind: law
+- Source: decree 474/2002 Sb., § 6a; act 78/2004 Sb., § 19 b); Regulation (EU) 2016/679 (GDPR),
+  Art. 5(1)(e). Mirek's decision of 2026-12-08 (#356): after the period nothing is deleted; an
+  administrator may anonymise the record with a reason and an event; the record and its trail stay.
+- Quote: „Uzavřenou evidenční knihu je držitel povolení nebo osoba nakládající s rizikovými biologickými agens nebo toxiny povinna uchovávat po dobu 10 let od data jejího uzavření.“ and „vést dokumentaci o nakládání s geneticky modifikovanými organismy pro každé pracoviště ... a uchovávat ji po dobu nejméně 5 let od ukončení nakládání v případě uzavřeného nakládání“ and "kept in a form which permits identification of data subjects for no longer than is necessary for the purposes for which the personal data are processed"
+- English: a closed register book is kept ten years from its close; the GMO documentation at
+  least five years from the end of contained use; personal data no longer than needed.
+- Code: `backend/cultures/lineage/services/retention.py::record_anonymise`, `backend/cultures/lineage/services/retention.py::retention_overview`, `backend/cultures/lineage/services/retention.py::years_after`
+- Tests: `backend/cultures/lineage/tests/test_retention.py::test_a_book_past_ten_years_is_anonymised_with_its_keepers_and_lines`, `backend/cultures/lineage/tests/test_retention.py::test_a_book_the_law_still_keeps_is_not_anonymised`, `backend/cultures/lineage/tests/test_retention_diary.py::test_a_diary_past_five_years_is_anonymised_with_its_entries`, `backend/cultures/lineage/tests/test_destruction_retention.py::test_a_record_ten_years_after_its_completion_is_anonymised`, `backend/cultures/labs/tests/test_vrat_access_retention.py::test_an_entry_ten_years_after_its_end_is_anonymised_and_an_open_one_never`
+- How: per record class the app computes the last day the law keeps the record: the register
+  book's keep-until (ten years from its close), the GMO diary's (five years), a destruction
+  record ten years from its completion or entry in error and a VRAT access entry ten years from
+  its end (both decided 2026-12-08: the register's ten years, as both belong with the register).
+  `manage.py retention list` shows each class and the records past their period;
+  `manage.py retention anonymise <class> <id> --by <staff> --reason` replaces the names and
+  addresses of one such record, and of the rows that go with it (a book's keepers and lines, a
+  diary's entries), with "(anonymised)", in one transaction with one `record_anonymised` event.
+  Refused while the law keeps the record. The holder's name and every other value stay.
+- Limits: quarantine records (three years, D-14) are not built, so they have no class yet. The
+  audit trail is never anonymised by this path: its row changes store a marker for personal
+  columns already (ADR 0005), and the events name people by a pseudonym.
+
+#### R-RET-02 The guards of retained records let through exactly that anonymisation
+
+- Kind: own control
+- Source: ADR 0005 (records are not rewritten); R-RET-01.
+- Code: `backend/cultures/lineage/migrations/0026_anonymisation_path.py::HELPER`, `backend/cultures/lineage/migrations/0026_anonymisation_path.py::add_hook`
+- Tests: `backend/cultures/lineage/tests/test_retention.py::test_the_guards_let_through_only_the_marker_on_a_record_past_its_period`
+- How: `lineage_anonymisation_only` (lineage 0026) answers, for an UPDATE of one of the seven
+  tables, whether it changes nothing but the name and address columns, each changed one to the
+  marker, and the record's period is over by the Czech day; each guard asks it first. Another
+  name, the marker with any other change, or the marker before the period ends meet the guard
+  as before.
+- Limits: the hook sits in each guard's current definition; a later migration that rewrites a
+  guard from its source must keep it, and the tests above fail without it.
+
+#### R-RET-03 Every erasure outlives a restore of an older backup
+
+- Kind: law
+- Source: GDPR Art. 17(1); Mirek's decision of 2026-12-08 (#356): a list outside the database
+  backup, replayed by the restore.
+- Quote: "The data subject shall have the right to obtain from the controller the erasure of personal data concerning him or her without undue delay"
+- English: an erased person stays erased, also after a restore.
+- Code: `backend/cultures/users/erasures.py::note_erasure`, `backend/cultures/users/management/commands/erasures_replay.py::Command`, `backend/cultures/users/management/commands/erasures_check.py::Command`
+- Tests: `backend/cultures/users/tests/test_erasures.py::test_an_erasure_is_listed_once_it_commits_and_a_restore_replays_it`, `backend/cultures/users/tests/test_erasures.py::test_a_rolled_back_erasure_leaves_no_line`, `backend/cultures/users/tests/test_erasures.py::test_the_check_names_an_erasure_the_list_lacks_and_adds_it_on_request`, `backend/cultures/users/tests/test_erasures.py::test_a_replay_erases_a_contact_again_skips_a_missing_row_and_names_a_failure`
+- How: each user or contact erasure appends its kind, public id and Czech day (no name) to
+  `ERASURE_LIST` once it commits; the list lives on the host beside the backups and in the
+  repository under its own tag, never in a set. `deploy/backup.sh restore` replays it after the
+  restore verified (`erasures_replay`, idempotent); every scheduled backup runs `erasures_check`,
+  which fails when an erasure event has no line. The restore drill erases a person after a
+  backup and finds them erased after the restore.
+- Limits: a line lost between the commit and the write is found by the next backup's check,
+  not at once.
+
 ## Legal duties the app does not enforce yet
 
 Each duty is the law's. Until its issue is built it is the lab's to keep outside the app.

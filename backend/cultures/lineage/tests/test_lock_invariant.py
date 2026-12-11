@@ -265,6 +265,13 @@ EXEMPT: dict[str, str] = {
     "statutory_designate": "a statutory body (#355), lab lock first: test_register_book.py",
     "statutory_end": "its end (#355), lab lock first: test_register_book.py",
     "may_write": "a read of who may write a GMO diary (#183)",
+    "record_anonymise": (
+        "an administrator's step on a record past its period (#356): it locks the record's row,"
+        " and its guard refuses every other change to it, so no lab lock orders it"
+    ),
+    "retention_overview": "a read of every retained record's keep-until day (#356)",
+    "is_expired": "a rule on a day already read, no query",
+    "years_after": "a day from a day, no query",
 }
 # Services that write nothing to a lineage table (the reveal writes only its event).
 NO_LINEAGE_WRITE = {"vial_reveal_location"}

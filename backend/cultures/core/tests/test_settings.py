@@ -30,6 +30,7 @@ GOOD_ENV = {
     "DJANGO_ALLOWED_HOSTS": "app.example.com",
     "DJANGO_ADMIN_PATH": "ops-x7k2/",
     "DATABASE_URL": "postgres://u:p@db:5432/app",
+    "ERASURE_LIST": "/var/lib/cultures/erasures/erasures.jsonl",
 }
 
 
@@ -151,6 +152,7 @@ REFUSALS: list[tuple[dict[str, str], str]] = [
     ({"WEBAUTHN_ORIGINS": ""}, "WEBAUTHN_ORIGINS"),
     ({"WEBAUTHN_ORIGINS": "http://app.example.com"}, "WEBAUTHN_ORIGINS"),
     ({"WEBAUTHN_RP_ID": ""}, "WEBAUTHN_RP_ID"),
+    ({"ERASURE_LIST": ""}, "ERASURE_LIST"),
     (
         {"AUDIT_TIMESTAMP_BACKEND": "cultures.audit.timestamping.FakeAuthority"},
         "AUDIT_TIMESTAMP_BACKEND",

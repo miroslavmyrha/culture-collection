@@ -237,6 +237,9 @@ SHOWN: dict[str, Shown] = {
 }
 
 HIDDEN: dict[str, str] = {
+    "record_anonymised": (
+        "an administrator's step after a record's keeping period (#356), read with the record"
+    ),
     "record_names_kept": (
         "a migration's note that it filled the names on existing records (#365): nobody did it"
     ),

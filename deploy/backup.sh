@@ -102,6 +102,23 @@ backup() {
   echo "backup $set: $(grep -c '^count ' <<<"$manifest") tables counted"
 }
 
+# The erasure list (#356) lives beside the backups, never in a set: a restore must not bring back an
+# older list. A copy goes to the repository with each scheduled backup, tagged on its own, so the
+# list outlives the host; the runbook says how to fetch it back when the host is lost.
+ERASURES_DIR=${ERASURES_DIR:-./erasures}
+erasures_backup() {
+  [ -s "$ERASURES_DIR/erasures.jsonl" ] || return 0
+  restic backup --stdin --stdin-filename erasures.jsonl --tag "cultures-erasures" \
+    <"$ERASURES_DIR/erasures.jsonl" || fail "the erasure list did not reach the repository"
+}
+
+# Replay the erasure list into the restored stack: the people erased since the backup are erased
+# again. An erasure the database holds already is left as it is.
+replay_erasures() {
+  restored run --rm -T --no-deps backend python manage.py erasures_replay \
+    || fail "the erasures of the list did not replay into $project (docs/runbook.md, Erasures)"
+}
+
 # The set a name stands for: latest is the newest set with a manifest.
 resolve_set() {
   if [ "$1" != latest ]; then echo "$1"; return; fi
@@ -191,7 +208,12 @@ case $mode in
     if restic cat config >/dev/null 2>&1; then echo "the repository exists"; else restic init; fi ;;
   run)
     backup scheduled
-    restic forget --tag cultures --group-by paths --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune ;;
+    erasures_backup
+    # Every erasure the database records is on the list a restore replays (#356).
+    compose run --rm -T --no-deps backend python manage.py erasures_check \
+      || fail "an erasure is missing from the erasure list (docs/runbook.md, Erasures)"
+    restic forget --tag cultures --group-by paths --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune
+    restic forget --tag cultures-erasures --keep-last 30 --prune ;;
   before-migrate)
     backup before-migrate ;;
   check)
@@ -209,7 +231,9 @@ case $mode in
     [ -n "$set" ] || fail "no complete backup in the repository"
     project=$(target_project "${@:3}")
     [ "$mode" = verify ] || restore "$set"
-    verify "$set" ;;
+    verify "$set"
+    # After it verified against its backup: the erasures made since come back out (#356).
+    [ "$mode" = verify ] || replay_erasures ;;
   *)
     fail "usage: deploy/backup.sh init | run | before-migrate | check | restore SET|latest [--into PROJECT] | verify SET|latest [--into PROJECT]" ;;
 esac
