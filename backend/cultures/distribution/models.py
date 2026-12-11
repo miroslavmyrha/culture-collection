@@ -842,6 +842,11 @@ class ShipmentPreparation(Package):
     withdrawn_at = models.DateTimeField(null=True, blank=True)
     # Why it was withdrawn. Names nobody.
     withdraw_reason = models.TextField(blank=True)
+    # #172: the carrier of a VRAT is told the nature of the goods and their safe handling, and
+    # that is documented (act 281/2002 Sb., § 13 i)): the Czech day it was done and how it is
+    # documented, in words. Both or neither; required for a VRAT shipment.
+    carrier_informed_on = models.DateField(null=True, blank=True)
+    carrier_information = models.TextField(blank=True, default="", db_default="")
 
     objects = LabScopedQuerySet["ShipmentPreparation"].as_manager()
 
@@ -868,6 +873,11 @@ class ShipmentPreparation(Package):
             models.CheckConstraint(
                 condition=Q(withdrawn_at__isnull=True) | Q(withdrawn_at__gte=F("prepared_at")),
                 name="distribution_preparation_withdrawn_after_prepared",
+            ),
+            models.CheckConstraint(
+                condition=Q(carrier_informed_on__isnull=True, carrier_information="")
+                | Q(carrier_informed_on__isnull=False, carrier_information__regex=TRIMMED),
+                name="distribution_preparation_carrier_information_complete",
             ),
         ]
 
@@ -981,3 +991,131 @@ class ShipmentDocument(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.kind} {self.public_id}"
+
+
+class BorderNoticeKind(models.TextChoices):
+    """The notices when regulated material crosses the Czech border (#172). Every foreign
+    recipient or sender counts, EU states included (Mirek's decision of 2026-12-08; Q-SUJB-6,
+    Q-MZP-3)."""
+
+    # Act 78/2004 Sb., § 25(5): the ministry, at the latest 5 days before a GMO leaves.
+    MINISTRY_GMO = "ministry_gmo", "To the ministry before a GMO leaves"
+    # ... and at the latest 5 days before a GMO deposited from abroad comes (decision of
+    # 2026-12-09): recorded on the deposit, marked late when made fewer than 5 days before.
+    MINISTRY_GMO_IMPORT = "ministry_gmo_import", "To the ministry before a GMO is imported"
+    # Act 281/2002 Sb., § 14(5) and § 17b(1): SÚJB, within 5 days after a VRAT or RAT left
+    SUJB_EXPORT = "sujb_export", "To SÚJB after a VRAT or RAT left"
+    # ... or entered.
+    SUJB_IMPORT = "sujb_import", "To SÚJB after a VRAT or RAT entered"
+
+
+BORDER_NOTICE_ONE_PER_REQUEST = "distribution_bordernotice_one_per_kind_and_request"
+BORDER_NOTICE_ONE_PER_DEPOSIT = "distribution_bordernotice_one_per_kind_and_deposit"
+
+
+class BorderNotice(PublicModel):
+    """That a notice of a border crossing was made (#172): its Czech day, the authority's
+    reference and, to the ministry, what it said (the kind and quantity of the GMOs and the
+    expected exit or entry point, act 78/2004 Sb., § 25(5)). One per kind and request or deposit.
+    A notice to SÚJB keeps the last day it was due (the 5th day after the crossing,
+    policy.period_end), one to the ministry of an import the last day it could be made (5 days
+    before the receipt), and both whether it came later: a late one is recorded and marked,
+    never refused. Added once,
+    never changed or deleted (the trigger); the recorder's name is kept on the row (#351)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=20, choices=BorderNoticeKind.choices)
+    request = models.ForeignKey(
+        DistributionRequest,
+        on_delete=models.PROTECT,
+        related_name="border_notices",
+        null=True,
+        blank=True,
+    )
+    deposit = models.ForeignKey(
+        "deposits.Deposit", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    notified_on = models.DateField()
+    # The reference the authority gave the notice. Names no person.
+    reference = models.CharField(max_length=100)
+    # To the ministry: what the notice said. Names no person.
+    content = models.TextField(blank=True)
+    # To SÚJB and to the ministry of an import: the last day the notice was due, and whether it
+    # was made after it.
+    last_day = models.DateField(null=True, blank=True)
+    late = models.BooleanField(default=False)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_by_name = models.CharField(max_length=301)
+    recorded_at = models.DateTimeField()
+
+    objects = LabScopedQuerySet["BorderNotice"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["kind", "request"],
+                condition=Q(request__isnull=False),
+                name=BORDER_NOTICE_ONE_PER_REQUEST,
+            ),
+            models.UniqueConstraint(
+                fields=["kind", "deposit"],
+                condition=Q(deposit__isnull=False),
+                name=BORDER_NOTICE_ONE_PER_DEPOSIT,
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=BorderNoticeKind.values),
+                name="distribution_bordernotice_kind_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    kind__in=[BorderNoticeKind.MINISTRY_GMO, BorderNoticeKind.SUJB_EXPORT],
+                    request__isnull=False,
+                    deposit__isnull=True,
+                )
+                | Q(
+                    kind__in=[BorderNoticeKind.SUJB_IMPORT, BorderNoticeKind.MINISTRY_GMO_IMPORT],
+                    request__isnull=True,
+                    deposit__isnull=False,
+                ),
+                name="distribution_bordernotice_target_of_its_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    kind=BorderNoticeKind.MINISTRY_GMO,
+                    content__regex=r"\S",
+                    last_day__isnull=True,
+                    late=False,
+                )
+                | Q(
+                    kind__in=[BorderNoticeKind.SUJB_EXPORT, BorderNoticeKind.SUJB_IMPORT],
+                    content="",
+                    last_day__isnull=False,
+                )
+                | Q(
+                    kind=BorderNoticeKind.MINISTRY_GMO_IMPORT,
+                    content__regex=r"\S",
+                    last_day__isnull=False,
+                ),
+                name="distribution_bordernotice_facts_of_its_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(last_day__isnull=True)
+                | Q(late=True, notified_on__gt=F("last_day"))
+                | Q(late=False, notified_on__lte=F("last_day")),
+                name="distribution_bordernotice_late_after_last_day",
+            ),
+            models.CheckConstraint(
+                condition=Q(reference__regex=TRIMMED),
+                name="distribution_bordernotice_reference_trimmed",
+            ),
+            models.CheckConstraint(
+                condition=Q(recorded_by_name__regex=TRIMMED),
+                name="distribution_bordernotice_recorder_named",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} notice {self.public_id}"

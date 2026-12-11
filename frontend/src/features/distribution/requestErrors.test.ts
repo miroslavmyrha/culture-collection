@@ -17,6 +17,13 @@ const EXPECTED: [string, string, string][] = [
   ['409', 'preparation_exists', 'Someone prepared this shipment at the same moment. Close this and look at it again.'],
 ]
 
+// #172: the server's own words for the GMO and carrier refusals.
+const FROM_DETAIL = ['422:gmo_border_notice_required', '422:carrier_not_informed']
+const BORDER: [string, string, string][] = [
+  ['422', 'border_notice_not_due', 'This notice is not owed now. Close this and look at the request again.'],
+  ['409', 'border_notice_recorded', 'This notice is recorded already. Close this and look at it again.'],
+]
+
 const answer = (status: number, code: string, detail?: string) => new ApiError(status, { code, detail })
 
 describe('stateError', () => {
@@ -30,8 +37,20 @@ describe('stateError', () => {
   })
 
   it('has exactly the keys the messages above need', () => {
-    const keys = [...EXPECTED.map(([status, code]) => `${status}:${code}`), '422:shipment_blocked']
+    const keys = [...[...EXPECTED, ...BORDER].map(([status, code]) => `${status}:${code}`), '422:shipment_blocked', ...FROM_DETAIL]
     expect(Object.keys(STATE_ERRORS).toSorted()).toEqual(keys.toSorted())
+  })
+
+  it.each(BORDER)('answers %s %s about a border notice', (status, code, message) => {
+    expect(stateError(answer(Number(status), code))).toBe(message)
+  })
+
+  it('shows the server words of a GMO or carrier refusal', () => {
+    const detail = 'The ministry was told on 2026-12-01: MYC 3 may leave from 2026-12-06, 5 days after the notice (act 78/2004 Sb., § 25(5)).'
+    expect(stateError(answer(422, 'gmo_border_notice_required', detail))).toBe(detail)
+    expect(stateError(answer(422, 'carrier_not_informed', 'Record how the carrier of MYC 3 was informed.'))).toBe(
+      'Record how the carrier of MYC 3 was informed.',
+    )
   })
 
   it('keeps the two-person text shared with the request page', () => {

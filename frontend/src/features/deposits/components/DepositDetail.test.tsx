@@ -210,3 +210,100 @@ describe('the deposit page', () => {
     expect(await screen.findByText(/Only curators and managers see deposits/)).toBeInTheDocument()
   })
 })
+
+describe('a deposit that came from abroad (#172)', () => {
+  const NOTICE = '/api/v1/labs/{lab_public_id}/deposits/{public_id}/border-notice/' as const
+
+  it('shows the notice to SÚJB owed with its last day, and records it marked late', async () => {
+    signedIn()
+    mockApi('get', DETAIL, deposit({ status: 'accepted', sent_from: 'AT', border_due: '2026-10-06' }))
+    open()
+    const section = await screen.findByRole('region', { name: 'Border crossing' })
+    expect(section).toHaveTextContent('Owed: the notice to SÚJB that the material came from Austria, by 2026-10-06 (act 281/2002 Sb., § 14(5), § 17b(1)).')
+    expect(screen.getByRole('region', { name: 'Receipt' })).toHaveTextContent('Sent fromAustria')
+    const user = userEvent.setup()
+    await user.click(within(section).getByRole('button', { name: 'Record the notice to SÚJB' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Record the notice to SÚJB' })
+    const recorded = {
+      public_id: '00000000-0000-4000-8000-0000000000d2',
+      kind: 'sujb_import' as const,
+      notified_on: '2026-10-09',
+      reference: 'SUJB/IMP/1',
+      content: '',
+      last_day: '2026-10-06',
+      late: true,
+      recorded_by_name: 'Martin Ukázkový',
+      recorded_at: '2026-10-09T08:00:00Z',
+    }
+    const calls = mockApi('post', NOTICE, deposit({ status: 'accepted', sent_from: 'AT', border_notices: [recorded] }))
+    const day = within(dialog).getByRole('textbox', { name: 'Notified on' })
+    await user.clear(day)
+    await user.type(day, '2026-10-09')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reference' }), 'SUJB/IMP/1')
+    await user.click(within(dialog).getByRole('button', { name: 'Record the notice' }))
+    await waitFor(() => expect(calls[0]?.body).toEqual({ kind: 'sujb_import', notified_on: '2026-10-09', reference: 'SUJB/IMP/1', content: '' }))
+    expect(
+      await screen.findByText('SÚJB was told on 2026-10-09, reference SUJB/IMP/1, recorded by Martin Ukázkový. Late: the last day was 2026-10-06.'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no section for a deposit that owes nothing', async () => {
+    signedIn()
+    mockApi('get', DETAIL, deposit())
+    open()
+    await screen.findByRole('heading', { level: 1, name: 'Deposit Testella exempli K3' })
+    expect(screen.queryByRole('region', { name: 'Border crossing' })).not.toBeInTheDocument()
+    expect(screen.getByText('Not recorded')).toBeInTheDocument()
+  })
+
+  it('records the notice to the ministry of a GMO import with what it said, marked late when under 5 days', async () => {
+    signedIn()
+    mockApi('get', DETAIL, deposit({ status: 'checking', sent_from: 'AT', received_on: '2026-10-06', gmo_import_open: true }))
+    open()
+    const section = await screen.findByRole('region', { name: 'Border crossing' })
+    expect(section).toHaveTextContent(
+      'If the material is a GMO, it came from Austria as an import: record the notice to the ministry, made at the latest 5 days before it came (act 78/2004 Sb., § 25(5)).',
+    )
+    expect(within(section).queryByRole('button', { name: 'Record the notice to SÚJB' })).not.toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(within(section).getByRole('button', { name: 'Record the notice to the ministry' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Record the notice to the ministry' })
+    const recorded = {
+      public_id: '00000000-0000-4000-8000-0000000000d3',
+      kind: 'ministry_gmo_import' as const,
+      notified_on: '2026-10-02',
+      reference: 'MZP/IMP/1',
+      content: '1 vial, entering at Rozvadov.',
+      last_day: '2026-10-01',
+      late: true,
+      recorded_by_name: 'Martin Ukázkový',
+      recorded_at: '2026-10-02T08:00:00Z',
+    }
+    const calls = mockApi('post', NOTICE, deposit({ status: 'checking', sent_from: 'AT', border_notices: [recorded] }))
+    const day = within(dialog).getByRole('textbox', { name: 'Notified on' })
+    await user.clear(day)
+    await user.type(day, '2026-10-02')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reference' }), 'MZP/IMP/1')
+    await user.click(within(dialog).getByRole('button', { name: 'Record the notice' }))
+    const content = within(dialog).getByRole('textbox', { name: 'What the notice said' })
+    await waitFor(() =>
+      expect(content).toHaveAccessibleDescription(
+        expect.stringContaining('Say what the notice told the ministry: the GMOs, their quantity and the entry point'),
+      ),
+    )
+    expect(calls).toHaveLength(0)
+    await user.type(content, '1 vial, entering at Rozvadov.')
+    await user.click(within(dialog).getByRole('button', { name: 'Record the notice' }))
+    await waitFor(() =>
+      expect(calls[0]?.body).toEqual({
+        kind: 'ministry_gmo_import',
+        notified_on: '2026-10-02',
+        reference: 'MZP/IMP/1',
+        content: '1 vial, entering at Rozvadov.',
+      }),
+    )
+    expect(
+      await screen.findByText('The ministry was told on 2026-10-02, reference MZP/IMP/1, recorded by Martin Ukázkový. Late: the last day was 2026-10-01.'),
+    ).toBeInTheDocument()
+  })
+})

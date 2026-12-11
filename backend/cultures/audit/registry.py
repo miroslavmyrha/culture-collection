@@ -202,6 +202,17 @@ HEALTH_NOTICE_ADDED = register(
 HEALTH_NOTICE_ENDED = register(
     EventType("health_notice_ended", "{actor} ended a public health notice", reason_required=True)
 )
+# #172: a notice of a border crossing: to the ministry before a GMO leaves (act 78/2004 Sb.,
+# § 25(5)), to SÚJB after a VRAT or RAT left or entered (act 281/2002 Sb., § 14(5), § 17b(1)).
+BORDER_NOTICE_RECORDED = register(
+    EventType("border_notice_recorded", "{actor} recorded the notice of a border crossing")
+)
+DEPOSIT_BORDER_NOTICE_RECORDED = register(
+    EventType(
+        "deposit_border_notice_recorded",
+        "{actor} recorded the notice of a deposit that came from abroad",
+    )
+)
 VIAL_ESCAPE_NOTIFIED = register(
     EventType(
         "vial_escape_notified", "{actor} recorded the notice of an escape", reason_required=True
@@ -1095,6 +1106,7 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "strain_id",
             "decided_at",
             "rejection_reason",
+            "sent_from",
         ),
     ),
     "deposits_depositterms": RowAudit(
@@ -1834,7 +1846,31 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "withdrawn_by_id",
             "withdrawn_at",
             "withdraw_reason",
+            "carrier_informed_on",
+            "carrier_information",
         ),
+    ),
+    # #172: the notice of a border crossing; the recorder's name is personal (#351).
+    "distribution_bordernotice": RowAudit(
+        label="distribution.bordernotice",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "kind",
+            "request_id",
+            "deposit_id",
+            "notified_on",
+            "reference",
+            "content",
+            "last_day",
+            "late",
+            "recorded_by_id",
+            "recorded_at",
+        ),
+        personal=("recorded_by_name",),
     ),
     "distribution_shipmentvial": RowAudit(
         label="distribution.shipmentvial", audited=("id", "shipment_id", "line_id", "vial_id")

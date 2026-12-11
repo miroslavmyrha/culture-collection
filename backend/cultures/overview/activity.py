@@ -171,6 +171,9 @@ SHOWN: dict[str, Shown] = {
     "deposit_received": Shown(D, "received {subject}", DEPOSIT),
     "deposit_terms_replaced": Shown(D, "changed the terms of {subject}", DEPOSIT),
     "deposit_check_started": Shown(D, "started checking {subject}", DEPOSIT),
+    "deposit_border_notice_recorded": Shown(
+        D, "recorded the notice to SÚJB of {subject}, which came from abroad", DEPOSIT
+    ),
     "deposit_accepted": Shown(D, "accepted {subject}", DEPOSIT),
     "deposit_rejected": Shown(D, "rejected {subject}", DEPOSIT),
     "passage_created": Shown(S, "recorded a passage of {subject}", STRAIN),
@@ -232,6 +235,8 @@ SHOWN: dict[str, Shown] = {
     "request_line_shipped": Shown(R, "shipped the vials of {subject}", REQUEST),
     "request_shipment_prepared": Shown(R, "prepared the shipment of {subject}", REQUEST),
     "request_shipment_withdrawn": Shown(R, "withdrew the prepared shipment of {subject}", REQUEST),
+    # The reference is the authority's and names no person (#172).
+    "border_notice_recorded": Shown(R, "recorded the border notice of {subject}", REQUEST),
     # The document's text names the responsible person: opened by those who read requesters.
     "shipment_document_generated": Shown(RQ, "generated a shipment document", None),
 }

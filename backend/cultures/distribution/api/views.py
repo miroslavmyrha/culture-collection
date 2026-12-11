@@ -37,6 +37,7 @@ from cultures.distribution.models import (
     SignerRole,
     TransportClass,
 )
+from cultures.distribution.services import border
 from cultures.labs import selectors as labs
 from cultures.labs.access import access_of
 from cultures.labs.models import Lab
@@ -47,6 +48,7 @@ from cultures.lineage.selectors import walk_order
 from .serializers import (
     AcceptanceInputSerializer,
     ApproveInputSerializer,
+    BorderNoticeInputSerializer,
     ConfirmInputSerializer,
     DepositorAnswerInputSerializer,
     PermitEndInputSerializer,
@@ -149,6 +151,8 @@ def _shipment(values: dict[str, Any]) -> services.ShipmentInput:
         coolant=Coolant(values["coolant"]),
         coolant_kg=values["coolant_kg"],
         tracking_number=values["tracking_number"],
+        carrier_informed_on=values["carrier_informed_on"],
+        carrier_information=values["carrier_information"],
     )
 
 
@@ -358,6 +362,7 @@ class RequestViewSet(LabNested):
         "prepare_shipment": Perm.MANAGE_DISTRIBUTION,
         "confirm_shipment": Perm.MANAGE_DISTRIBUTION,
         "withdraw_shipment": Perm.MANAGE_DISTRIBUTION,
+        "border_notice": Perm.MANAGE_DISTRIBUTION,
         # Vials and their places: what the lab's vial list needs (#143).
         "vials": Perm.VIEW_STRAINS,
     }
@@ -625,6 +630,29 @@ class RequestViewSet(LabNested):
         values = _input(ConfirmInputSerializer, self, request)
         services.request_confirm_shipment(
             access=access_of(request), request=target, preparation=values["preparation"]
+        )
+        return self._detail(target)
+
+    @extend_schema(
+        request=BorderNoticeInputSerializer,
+        responses={
+            200: RequestDetailOutputSerializer,
+            (400, PROBLEM): INVALID,
+            (409, PROBLEM): STATE,
+            (422, PROBLEM): RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="border-notice")
+    def border_notice(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        target: DistributionRequest = self.get_object()
+        values = _input(BorderNoticeInputSerializer, self, request)
+        border.request_border_notice(
+            access=access_of(request),
+            request=target,
+            kind=values["kind"],
+            notified_on=values["notified_on"],
+            reference=values["reference"],
+            content=values["content"],
         )
         return self._detail(target)
 

@@ -699,6 +699,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/deposits/{public_id}/border-notice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_deposits_border_notice_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/deposits/{public_id}/reject/": {
         parameters: {
             query?: never;
@@ -1978,6 +1994,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/requests/{public_id}/border-notice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_requests_border_notice_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/requests/{public_id}/cancel/": {
         parameters: {
             query?: never;
@@ -3245,6 +3277,48 @@ export interface components {
         /** @enum {unknown} */
         BlankEnum: "";
         /**
+         * @description A notice of a border crossing owed now (#172): to the ministry before a GMO leaves (no
+         *     last day: the shipment waits for it), or to SÚJB by `last_day`, the 5th day after a VRAT or
+         *     RAT left or entered.
+         */
+        BorderDue: {
+            kind: components["schemas"]["BorderNoticeKind"];
+            /** Format: date */
+            last_day: string | null;
+        };
+        BorderNoticeInputRequest: {
+            kind: components["schemas"]["RequestBorderNoticeKind"];
+            /** Format: date */
+            notified_on: string;
+            reference: string;
+            /** @default  */
+            content: string;
+        };
+        /**
+         * @description * `ministry_gmo` - To the ministry before a GMO leaves
+         *     * `ministry_gmo_import` - To the ministry before a GMO is imported
+         *     * `sujb_export` - To SÚJB after a VRAT or RAT left
+         *     * `sujb_import` - To SÚJB after a VRAT or RAT entered
+         * @enum {string}
+         */
+        BorderNoticeKind: "ministry_gmo" | "ministry_gmo_import" | "sujb_export" | "sujb_import";
+        /** @description A recorded notice of a border crossing (#172): the recorder by the name kept on it. */
+        BorderNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly kind: components["schemas"]["BorderNoticeKind"];
+            /** Format: date */
+            readonly notified_on: string;
+            readonly reference: string;
+            readonly content: string;
+            /** Format: date */
+            readonly last_day: string | null;
+            readonly late: boolean;
+            readonly recorded_by_name: string;
+            /** Format: date-time */
+            readonly recorded_at: string;
+        };
+        /**
          * @description A box with every taken position (context `positions`, selectors.box_positions). A
          *     position missing from the list is empty.
          */
@@ -3803,6 +3877,25 @@ export interface components {
          * @enum {string}
          */
         Decision: "permit" | "deny" | "on_request";
+        /**
+         * @description A notice of this deposit from abroad (#172): to SÚJB after a VRAT or RAT entered, or to
+         *     the ministry of a GMO import with what it said.
+         */
+        DepositBorderNoticeInputRequest: {
+            /** @default sujb_import */
+            kind: components["schemas"]["DepositBorderNoticeKind"];
+            /** Format: date */
+            notified_on: string;
+            reference: string;
+            /** @default  */
+            content: string;
+        };
+        /**
+         * @description * `sujb_import` - sujb_import
+         *     * `ministry_gmo_import` - ministry_gmo_import
+         * @enum {string}
+         */
+        DepositBorderNoticeKind: "sujb_import" | "ministry_gmo_import";
         DepositDetailOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -3820,8 +3913,13 @@ export interface components {
             /** Format: date-time */
             readonly decided_at: string | null;
             readonly rejection_reason: string;
+            readonly sent_from: string;
             readonly terms: components["schemas"]["TermsOutput"];
             readonly terms_history: components["schemas"]["TermsOutput"][];
+            readonly border_notices: components["schemas"]["BorderNoticeOutput"][];
+            /** Format: date */
+            readonly border_due: string | null;
+            readonly gmo_import_open: boolean;
         };
         DepositListOutput: {
             /** Format: uuid */
@@ -3848,6 +3946,8 @@ export interface components {
             condition_note: string;
             name_as_received: string;
             depositor_passages?: number | null;
+            /** @default  */
+            sent_from: components["schemas"]["CountryCode"] | components["schemas"]["BlankEnum"];
             terms: components["schemas"]["TermsInputRequest"];
         };
         /**
@@ -5377,6 +5477,9 @@ export interface components {
             /** Format: date-time */
             readonly withdrawn_at: string | null;
             readonly withdraw_reason: string;
+            /** Format: date */
+            readonly carrier_informed_on: string | null;
+            readonly carrier_information: string;
             readonly confirm_refusal: (components["schemas"]["PreparationOutputConfirmRefusalEnum"] | components["schemas"]["NullEnum"]) | null;
         };
         /**
@@ -5681,6 +5784,12 @@ export interface components {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
+        /**
+         * @description * `ministry_gmo` - ministry_gmo
+         *     * `sujb_export` - sujb_export
+         * @enum {string}
+         */
+        RequestBorderNoticeKind: "ministry_gmo" | "sujb_export";
         RequestDetailOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -5710,6 +5819,8 @@ export interface components {
             readonly findings: components["schemas"]["Finding"][];
             readonly shipment: components["schemas"]["ShipmentOutput"] | null;
             readonly preparations: components["schemas"]["PreparationOutput"][];
+            readonly border_notices: components["schemas"]["BorderNoticeOutput"][];
+            readonly border_due: components["schemas"]["BorderDue"][];
         };
         RequestInputRequest: {
             /** Format: uuid */
@@ -6039,6 +6150,10 @@ export interface components {
             carrier: string;
             /** @default  */
             tracking_number: string;
+            /** Format: date */
+            carrier_informed_on?: string | null;
+            /** @default  */
+            carrier_information: string;
         };
         /** @description One document with its text as it was sent, for a caller who may view requesters. */
         ShipmentDocument: {
@@ -6654,6 +6769,7 @@ export interface components {
         /**
          * @description * `loss_to_report` - loss_to_report
          *     * `escape_to_notify` - escape_to_notify
+         *     * `border_notice_owed` - border_notice_owed
          *     * `deposit_received` - deposit_received
          *     * `deposit_checking` - deposit_checking
          *     * `batch_checks_missing` - batch_checks_missing
@@ -6686,7 +6802,7 @@ export interface components {
          *     * `gmo_work_stopped` - gmo_work_stopped
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "border_notice_owed" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -9453,6 +9569,91 @@ export interface operations {
                 };
             };
             /** @description Invalid input, an unknown taxon, or a risk group 4 agent (on risk_group) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description deposit_state: the deposit is no longer in the state the action starts from; terms_changed; accession_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description lab_authorisation_required: the lab holds no valid permit for a restriction's kind; reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_deposits_border_notice_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepositBorderNoticeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositDetailOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15275,6 +15476,91 @@ export interface operations {
                 };
             };
             /** @description wrong_state: the request is not approved; nothing_to_approve_again: every finding was decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_requests_border_notice_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BorderNoticeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestDetailOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;

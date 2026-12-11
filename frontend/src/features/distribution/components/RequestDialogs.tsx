@@ -442,6 +442,8 @@ const SHIP_FIELDS = [
   'responsible_phone',
   'carrier',
   'tracking_number',
+  'carrier_informed_on',
+  'carrier_information',
 ] as const
 
 const SHIP_DEFAULTS: ShipForm = {
@@ -455,6 +457,8 @@ const SHIP_DEFAULTS: ShipForm = {
   responsible_phone: '',
   carrier: '',
   tracking_number: '',
+  carrier_informed_on: '',
+  carrier_information: '',
 }
 
 /** The words of the one-step shipment and of step 1 of a regulated one (#89). */
@@ -488,6 +492,8 @@ const shipBody = (values: ShipValues) => ({
   responsible_phone: values.responsible_phone.trim(),
   carrier: values.carrier,
   tracking_number: values.tracking_number,
+  carrier_informed_on: values.carrier_informed_on || null,
+  carrier_information: values.carrier_information,
 })
 
 type ShipFieldsProps = {
@@ -578,6 +584,21 @@ function PackageFields({ register, errors }: Pick<ShipFieldsProps, 'register' | 
       />
       <TextField label="Carrier" autoComplete="off" error={errors.carrier?.message} {...register('carrier')} />
       <TextField label="Tracking number" autoComplete="off" error={errors.tracking_number?.message} {...register('tracking_number')} />
+      <TextField
+        label="Carrier informed on"
+        hint="For a VRAT: the day the carrier was told the nature of the goods and their safe handling (act 281/2002 Sb., § 13 i)). YYYY-MM-DD."
+        autoComplete="off"
+        error={errors.carrier_informed_on?.message}
+        {...register('carrier_informed_on')}
+      />
+      <TextField
+        label="How informing the carrier is documented"
+        hint="For a VRAT. Name no person."
+        multiline
+        minRows={2}
+        error={errors.carrier_information?.message}
+        {...register('carrier_information')}
+      />
     </>
   )
 }

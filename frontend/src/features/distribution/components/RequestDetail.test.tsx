@@ -26,8 +26,9 @@ const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const REQUEST_ID = '00000000-0000-4000-8000-0000000000a1'
 const DETAIL = '/api/v1/labs/{lab_public_id}/requests/{public_id}/'
 const VIALS = '/api/v1/labs/{lab_public_id}/requests/{public_id}/vials/'
-const ACTION = (name: 'approve' | 'approve-again' | 'reject' | 'cancel' | 'ship' | 'prepare-shipment' | 'confirm-shipment' | 'withdraw-shipment') =>
-  `/api/v1/labs/{lab_public_id}/requests/{public_id}/${name}/` as const
+const ACTION = (
+  name: 'approve' | 'approve-again' | 'reject' | 'cancel' | 'ship' | 'prepare-shipment' | 'confirm-shipment' | 'withdraw-shipment' | 'border-notice',
+) => `/api/v1/labs/{lab_public_id}/requests/{public_id}/${name}/` as const
 
 function signedIn(role: 'viewer' | 'technician' | 'curator' | 'manager' = 'curator') {
   mockApi('get', '/api/v1/auth/me/', makeMe())
@@ -570,6 +571,8 @@ describe('the request page', () => {
         responsible_phone: '+420 555 000 111',
         carrier: 'Example Courier',
         tracking_number: '',
+        carrier_informed_on: null,
+        carrier_information: '',
       })
       expect(await screen.findByText(/Shipped by curator on 2026-10-22\./)).toBeInTheDocument()
       // Found once the dialog has faded out and the page is no longer hidden behind it.
@@ -729,6 +732,8 @@ describe('the request page', () => {
           responsible_phone: '+420 555 000 111',
           carrier: 'Example Courier',
           tracking_number: '',
+          carrier_informed_on: null,
+          carrier_information: '',
         })
         expect(await screen.findByText(/The shipment was prepared by curator on 2026-10-21 and waits for a second person/)).toBeInTheDocument()
         expect(screen.getByText('You prepared this shipment, so a different person confirms it.')).toBeInTheDocument()
@@ -954,5 +959,78 @@ describe('a finding that arose after the approval (#263)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm the shipment' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Withdraw the prepared shipment' })).toBeInTheDocument()
+  })
+})
+
+describe('the notices of a border crossing (#172)', () => {
+  const notice = {
+    public_id: '00000000-0000-4000-8000-0000000000d1',
+    kind: 'sujb_export' as const,
+    notified_on: '2026-10-29',
+    reference: 'SUJB/2026/7',
+    content: '',
+    last_day: '2026-10-27',
+    late: true,
+    recorded_by_name: 'Martin Ukázkový',
+    recorded_at: '2026-10-29T08:00:00Z',
+  }
+
+  it('shows the notice to SÚJB owed with its last day, and a manager records it, shown late', async () => {
+    signedIn('manager')
+    mockApi('get', DETAIL, request({ status: 'shipped', border_due: [{ kind: 'sujb_export', last_day: '2026-10-27' }] }))
+    open()
+    const section = await screen.findByRole('region', { name: 'Border crossing' })
+    expect(section).toHaveTextContent('Owed: the notice to SÚJB, by 2026-10-27 (act 281/2002 Sb., § 14(5), § 17b(1)).')
+    const user = userEvent.setup()
+    await user.click(within(section).getByRole('button', { name: 'Record the notice to SÚJB' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Record the notice to SÚJB' })
+    expect(within(dialog).queryByRole('textbox', { name: 'What the notice said' })).not.toBeInTheDocument()
+    const calls = mockApi('post', ACTION('border-notice'), request({ status: 'shipped', border_notices: [notice] }))
+    const day = within(dialog).getByRole('textbox', { name: 'Notified on' })
+    await user.clear(day)
+    await user.type(day, '2026-10-29')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reference' }), 'SUJB/2026/7')
+    await user.click(within(dialog).getByRole('button', { name: 'Record the notice' }))
+    await waitFor(() => expect(calls[0]?.body).toEqual({ kind: 'sujb_export', notified_on: '2026-10-29', reference: 'SUJB/2026/7', content: '' }))
+    expect(
+      await screen.findByText(
+        'Notice to SÚJB after a VRAT or RAT left (act 281/2002 Sb., § 14(5), § 17b(1)): notified on 2026-10-29, reference SUJB/2026/7, recorded by Martin Ukázkový. Late: the last day was 2026-10-27.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('asks what the notice to the ministry said before it is sent', async () => {
+    signedIn('manager')
+    mockApi('get', DETAIL, request({ status: 'approved', border_due: [{ kind: 'ministry_gmo', last_day: null }] }))
+    open()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Record the notice to the ministry' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Record the notice to the ministry' })
+    const calls = mockApi('post', ACTION('border-notice'), request({ status: 'approved' }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reference' }), 'MZP/1')
+    await user.click(within(dialog).getByRole('button', { name: 'Record the notice' }))
+    const content = within(dialog).getByRole('textbox', { name: 'What the notice said' })
+    await waitFor(() =>
+      expect(content).toHaveAccessibleDescription(
+        expect.stringContaining('Say what the notice told the ministry: the GMOs, their quantity and the exit point'),
+      ),
+    )
+    expect(calls).toHaveLength(0)
+  })
+
+  it('shows a viewer what is owed and offers no record', async () => {
+    signedIn('viewer')
+    mockApi('get', DETAIL, request({ status: 'shipped', border_due: [{ kind: 'sujb_export', last_day: '2026-10-27' }] }))
+    open()
+    const section = await screen.findByRole('region', { name: 'Border crossing' })
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('shows no section when nothing crosses the border', async () => {
+    signedIn('manager')
+    mockApi('get', DETAIL, request({ status: 'shipped' }))
+    open()
+    await screen.findByRole('region', { name: 'Strains' })
+    expect(screen.queryByRole('region', { name: 'Border crossing' })).not.toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { type FieldErrors, FormProvider, useController, useForm, type UseFormRegister, useWatch } from 'react-hook-form'
 import { useUnsavedGuard } from '@/components/UnsavedGuard'
 import { Alert, Box, Button, SelectField, Stack, TextField, Typography } from '@/components/ui'
@@ -22,11 +22,12 @@ import {
 import { DepositorDialog } from './DepositorDialog'
 import { DepositorField } from './DepositorField'
 import { TERMS_FIELDS, TermsFields } from './TermsFields'
+import { countryOptions } from '@/lib/countries'
 import { today } from '@/lib/dates'
 
 type Props = { labId: string; onReceived: (deposit: Deposit) => void }
 
-const FIELDS = ['depositor', 'received_on', 'condition', 'condition_note', 'name_as_received', 'depositor_passages', ...TERMS_FIELDS] as const
+const FIELDS = ['depositor', 'received_on', 'sent_from', 'condition', 'condition_note', 'name_as_received', 'depositor_passages', ...TERMS_FIELDS] as const
 
 const defaults = (): ReceiveForm => ({
   depositor: null,
@@ -35,6 +36,7 @@ const defaults = (): ReceiveForm => ({
   condition_note: '',
   name_as_received: '',
   depositor_passages: '',
+  sent_from: '',
   terms: emptyTerms(),
 })
 
@@ -47,6 +49,7 @@ function receiptBody(values: ReceiveValues, depositor: Depositor) {
     condition_note: values.condition_note,
     name_as_received: values.name_as_received,
     depositor_passages: values.depositor_passages === '' ? null : Number(values.depositor_passages),
+    sent_from: values.sent_from,
     terms: termsBody(values.terms),
   }
 }
@@ -58,9 +61,18 @@ type ReceiptProps = { register: UseFormRegister<ReceiveForm>; errors: FieldError
 
 /** What came and in what state: the date, the name as received, the condition and its note, the passages. */
 function ReceiptFields({ register, errors, condition }: ReceiptProps) {
+  // Required: the empty first choice asks for one instead of saying "Unknown".
+  const countries = useMemo(() => [{ value: '', label: 'Choose a country' }, ...countryOptions().filter((o) => o.value !== '')], [])
   return (
     <>
       <TextField label="Received on" hint="YYYY-MM-DD" autoComplete="off" error={errors.received_on?.message} {...register('received_on')} />
+      <SelectField
+        label="Sent from"
+        hint="Required, the Czech Republic too. A VRAT, RAT or GMO from abroad owes its authority a notice."
+        options={countries}
+        error={errors.sent_from?.message}
+        {...register('sent_from')}
+      />
       <TextField
         label="Name as received"
         hint="As the depositor gave it. The strain keeps it unchanged."

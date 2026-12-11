@@ -67,6 +67,7 @@ async function receive(page: Page, name: string) {
     received_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
     condition: 'intact',
     name_as_received: name,
+    sent_from: 'CZ',
     terms,
   }
   const deposit = await call(page, `/api/v1/labs/${lab}/deposits/`, body)

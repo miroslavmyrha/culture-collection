@@ -131,3 +131,16 @@ export function useRejectDeposit(labId: string, depositId: string) {
     onSuccess: (deposit) => settleDeposit(qc, labId, deposit),
   })
 }
+
+/** The notice to SÚJB a VRAT or RAT from abroad owes (#172), within 5 days after it came. */
+export function useRecordImportNotice(labId: string, depositId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: Schemas['DepositBorderNoticeInputRequest']) => {
+      await ensureCsrf()
+      return unwrap(api.POST('/api/v1/labs/{lab_public_id}/deposits/{public_id}/border-notice/', { ...one(labId, depositId), body }))
+    },
+    meta: { handlesError: true },
+    onSuccess: (deposit) => settleDeposit(qc, labId, deposit),
+  })
+}

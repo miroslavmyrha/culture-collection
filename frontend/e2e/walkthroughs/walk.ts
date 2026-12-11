@@ -309,7 +309,7 @@ export async function receivedDeposit(page: Page, lab: string, name: string) {
     country_of_origin: 'CZ',
     uses: USES.map((use) => ({ use, decision: use === 'research_commercial' ? 'on_request' : 'permit' })),
   }
-  const body = { depositor: field(depositor, 'public_id'), received_on: today(), condition: 'intact', name_as_received: name, terms }
+  const body = { depositor: field(depositor, 'public_id'), received_on: today(), condition: 'intact', name_as_received: name, sent_from: 'CZ', terms }
   return field(await api(page, lab, 'deposits/', body), 'public_id')
 }
 
@@ -513,7 +513,14 @@ export async function supplyStrain(page: Page, lab: string, name: string, taxon:
   const mta = rows(await api(page, lab, 'mta-templates/')).find((t) => t.code === 'STD' && t.version === 2)
   const terms = { mta: field(mta, 'public_id'), abs_scope: 'not_in_scope', country_of_origin: 'CZ', uses: USES.map((use) => ({ use, decision: 'permit' })) }
   const deposit = field(
-    await api(page, lab, 'deposits/', { depositor: field(depositor, 'public_id'), received_on: today(), condition: 'intact', name_as_received: name, terms }),
+    await api(page, lab, 'deposits/', {
+      depositor: field(depositor, 'public_id'),
+      received_on: today(),
+      condition: 'intact',
+      name_as_received: name,
+      sent_from: 'CZ',
+      terms,
+    }),
     'public_id',
   )
   await api(page, lab, `deposits/${deposit}/start-check/`, {})

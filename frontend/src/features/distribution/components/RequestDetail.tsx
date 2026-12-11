@@ -29,6 +29,7 @@ import {
   WithdrawnSection,
 } from './RequestSections'
 import { PackageFacts } from './requestParts'
+import { BorderSection } from './BorderNotices'
 import { useDialogSlot } from '@/lib/dialog'
 import { DetailUnavailable } from '@/components/DetailUnavailable'
 
@@ -85,6 +86,7 @@ export function RequestDetail({ labId, requestId, role, renderVials }: Props) {
       <DecisionSection request={r} role={role} onShow={show} />
       <PreparedSection request={r} />
       <ShipmentSections labId={labId} request={r} role={role} />
+      <BorderSection labId={labId} request={r} role={role} />
       <WithdrawnSection request={r} />
 
       {/* Mounted until they have faded out, so onExited can place the focus. */}

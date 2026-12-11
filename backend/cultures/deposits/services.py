@@ -47,6 +47,7 @@ from cultures.biosafety.models import RegulatoryListEntry
 from cultures.biosafety.policy import permit_today
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, DomainError, NotFound, RuleViolation
+from cultures.distribution.services import border
 from cultures.labs.access import Access
 from cultures.labs.locks import lock_lab, require_committed
 from cultures.labs.models import Lab
@@ -145,6 +146,10 @@ class NewDeposit:
     terms: TermsInput
     condition_note: str = ""
     depositor_passages: int | None = None
+    # #172: the country it was sent from (ISO 3166-1 alpha-2), empty when not recorded.
+    sent_from: str = ""  # required (ISO 3166-1): an empty one is refused, except below
+    # A row of the former catalogue (#70): material that came before #172 may keep no country.
+    from_former_catalogue: bool = False
 
 
 @dataclass(frozen=True)
@@ -479,6 +484,15 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
     note = data.condition_note.strip()
     if data.condition != Condition.INTACT and not note:
         raise InvalidDeposit("Say what was wrong with it.", attr="condition_note")
+    # #172, decision of 2026-12-09: every new deposit says where it was sent from, the Czech
+    # Republic too; only deposits from before #172 keep it empty.
+    unrecorded = not data.sent_from and data.from_former_catalogue
+    if data.sent_from not in COUNTRY_CODES and not unrecorded:
+        raise InvalidDeposit(
+            "Choose the country it was sent from: a VRAT, RAT or GMO from abroad owes its"
+            " authority a notice.",
+            attr="sent_from",
+        )
     terms = _checked_terms(data.terms)
     with audited_atomic():
         locked_lab = lock_lab(lab.pk)
@@ -497,6 +511,7 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
             condition_note=note,
             name_as_received=name,
             depositor_passages=data.depositor_passages,
+            sent_from=data.sent_from,
         )
         added = _add_terms(deposit, terms, version=1, reason="")
         record_event(
@@ -512,6 +527,7 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
                     "condition_note": [None, note],
                     "name_as_received": [None, name],
                     "depositor_passages": [None, data.depositor_passages],
+                    "sent_from": [None, data.sent_from],
                     "terms": [
                         None,
                         {"version": 1, "public_id": str(added.public_id), **_terms_values(terms)},
@@ -605,6 +621,8 @@ def deposit_accept(*, access: Access, deposit: Deposit, facts: StrainFacts) -> D
     the strain service, and the material as received becomes its passage 0."""
     with audited_atomic():
         locked = _locked_deposit(access, deposit, DepositStatus.CHECKING)
+        # #172: a GMO from abroad only after its notice to the ministry (act 78/2004 Sb., § 25(5)).
+        border.check_gmo_import_notice(locked, facts.restrictions)
         lab = Lab.objects.get(pk=locked.lab_id)
         strain = strains.strain_create(
             access=access,

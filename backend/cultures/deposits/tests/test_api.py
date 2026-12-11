@@ -50,6 +50,7 @@ def receipt(depositor: Depositor, **changes: Any) -> dict[str, Any]:
         "condition_note": "cracked ampoule",
         "name_as_received": "Testella exempli K3",
         "depositor_passages": 4,
+        "sent_from": "CZ",
         "terms": terms_body(),
         **changes,
     }
@@ -97,6 +98,11 @@ def test_a_curator_takes_a_deposit_from_receipt_to_a_strain(
         "depositor_passages": 4,
         "decided_at": None,
         "rejection_reason": "",
+        # #172: sent from the Czech Republic, so no notice is owed.
+        "sent_from": "CZ",
+        "border_notices": [],
+        "border_due": None,
+        "gmo_import_open": False,
         "terms": body["terms_history"][0],
         "terms_history": [
             {
@@ -168,6 +174,9 @@ def test_the_input_names_no_lab_status_strain_or_version(
         ({"condition": "melted"}, "invalid_choice", "condition"),
         ({"condition_note": ""}, "invalid", "condition_note"),
         ({"name_as_received": ""}, "blank", "name_as_received"),
+        # #172, decision of 2026-12-09: every new deposit says where it was sent from.
+        ({"sent_from": ""}, "invalid", "sent_from"),
+        ({"sent_from": "XX"}, "invalid_choice", "sent_from"),
         ({"received_on": "2999-01-01"}, "invalid", "received_on"),
         ({"terms": terms_body(abs_scope="in_scope")}, "invalid", "terms.ircc"),
         ({"terms": terms_body(uses=[])}, "invalid", "terms.uses"),
@@ -195,6 +204,20 @@ def test_receipt_errors_name_their_field(
         post(curator, DEPOSITS_URL, {**receipt(depositor), **changes}), 400, "invalid", attr=attr
     )
     assert field_code(body, attr) == code
+    assert not Deposit.objects.exists()
+
+
+@pytest.mark.rule("R-BORDER-02")
+def test_a_receipt_without_its_country_is_refused_with_the_fields_words(
+    *, curator: User, depositor: Depositor
+) -> None:
+    body = receipt(depositor)
+    del body["sent_from"]
+    problem = assert_problem(post(curator, DEPOSITS_URL, body), 400, "invalid", attr="sent_from")
+    assert problem["errors"][0]["detail"] == (
+        "Choose the country it was sent from: a VRAT, RAT or GMO from abroad owes its authority"
+        " a notice."
+    )
     assert not Deposit.objects.exists()
 
 

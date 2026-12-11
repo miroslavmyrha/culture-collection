@@ -22,6 +22,7 @@ from cultures.deposits.models import Contact, Deposit, DepositTerms, MtaTemplate
 from cultures.deposits.tests.support import DUAL_USE, terms
 from cultures.distribution import policy, services
 from cultures.distribution.models import (
+    BorderNoticeKind,
     LinePermit,
     PermitKind,
     RequestCounter,
@@ -31,6 +32,7 @@ from cultures.distribution.models import (
     ReservationEnd,
     VialReservation,
 )
+from cultures.distribution.services import border
 from cultures.labs.access import access_for
 from cultures.labs.models import Lab, Membership
 from cultures.labs.permissions import Role
@@ -806,8 +808,38 @@ SCENARIOS: dict[str, Callable[..., object]] = {
     "request_withdraw_shipment": lambda a, f: services.request_withdraw_shipment(
         access=a, request=f["awaiting"], reason="r"
     ),
+    "request_border_notice": lambda a, f: border.request_border_notice(
+        access=a,
+        request=f["gmo_abroad"],
+        kind=BorderNoticeKind.MINISTRY_GMO,
+        notified_on=permit_today(),
+        reference="MZP/1",
+        content="1 vial, exit at Rozvadov.",
+    ),
+    "deposit_border_notice": lambda a, f: border.deposit_border_notice(
+        access=a, deposit=f["rat_import"], notified_on=permit_today(), reference="SUJB/1"
+    ),
 }
-NOT_A_WRITE = {"document_type", "normalised"}
+NOT_A_WRITE = {
+    "document_type",
+    "normalised",
+    # #172: the checks and the reads of the border notices; they write nothing.
+    "abroad",
+    "gmo_leaves_from",
+    "check_gmo_notice",
+    "carrier_needed",
+    "check_carrier_input",
+    "check_carrier_informed",
+    "exports_owed",
+    "imports_owed",
+    "crossed_on",
+    "sujb_last_day",
+    "request_due",
+    "deposit_due",
+    "gmo_import_last_day",
+    "check_gmo_import_notice",
+    "gmo_import_open",
+}
 # The deaccession's step (#20): no role check of its own, written under the locks of
 # strains.services; its effects are tested in test_deaccession.py.
 STRAIN_STEPS = {"requests_cancel_for_deaccession_locked"}

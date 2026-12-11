@@ -22,6 +22,7 @@ from cultures.strains.models import Strain
 from cultures.strains.selectors import regulating_restrictions
 
 from .models import (
+    BorderNotice,
     DistributionRequest,
     Document,
     LinePermit,
@@ -230,6 +231,11 @@ def request_detail(*, access: Access, lab: Lab) -> QuerySet[DistributionRequest]
                     "responsible", "prepared_by", "withdrawn_by"
                 ).order_by("-prepared_at", "-pk"),
                 to_attr="preparation_list",
+            ),
+            Prefetch(
+                "border_notices",
+                queryset=BorderNotice.objects.order_by("recorded_at", "pk"),
+                to_attr="border_notice_list",
             ),
         )
     )

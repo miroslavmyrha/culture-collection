@@ -63,6 +63,12 @@ test('a curator receives, checks and accepts a deposit by keyboard, and finds th
   await page.keyboard.press('Tab')
   await expect(form.getByRole('textbox', { name: 'Received on' })).toBeFocused()
   await page.keyboard.press('Tab')
+  // #172: the country it was sent from, required; typing picks it in the native select.
+  const sentFrom = form.getByRole('combobox', { name: 'Sent from' })
+  await expect(sentFrom).toBeFocused()
+  await page.keyboard.type('Czechia')
+  await expect(sentFrom).toHaveValue('CZ')
+  await page.keyboard.press('Tab')
   await page.keyboard.type(`B. subtilis e2e ${RUN}`)
   await page.keyboard.press('Tab')
   await expect(form.getByRole('combobox', { name: 'Condition on arrival' })).toHaveValue('intact')
@@ -190,6 +196,7 @@ async function receiveAndCheck(page: Page, name: string) {
       received_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
       condition: 'intact',
       name_as_received: asReceived,
+      sent_from: 'CZ',
       terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
     }
     const created: { public_id: string } = await (await fetch(`/api/v1/labs/${lab}/deposits/`, { method: 'POST', headers, body: JSON.stringify(body) })).json()
