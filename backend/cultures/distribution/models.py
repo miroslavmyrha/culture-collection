@@ -18,6 +18,8 @@ submitted, then approved, rejected or cancelled. Its lines name a strain, a numb
 the terms and MTA version the request was entered under (pinned). The policy (policy.py) decides
 on them; approval writes the permits each line was approved against and reserves one vial per
 row, only from lineage.selectors.distributable(). Stock stays a query: there is no counter.
+Where a line's terms leave the request's use on request to the depositor, the depositor's answer
+is recorded on the line (#144): a yes lets the line pass that gate, a no rejects the request.
 
 A shipment (#88) sends all the vials an approved request reserved, at once: the transport class
 a person decided with its basis, the packing, the coolant, the responsible person (a contact),
@@ -53,6 +55,7 @@ COUNTER_UNIQUE = "distribution_counter_lab_year_uniq"
 LINE_STRAIN_UNIQUE = "distribution_line_request_strain_uniq"
 ACCEPTANCE_UNIQUE = "distribution_acceptance_request_mta_uniq"
 LINE_PERMIT_UNIQUE = "distribution_linepermit_line_permit_uniq"
+FINDING_DECISION_UNIQUE = "distribution_findingdecision_request_key_uniq"
 ONE_OPEN_RESERVATION = "distribution_reservation_one_open_per_vial"
 
 TRIMMED = r"^\S(.*\S)?$"
@@ -173,15 +176,21 @@ class PermitKind(models.TextChoices):
     SUJB_RAT_NOTICE = "sujb_rat_notice", "Notice to SÚJB of handling risky agents (RAT)"
     SUJB_EXCEPTION = "sujb_exception", "SÚJB decision allowing a VRAT to a non-holder"
     PLANT_HEALTH_LOA = "plant_health_loa", "Letter of Authority for a quarantine pest"
+    PLANT_HEALTH_ISOLATION = (
+        "plant_health_isolation",
+        "Authorisation of an isolation facility for quarantine pests",
+    )
     GMO_CONTAINED_USE = "gmo_contained_use", "Authorisation for contained use of GMOs"
     PATHOGEN_WORK_PERMIT = "pathogen_work_permit", "Permit to work with pathogens"
 
 
 K = PermitKind
 # These name the agents or pests they cover, as written on them: the policy reads the strain's
-# taxon there (act 281/2002 Sb., § 11(3) fixes the kinds in a VRAT permit; 2019/829 Annex II
-# Part A names the pest).
-NAMES_AGENTS: frozenset[PermitKind] = frozenset({K.SUJB_VRAT, K.SUJB_EXCEPTION, K.PLANT_HEALTH_LOA})
+# taxon there (act 281/2002 Sb., § 11(3) fixes the kinds in a VRAT permit; § 17a(3) a) the kind
+# of agent in a RAT notice; 2019/829 Annex II Part A names the pest).
+NAMES_AGENTS: frozenset[PermitKind] = frozenset(
+    {K.SUJB_VRAT, K.SUJB_RAT_NOTICE, K.SUJB_EXCEPTION, K.PLANT_HEALTH_LOA}
+)
 
 
 class RecipientPermit(PublicModel):
@@ -509,6 +518,33 @@ class LinePermit(models.Model):
         return f"{self.line_id}: {self.permit_id}"
 
 
+class FindingDecision(models.Model):
+    """A finding that asks for a manager, decided for a request: at its approval, or at a second
+    approval when the finding arose after the first (#263, R-DIST-03). Never changed; the
+    shipment refuses while a manager finding stands that no row decided. `key` is the finding's
+    code, with its line's public id when the finding is of one line."""
+
+    # No index of its own: the unique (request, key) leads with it.
+    request = models.ForeignKey(
+        DistributionRequest, on_delete=models.PROTECT, related_name="finding_decisions",
+        db_index=False,
+    )  # fmt: skip
+    key = models.CharField(max_length=120)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField()
+    reason = models.TextField(blank=True)  # a manager's decision names it; a curator's has none
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["request", "key"], name=FINDING_DECISION_UNIQUE),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.request_id}: {self.key}"
+
+
 class SignerRole(models.TextChoices):
     RESPONSIBLE_SCIENTIST = "responsible_scientist", "Responsible scientist"
     HEAD_OF_INSTITUTION = "head_of_institution", "Head of the institution or department"
@@ -548,6 +584,45 @@ class MtaAcceptance(PublicModel):
 
     def __str__(self) -> str:
         return f"acceptance {self.public_id}"
+
+
+class DepositorAnswer(PublicModel):
+    """What the depositor answered for one line whose pinned terms leave the request's use on
+    request to the depositor (#144, ADR 0008 amendment of 2026-10-28): yes or no, the Czech day
+    the depositor gave it, and the evidence, a document (the letter or e-mail as a file) and/or
+    a note. Recorded by a curator or a manager while the request waits for a decision, once per
+    line, never changed (the trigger). A yes lets the line pass that gate; a no rejects the
+    request in the same transaction, with the answer as the reason."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+")
+    line = models.OneToOneField(
+        RequestLine, on_delete=models.PROTECT, related_name="depositor_answer"
+    )
+    agreed = models.BooleanField()
+    answered_on = models.DateField()
+    # What the depositor said, in words a person can check. Names no person.
+    note = models.TextField(blank=True)
+    document = models.ForeignKey(
+        Document, on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField()
+
+    objects = LabScopedQuerySet["DepositorAnswer"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=Q(note__regex=r"\S") | Q(document__isnull=False),
+                name="distribution_depositoranswer_has_evidence",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"depositor answer {self.public_id}"
 
 
 class ReservationEnd(models.TextChoices):
@@ -606,11 +681,14 @@ class VialReservation(PublicModel):
 
 class TransportClass(models.TextChoices):
     """What the shipper decided the package is (WHO transport guidance 2025-2026, 4 and 5; RID
-    and ADR 2.2.62). This collection ships only these two (ADR 0009 amendment of 2026-10-20):
-    Category A (UN 2814, UN 2900) and GMOs as UN 3245 are refused, never recorded."""
+    and ADR 2.2.62). Category A (UN 2814, UN 2900) is refused, never recorded (ADR 0009
+    amendment of 2026-10-20). UN 3245 is recorded for a request with a GMO line only (#173):
+    study s10 reads a genetically modified micro-organism that is not an infectious substance
+    into UN 3245, and services.shipment._check_gmo holds the pair together."""
 
     NOT_SUBJECT = "not_subject", "Not subject to the dangerous goods rules (exempt)"
     UN3373 = "un3373", "UN 3373, Biological substance, Category B"
+    UN3245 = "un3245", "UN 3245, Genetically modified micro-organisms"
 
 
 class ClassificationBasis(models.TextChoices):
@@ -620,10 +698,15 @@ class ClassificationBasis(models.TextChoices):
     EXEMPT_INACTIVATED = "exempt_inactivated", "Exempt: neutralised or inactivated"
     INDICATIVE_LIST = "indicative_list", "Not on the indicative list of Category A"
     PROFESSIONAL_JUDGEMENT = "professional_judgement", "Professional judgement"
+    GMO_NOT_INFECTIOUS = (
+        "gmo_not_infectious",
+        "A genetically modified micro-organism that is not an infectious substance",
+    )
 
 
-# The bases each class may rest on: an exemption is never Category B, and the reasons for
-# Category B never make a package exempt. The check constraint and the service read this.
+# The bases each class may rest on: an exemption is never Category B, the reasons for Category B
+# never make a package exempt, and UN 3245 rests on the one statement that sends a GMO there.
+# The check constraint and the service read this.
 BASES: dict[TransportClass, frozenset[ClassificationBasis]] = {
     TransportClass.NOT_SUBJECT: frozenset(
         {ClassificationBasis.EXEMPT_NON_PATHOGENIC, ClassificationBasis.EXEMPT_INACTIVATED}
@@ -631,6 +714,7 @@ BASES: dict[TransportClass, frozenset[ClassificationBasis]] = {
     TransportClass.UN3373: frozenset(
         {ClassificationBasis.INDICATIVE_LIST, ClassificationBasis.PROFESSIONAL_JUDGEMENT}
     ),
+    TransportClass.UN3245: frozenset({ClassificationBasis.GMO_NOT_INFECTIOUS}),
 }
 
 
@@ -660,6 +744,10 @@ def package_constraints() -> list[models.BaseConstraint]:
             | Q(
                 transport_class=TransportClass.UN3373,
                 classification_basis__in=BASES[TransportClass.UN3373],
+            )
+            | Q(
+                transport_class=TransportClass.UN3245,
+                classification_basis__in=BASES[TransportClass.UN3245],
             ),
             name="%(app_label)s_%(class)s_class_and_basis",
         ),
@@ -754,6 +842,11 @@ class ShipmentPreparation(Package):
     withdrawn_at = models.DateTimeField(null=True, blank=True)
     # Why it was withdrawn. Names nobody.
     withdraw_reason = models.TextField(blank=True)
+    # #172: the carrier of a VRAT is told the nature of the goods and their safe handling, and
+    # that is documented (act 281/2002 Sb., § 13 i)): the Czech day it was done and how it is
+    # documented, in words. Both or neither; required for a VRAT shipment.
+    carrier_informed_on = models.DateField(null=True, blank=True)
+    carrier_information = models.TextField(blank=True, default="", db_default="")
 
     objects = LabScopedQuerySet["ShipmentPreparation"].as_manager()
 
@@ -780,6 +873,11 @@ class ShipmentPreparation(Package):
             models.CheckConstraint(
                 condition=Q(withdrawn_at__isnull=True) | Q(withdrawn_at__gte=F("prepared_at")),
                 name="distribution_preparation_withdrawn_after_prepared",
+            ),
+            models.CheckConstraint(
+                condition=Q(carrier_informed_on__isnull=True, carrier_information="")
+                | Q(carrier_informed_on__isnull=False, carrier_information__regex=TRIMMED),
+                name="distribution_preparation_carrier_information_complete",
             ),
         ]
 
@@ -893,3 +991,131 @@ class ShipmentDocument(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.kind} {self.public_id}"
+
+
+class BorderNoticeKind(models.TextChoices):
+    """The notices when regulated material crosses the Czech border (#172). Every foreign
+    recipient or sender counts, EU states included (Mirek's decision of 2026-12-08; Q-SUJB-6,
+    Q-MZP-3)."""
+
+    # Act 78/2004 Sb., § 25(5): the ministry, at the latest 5 days before a GMO leaves.
+    MINISTRY_GMO = "ministry_gmo", "To the ministry before a GMO leaves"
+    # ... and at the latest 5 days before a GMO deposited from abroad comes (decision of
+    # 2026-12-09): recorded on the deposit, marked late when made fewer than 5 days before.
+    MINISTRY_GMO_IMPORT = "ministry_gmo_import", "To the ministry before a GMO is imported"
+    # Act 281/2002 Sb., § 14(5) and § 17b(1): SÚJB, within 5 days after a VRAT or RAT left
+    SUJB_EXPORT = "sujb_export", "To SÚJB after a VRAT or RAT left"
+    # ... or entered.
+    SUJB_IMPORT = "sujb_import", "To SÚJB after a VRAT or RAT entered"
+
+
+BORDER_NOTICE_ONE_PER_REQUEST = "distribution_bordernotice_one_per_kind_and_request"
+BORDER_NOTICE_ONE_PER_DEPOSIT = "distribution_bordernotice_one_per_kind_and_deposit"
+
+
+class BorderNotice(PublicModel):
+    """That a notice of a border crossing was made (#172): its Czech day, the authority's
+    reference and, to the ministry, what it said (the kind and quantity of the GMOs and the
+    expected exit or entry point, act 78/2004 Sb., § 25(5)). One per kind and request or deposit.
+    A notice to SÚJB keeps the last day it was due (the 5th day after the crossing,
+    policy.period_end), one to the ministry of an import the last day it could be made (5 days
+    before the receipt), and both whether it came later: a late one is recorded and marked,
+    never refused. Added once,
+    never changed or deleted (the trigger); the recorder's name is kept on the row (#351)."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=20, choices=BorderNoticeKind.choices)
+    request = models.ForeignKey(
+        DistributionRequest,
+        on_delete=models.PROTECT,
+        related_name="border_notices",
+        null=True,
+        blank=True,
+    )
+    deposit = models.ForeignKey(
+        "deposits.Deposit", on_delete=models.PROTECT, related_name="+", null=True, blank=True
+    )
+    notified_on = models.DateField()
+    # The reference the authority gave the notice. Names no person.
+    reference = models.CharField(max_length=100)
+    # To the ministry: what the notice said. Names no person.
+    content = models.TextField(blank=True)
+    # To SÚJB and to the ministry of an import: the last day the notice was due, and whether it
+    # was made after it.
+    last_day = models.DateField(null=True, blank=True)
+    late = models.BooleanField(default=False)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_by_name = models.CharField(max_length=301)
+    recorded_at = models.DateTimeField()
+
+    objects = LabScopedQuerySet["BorderNotice"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["kind", "request"],
+                condition=Q(request__isnull=False),
+                name=BORDER_NOTICE_ONE_PER_REQUEST,
+            ),
+            models.UniqueConstraint(
+                fields=["kind", "deposit"],
+                condition=Q(deposit__isnull=False),
+                name=BORDER_NOTICE_ONE_PER_DEPOSIT,
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=BorderNoticeKind.values),
+                name="distribution_bordernotice_kind_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    kind__in=[BorderNoticeKind.MINISTRY_GMO, BorderNoticeKind.SUJB_EXPORT],
+                    request__isnull=False,
+                    deposit__isnull=True,
+                )
+                | Q(
+                    kind__in=[BorderNoticeKind.SUJB_IMPORT, BorderNoticeKind.MINISTRY_GMO_IMPORT],
+                    request__isnull=True,
+                    deposit__isnull=False,
+                ),
+                name="distribution_bordernotice_target_of_its_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    kind=BorderNoticeKind.MINISTRY_GMO,
+                    content__regex=r"\S",
+                    last_day__isnull=True,
+                    late=False,
+                )
+                | Q(
+                    kind__in=[BorderNoticeKind.SUJB_EXPORT, BorderNoticeKind.SUJB_IMPORT],
+                    content="",
+                    last_day__isnull=False,
+                )
+                | Q(
+                    kind=BorderNoticeKind.MINISTRY_GMO_IMPORT,
+                    content__regex=r"\S",
+                    last_day__isnull=False,
+                ),
+                name="distribution_bordernotice_facts_of_its_kind",
+            ),
+            models.CheckConstraint(
+                condition=Q(last_day__isnull=True)
+                | Q(late=True, notified_on__gt=F("last_day"))
+                | Q(late=False, notified_on__lte=F("last_day")),
+                name="distribution_bordernotice_late_after_last_day",
+            ),
+            models.CheckConstraint(
+                condition=Q(reference__regex=TRIMMED),
+                name="distribution_bordernotice_reference_trimmed",
+            ),
+            models.CheckConstraint(
+                condition=Q(recorded_by_name__regex=TRIMMED),
+                name="distribution_bordernotice_recorder_named",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} notice {self.public_id}"

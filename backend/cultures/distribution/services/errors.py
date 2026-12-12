@@ -36,6 +36,11 @@ class AcceptanceExists(Conflict):
     default_detail = "An acceptance of this MTA version is recorded for this request already."
 
 
+class DepositorAnswerExists(Conflict):
+    default_code = "depositor_answer_exists"
+    default_detail = "The depositor's answer for this strain is recorded already."
+
+
 class RequestBlocked(RuleViolation):
     default_code = "request_blocked"
 
@@ -47,6 +52,18 @@ class DestinationRefused(RuleViolation):
 class ManagerRequired(Forbidden):
     default_code = "manager_approval_required"
     default_detail = "A finding on this request needs a manager's approval."
+
+
+class ApproveAgain(RuleViolation):
+    """A finding that asks for a manager arose after the approval (#263, R-DIST-03)."""
+
+    default_code = "approve_again"
+    default_detail = "A finding since the approval needs a manager: a manager approves it again."
+
+
+class NothingToApproveAgain(Conflict):
+    default_code = "nothing_to_approve_again"
+    default_detail = "Every finding of this request was decided at its approval."
 
 
 class NotEnoughVials(Conflict):
@@ -104,3 +121,14 @@ class PreparationChanged(Conflict):
 class PreparedMeanwhile(Conflict):
     default_code = "preparation_exists"
     default_detail = "Someone prepared this shipment at the same moment. Reload the request."
+
+
+class RequestAwaitsConfirmation(Conflict):
+    """#20: a strain leaves the collection only once no shipment of it waits for a second person:
+    a request awaiting confirmation is not cancelled before its preparation is withdrawn."""
+
+    default_code = "request_awaits_confirmation"
+    default_detail = (
+        "A request with this strain waits for the confirmation of its shipment: withdraw the"
+        " prepared shipment first."
+    )

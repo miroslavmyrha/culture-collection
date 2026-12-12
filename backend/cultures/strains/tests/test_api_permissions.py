@@ -1,7 +1,8 @@
 """Every action of the strain API for every caller: 401 anonymous, 404 outside the lab,
 403 for a role without the permission, success for viewer and up reading, for curator and up
-writing, and for a manager confirming the end of a restriction (#105). A refused write changes
-no row and records no event."""
+writing, and for a manager confirming the end of a restriction (#105), the deaccession of a
+regulated strain (#20) or a lower risk group (#174). A refused write changes no row and records
+no event."""
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -17,15 +18,18 @@ from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import member_of
 from cultures.strains import services
 from cultures.strains.models import (
+    DeaccessionCause,
     RestrictionEndProposal,
+    RiskGroupProposal,
     Strain,
+    StrainDeaccessionProposal,
     StrainIdentification,
     StrainRestriction,
 )
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
-from .conftest import GMO, STRAINS_URL, MakeStrain
+from .conftest import GMO, STRAINS_URL, MakeStrain, end_restriction
 
 pytestmark = pytest.mark.django_db
 
@@ -41,10 +45,20 @@ class Call:
     write: bool
     allowed: frozenset[Role] = field(default=WRITERS)
     proposed: bool = False  # acts on an open proposal to end the restriction
+    leaving: bool = False  # acts on an open proposal to deaccession the strain (#20)
+    plain: bool = False  # needs the strain not regulated: its restriction ended first (#20)
+    raised: bool = False  # needs the strain above group 1, so there is a group to lower (#174)
+    lowering: bool = False  # acts on an open proposal to lower the risk group (#174)
 
     def body(self, taxon: Taxon) -> dict[str, Any]:
         proposal = RestrictionEndProposal.objects.filter(confirmed_at=None, withdrawn_at=None)
         named = {"proposal": str(proposal.get().public_id)} if proposal.exists() else {}
+        leaving = StrainDeaccessionProposal.objects.filter(confirmed_at=None, withdrawn_at=None)
+        if leaving.exists():
+            named = {"proposal": str(leaving.get().public_id)}
+        lowering = RiskGroupProposal.objects.filter(confirmed_at=None, withdrawn_at=None)
+        if lowering.exists():
+            named = {"proposal": str(lowering.get().public_id)}
         bodies: dict[str, dict[str, Any]] = {
             "reclassify": {
                 "taxon": str(taxon.public_id),
@@ -52,15 +66,31 @@ class Call:
                 "method": "m",
                 "reason": "r",
             },
-            "risk_group": {"risk_group": 2, "reason": "reassessed"},
+            "risk_group": {
+                "risk_group": 2,
+                "basis": "NV 361/2007 Sb., Příloha 7",
+                "reason": "reassessed",
+            },
+            "growth": {"temperature_low_c": 30, "atmosphere": "aerobic", "reason": "sheet"},
             "add_restriction": {
                 "kind": "cz_rat",
-                "reference": "Příloha 2, bod 3",
+                "reference": "annex-2 I.II 3",
                 "reason": "listed",
             },
+            "propose_risk_group": {
+                "risk_group": 1,
+                "basis": "NV 361/2007 Sb., Příloha 7",
+                "reason": "reassessed",
+            },
+            "confirm_risk_group": named,
+            "withdraw_risk_group": {**named, "reason": "still group 2"},
             "propose_end": {"reason": "delisted"},
             "confirm_end": named,
             "withdraw_end": {**named, "reason": "still listed"},
+            "deaccession": {"cause": "non_viable", "reason": "no growth"},
+            "propose_deaccession": {"cause": "non_viable", "reason": "no growth"},
+            "confirm_deaccession": named,
+            "withdraw_deaccession": {**named, "reason": "it grew"},
         }
         return bodies.get(self.name, {})
 
@@ -72,6 +102,23 @@ CALLS = [
     Call("terms", "get", "{strain}/terms/", write=False),
     Call("reclassify", "post", "{strain}/reclassify/", write=True),
     Call("risk_group", "post", "{strain}/risk-group/", write=True),
+    Call("propose_risk_group", "post", "{strain}/risk-group-proposal/", write=True, raised=True),
+    Call(
+        "confirm_risk_group",
+        "post",
+        "{strain}/risk-group-proposal/confirm/",
+        write=True,
+        allowed=frozenset({Role.MANAGER}),
+        lowering=True,
+    ),
+    Call(
+        "withdraw_risk_group",
+        "post",
+        "{strain}/risk-group-proposal/withdraw/",
+        write=True,
+        lowering=True,
+    ),
+    Call("growth", "post", "{strain}/growth/", write=True),
     Call("add_restriction", "post", "{strain}/restrictions/", write=True),
     Call("propose_end", "post", "{strain}/restrictions/{restriction}/end-proposal/", write=True),
     Call(
@@ -89,21 +136,70 @@ CALLS = [
         write=True,
         proposed=True,
     ),
+    Call("shipments", "get", "{strain}/shipments/", write=False),
+    Call("deaccession", "post", "{strain}/deaccession/", write=True, plain=True),
+    Call("propose_deaccession", "post", "{strain}/deaccession-proposal/", write=True),
+    Call(
+        "confirm_deaccession",
+        "post",
+        "{strain}/deaccession-proposal/confirm/",
+        write=True,
+        allowed=frozenset({Role.MANAGER}),
+        leaving=True,
+    ),
+    Call(
+        "withdraw_deaccession",
+        "post",
+        "{strain}/deaccession-proposal/withdraw/",
+        write=True,
+        leaving=True,
+    ),
 ]
 ROLES = [Role.VIEWER, Role.TECHNICIAN, Role.CURATOR, Role.MANAGER]
 
 
 def ready(call: Call) -> None:
-    """An open proposal for the calls that act on one, by a curator who is none of the team."""
-    if not call.proposed:
+    """An open proposal for the calls that act on one, by a curator who is none of the team;
+    for the one-step deaccession, the restriction ended by two people who are none of it; for
+    the risk group calls, the group raised to 2 by that curator first (#174)."""
+    if not (call.proposed or call.leaving or call.plain or call.raised or call.lowering):
         return
     strain = Strain.objects.get()
     proposer = member_of(strain.lab, Role.CURATOR, "proposer")
+    restriction = StrainRestriction.objects.get(strain=strain)
+    if call.raised or call.lowering:
+        with audit_context(channel=Channel.API, actor=proposer, request_id="req-raise"):
+            services.strain_set_risk_group(
+                access=access_for(proposer),
+                strain=strain,
+                risk_group=2,
+                basis="NV 361/2007 Sb., Příloha 7",
+                reason="reassessed",
+            )
+        if call.lowering:
+            with audit_context(channel=Channel.API, actor=proposer, request_id="req-lower"):
+                services.strain_risk_group_lower_propose(
+                    access=access_for(proposer),
+                    strain=strain,
+                    risk_group=1,
+                    basis="NV 361/2007 Sb., Příloha 7",
+                    reason="reassessed",
+                )
+        return
+    if call.plain:
+        confirmer = member_of(strain.lab, Role.MANAGER, "confirmer")
+        end_restriction(restriction, proposer=proposer, confirmer=confirmer)
+        return
     with audit_context(channel=Channel.API, actor=proposer, request_id="req-propose"):
+        if call.leaving:
+            services.strain_deaccession_propose(
+                access=access_for(proposer),
+                strain=strain,
+                data=services.Deaccession(DeaccessionCause.NON_VIABLE, "no growth"),
+            )
+            return
         services.strain_restriction_end_propose(
-            access=access_for(proposer),
-            restriction=StrainRestriction.objects.get(strain=strain),
-            reason="delisted",
+            access=access_for(proposer), restriction=restriction, reason="delisted"
         )
 
 
@@ -115,7 +211,14 @@ def strain(make_strain: MakeStrain) -> Strain:
 def state() -> tuple[Any, ...]:
     rows = tuple(
         list(m._default_manager.order_by("pk").values())
-        for m in (Strain, StrainIdentification, StrainRestriction, RestrictionEndProposal)
+        for m in (
+            Strain,
+            StrainIdentification,
+            StrainRestriction,
+            RestrictionEndProposal,
+            StrainDeaccessionProposal,
+            RiskGroupProposal,
+        )
     )
     return (*rows, AuditEvent.objects.count())
 

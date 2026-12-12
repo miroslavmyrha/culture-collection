@@ -3,14 +3,13 @@
 import hashlib
 import unicodedata
 
-from django.db import IntegrityError, connection, transaction
+from django.db import connection
 from django.db.models import Model
 
-from cultures.core.exceptions import DomainError, Forbidden, NotFound, RuleViolation
+from cultures.core.exceptions import NotFound, RuleViolation
 from cultures.labs.access import Access
-from cultures.labs.locks import lock_lab
-from cultures.labs.models import Membership
-from cultures.labs.permissions import Perm, Role, role_has
+from cultures.labs.locks import lock_lab, require_committed
+from cultures.labs.permissions import Perm
 
 from ..models import (
     MAX_DOCUMENT_BYTES,
@@ -60,19 +59,34 @@ def _check_reason(reason: str) -> str:
     return text
 
 
+def _checked_email(email: str, attr: str) -> str:
+    """An address with one @ and no space, or none at all. Returns it as it is stored."""
+    text = email.strip()
+    if text and (text.count("@") != 1 or any(c.isspace() for c in text)):
+        raise InvalidDistribution("Enter an e-mail address.", attr=attr)
+    return text
+
+
+def _checked_postal_address(text: str, attr: str, *, required: bool) -> str:
+    """The address as it is stored: one space between words, no empty line, NFC. Required where
+    the package is delivered."""
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    postal = unicodedata.normalize("NFC", "\n".join(line for line in lines if line))
+    if required and not postal:
+        raise InvalidDistribution("Enter the delivery address of the laboratory.", attr=attr)
+    return postal
+
+
 def _checked_contact(contact: ContactInput, prefix: str, *, address: bool) -> ContactInput:
+    """The person a requester or a signature names, as stored: the name, the e-mail address and
+    the postal address, in that order."""
     name = normalised(contact.name)
     if not name:
         raise InvalidDistribution("Enter the name.", attr=f"{prefix}name")
-    email = contact.email.strip()
-    if email and (email.count("@") != 1 or any(c.isspace() for c in email)):
-        raise InvalidDistribution("Enter an e-mail address.", attr=f"{prefix}email")
-    lines = [" ".join(line.split()) for line in contact.postal_address.splitlines()]
-    postal = unicodedata.normalize("NFC", "\n".join(line for line in lines if line))
-    if address and not postal:
-        raise InvalidDistribution(
-            "Enter the delivery address of the laboratory.", attr=f"{prefix}postal_address"
-        )
+    email = _checked_email(contact.email, f"{prefix}email")
+    postal = _checked_postal_address(
+        contact.postal_address, f"{prefix}postal_address", required=address
+    )
     return ContactInput(name, email, postal)
 
 
@@ -96,30 +110,6 @@ def _checked_document(data: DocumentInput) -> DocumentInput:
 
 
 # Under the lab lock.
-
-
-def _require(access: Access, lab_id: int, perm: Perm) -> None:
-    """The actor's role as committed now (caller holds the lab lock), not as the request began."""
-    role = (
-        Membership.objects.filter(lab_id=lab_id, user=access.user, user__is_active=True)
-        .values_list("role", flat=True)
-        .first()
-    )
-    if role is None or not role_has(Role(role), perm):
-        raise Forbidden
-
-
-def _save(obj: Model, errors: dict[str, DomainError]) -> None:
-    """The unique constraints are the final arbiter: a check before saving can race."""
-    try:
-        with transaction.atomic():
-            obj.save()
-    except IntegrityError as exc:
-        diag = getattr(exc.__cause__, "diag", None)
-        error = errors.get(str(getattr(diag, "constraint_name", "")))
-        if error is not None:
-            raise error from exc
-        raise
 
 
 def _locked[T: Model](model: type[T], pk: int) -> T:
@@ -147,7 +137,7 @@ def _locked_request(
     access: Access, request: DistributionRequest, perm: Perm
 ) -> DistributionRequest:
     lock_lab(request.lab_id)
-    _require(access, request.lab_id, perm)
+    require_committed(access, request.lab_id, perm)
     return (
         DistributionRequest.objects.select_for_update(of=("self",))
         .select_related("requester__contact")

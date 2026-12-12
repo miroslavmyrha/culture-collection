@@ -2,10 +2,9 @@ import { type Browser, expect, type Page, test } from '@playwright/test'
 import { axe, signedInAs, watchCsp } from './support.js'
 
 // The strain registry against the real API (seed_e2e: e2e-curator and e2e-viewer in "E2E lab",
-// a few taxa, no permits, and one strain from an accepted deposit, B. subtilis, risk group 1).
+// a few taxa, one ended lab permit, and one strain from an accepted deposit, B. subtilis, risk group 1).
 // Strains come from accepted deposits: deposits.spec.ts adds them. These tests change no data.
 // It works as the sessions auth.setup.ts signed in.
-
 
 async function as(browser: Browser, username: string, width = 1280) {
   const context = await browser.newContext({ storageState: signedInAs(username), viewport: { width, height: width === 320 ? 640 : 900 } })
@@ -16,7 +15,10 @@ async function as(browser: Browser, username: string, width = 1280) {
 /** From the labs list to the seeded lab's strains, by its links. */
 async function openStrains(page: Page) {
   await page.goto('/labs')
-  await page.getByRole('row', { name: /E2E lab/ }).getByRole('link', { name: 'E2E lab' }).click()
+  await page
+    .getByRole('row', { name: /E2E lab/ })
+    .getByRole('link', { name: 'E2E lab' })
+    .click()
   await page.getByRole('link', { name: 'Strains' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Strains of E2E lab' })).toBeVisible()
 }
@@ -31,7 +33,7 @@ test('a viewer reads strains but cannot add one, in the screen and at the API', 
   // The server decides, not the hidden link: strains are no longer created at this URL.
   const status = await page.evaluate(async () => {
     await fetch('/api/v1/auth/csrf/')
-    const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
+    const token = /(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
     const lab = location.pathname.split('/')[2] ?? ''
     const response = await fetch(`/api/v1/labs/${lab}/strains/`, {
       method: 'POST',

@@ -89,6 +89,18 @@ class AcceptanceInput:
 
 
 @dataclass(frozen=True)
+class DepositorAnswerInput:
+    """What the depositor answered for a line whose terms leave the use on request (#144): the
+    evidence is a document, a note, or both."""
+
+    line_id: int  # a line of the request
+    agreed: bool
+    answered_on: date
+    note: str = ""
+    document: DocumentInput | None = None
+
+
+@dataclass(frozen=True)
 class ShipmentInput:
     transport_class: TransportClass
     classification_basis: ClassificationBasis
@@ -99,3 +111,7 @@ class ShipmentInput:
     coolant: Coolant = Coolant.NONE
     coolant_kg: Decimal | None = None
     tracking_number: str = ""
+    # #172: for a VRAT, the Czech day the carrier was told the nature of the goods and their safe
+    # handling, and how that is documented (act 281/2002 Sb., § 13 i)).
+    carrier_informed_on: date | None = None
+    carrier_information: str = ""

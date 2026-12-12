@@ -1,8 +1,9 @@
 """The box grid API (#15): the boxes of a lab and what each position holds, for every role.
 
 - Viewers and up read a box with its taken positions; outsiders get 404, anonymous 401.
-- A position of a regulated strain's vial says `masked` and names no vial, no strain and no
-  label, for every role, a holder of the location grant too (ADR 0009).
+- A taken position names its vial and the organism, the strain's taxon (#80). A position of a
+  regulated strain's vial says `masked` and names no vial, no strain, no organism and no label,
+  for every role, a holder of the location grant too (ADR 0009).
 - The positions of a box come in one query, whatever their number.
 - The vial list finds a vial by what the bench scans or types: its barcode or its label.
 """
@@ -12,11 +13,19 @@ from typing import Any
 
 import pytest
 
-from cultures.core.testing import QueryBaseline, ViewsetContract, assert_problem, logged_in
+from cultures.core.testing import (
+    QueryBaseline,
+    ViewsetContract,
+    Write,
+    assert_problem,
+    logged_in,
+)
+from cultures.labs.access import access_for
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Role
 from cultures.lineage.api.views import BoxViewSet
-from cultures.lineage.models import Passage, Vial
+from cultures.lineage.models import Passage, Vial, VialPlacement
+from cultures.lineage.selectors import box_positions
 from cultures.lineage.tests.test_masking import end_restrictions, grant
 from cultures.storage.models import StorageUnit, UnitKind
 from cultures.storage.tests.conftest import MakeUnit, Tree
@@ -33,6 +42,9 @@ ROLES = [Role.VIEWER, Role.TECHNICIAN, Role.CURATOR, Role.MANAGER]
 class TestBoxContract(ViewsetContract):
     viewset = BoxViewSet
     url = BOXES_URL
+    # Placing several vials needs vial ids from a fixture: the success for every role is in
+    # test_place_many.py. Here the refusals before the input is read, and the input read.
+    writes = (Write("place/", {}, changes=VialPlacement, status=400),)
 
     # Under a lab the outsider is not a member of: the whole list is a 404.
     def test_list_is_scoped(self, obj: Any, reader: User, outsider: User) -> None:
@@ -75,11 +87,24 @@ def identities(vial: Vial) -> list[str]:
         str(strain.accession_number),
         strain.name_as_received,
         f"{strain.accession_number} / {vial.batch.number} / {vial.seq}",
+        strain.taxon.name,
     ]
+
+
+@pytest.mark.rule("R-MASK-04")
+def test_the_selector_itself_leaves_the_vial_of_a_regulated_position_out(
+    manager: User, tree: Tree, mixed: tuple[list[Vial], list[Vial]]
+) -> None:
+    """No caller can show it: the rows come out of the selector without the vial (#233)."""
+    plain, _ = mixed
+    positions = box_positions(access=access_for(manager), box=tree.box)
+    assert [(p.col, p.masked) for p in positions] == [(1, False), (2, False), (3, True), (4, True)]
+    assert [p.vial for p in positions] == [plain[0], plain[1], None, None]
 
 
 @pytest.mark.parametrize("granted", [False, True], ids=["without", "with the grant"])
 @pytest.mark.parametrize("role", ROLES)
+@pytest.mark.rule("R-MASK-04")
 def test_a_regulated_position_is_taken_but_names_nothing(
     *,
     role: Role,
@@ -124,6 +149,7 @@ def test_a_regulated_position_is_taken_but_names_nothing(
             "barcode": None,
             "strain": str(first.batch.strain.public_id),
             "accession_number": first.batch.strain.accession_number,
+            "taxon_name": "Testella exempli",
         },
     }
 
@@ -291,6 +317,7 @@ def test_a_code_from_another_lab_finds_nothing(
     assert found(viewer, "TUBE-0042") == [str(labelled.public_id)]
 
 
+@pytest.mark.rule("R-MASK-04")
 def test_a_regulated_vial_found_by_its_code_keeps_its_place_masked(
     *, technician: User, viewer: User, mixed: tuple[list[Vial], list[Vial]], tree: Tree
 ) -> None:

@@ -1,14 +1,15 @@
-import { type MouseEvent, useId, useRef, useState } from 'react'
+import { type MouseEvent, useId } from 'react'
 import { Button, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@/components/ui'
-import { type FocusReturn, rememberFocus } from '@/lib/focus'
 import { useLocationGrants, useMemberList } from '../api/queries'
 import { type LocationGrant, type Member, type PageParams, ROLE_LABELS, type Role } from '../schemas'
 import { ChangeRoleDialog } from './ChangeRoleDialog'
-import { LocationGrantDialog } from './LocationGrantDialog'
+import { endStep, type GrantStep, LocationGrantDialog } from './LocationGrantDialog'
 import { LoadError } from '@/components/LoadError'
 import { StaleNotice } from '@/components/StaleNotice'
 import { Pager, PastTheEnd } from '@/components/Pager'
+import { EnrolmentCodeDialog } from './EnrolmentCodeDialog'
 import { RemoveMemberDialog } from './RemoveMemberDialog'
+import { useDialogSlot } from '@/lib/dialog'
 
 type Props = {
   labId: string
@@ -19,7 +20,7 @@ type Props = {
   onOffsetChange: (offset: number) => void
 }
 
-type Kind = 'role' | 'remove' | 'location'
+type Kind = 'role' | 'remove' | 'code' | GrantStep
 type Open = { kind: Kind; member: Member; open: boolean } | null
 
 const fullName = (m: Member) => [m.first_name, m.last_name].filter(Boolean).join(' ')
@@ -40,22 +41,13 @@ export function MemberTable(props: Props) {
 
 function Members({ labId, labName, grantable, params, onOffsetChange }: Props) {
   const list = useMemberList(labId, params)
-  const [open, setOpen] = useState<Open>(null)
-  // The trigger, taken when a dialog opens: a removal takes its row, and with it the button.
-  const spot = useRef<FocusReturn | null>(null)
+  const { slot: open, openFrom, close, exited } = useDialogSlot<NonNullable<Open>>()
   const manage = grantable.length > 0
   // Who may see regulated locations (ADR 0009): managers only, so nobody else asks.
   const grants = useLocationGrants(labId, manage)
   const grantOf = (member: Member) => grants.data?.find((g) => g.member === member.public_id)
   const show = (kind: Kind, member: Member) => (event: MouseEvent<HTMLButtonElement>) => {
-    spot.current = rememberFocus(event.currentTarget)
-    setOpen({ kind, member, open: true })
-  }
-  const close = () => setOpen((current) => current && { ...current, open: false })
-  const exited = () => {
-    spot.current?.restore()
-    spot.current = null
-    setOpen(null)
+    openFrom(event.currentTarget, { kind, member, open: true })
   }
   // The dialogs render in every state: removing the last row of a page shows "This page is
   // empty", and a dialog unmounted there would never run onExited to place the focus.
@@ -64,25 +56,41 @@ function Members({ labId, labName, grantable, params, onOffsetChange }: Props) {
       <MemberRows
         list={list}
         manage={manage}
-        grants={manage ? { loaded: grants.data !== undefined, failed: grants.data === undefined && grants.isError, of: grantOf } : undefined}
+        grants={manage ? grantsView(grants, grantOf) : undefined}
         params={params}
         onOffsetChange={onOffsetChange}
         show={show}
       />
-      {open?.kind === 'role' && (
-        <ChangeRoleDialog labId={labId} member={open.member} roles={grantable} open={open.open} onClose={close} onExited={exited} />
-      )}
-      {open?.kind === 'location' && (
-        <LocationGrantDialog labId={labId} member={open.member} grant={grantOf(open.member)} open={open.open} onClose={close} onExited={exited} />
-      )}
-      {open?.kind === 'remove' && (
-        <RemoveMemberDialog labId={labId} labName={labName} member={open.member} open={open.open} onClose={close} onExited={exited} />
-      )}
+      {open && <MemberDialog open={open} labId={labId} labName={labName} roles={grantable} grant={grantOf(open.member)} onClose={close} onExited={exited} />}
     </>
   )
 }
 
 type Grants = { loaded: boolean; failed: boolean; of: (member: Member) => LocationGrant | undefined }
+
+/** What the rows know about the grants: loaded, failed, and the grant of a member. */
+function grantsView(grants: ReturnType<typeof useLocationGrants>, of: Grants['of']): Grants {
+  return { loaded: grants.data !== undefined, failed: grants.data === undefined && grants.isError, of }
+}
+
+type DialogProps = {
+  open: NonNullable<Open>
+  labId: string
+  labName: string
+  roles: Role[]
+  grant: LocationGrant | undefined
+  onClose: () => void
+  onExited: () => void
+}
+
+/** The dialog the open action asks for. */
+function MemberDialog({ open, labId, labName, roles, grant, onClose, onExited }: DialogProps) {
+  const common = { labId, member: open.member, open: open.open, onClose, onExited }
+  if (open.kind === 'role') return <ChangeRoleDialog {...common} roles={roles} />
+  if (open.kind === 'remove') return <RemoveMemberDialog {...common} labName={labName} />
+  if (open.kind === 'code') return <EnrolmentCodeDialog {...common} />
+  return <LocationGrantDialog {...common} step={open.kind} grant={grant} />
+}
 
 type RowsProps = {
   list: ReturnType<typeof useMemberList>
@@ -100,8 +108,20 @@ function MemberRows({ list, manage, grants, params, onOffsetChange, show }: Rows
   }
   const stale = <StaleNotice what="the members" query={list} />
   const { count, results } = list.data
-  if (count === 0) return <>{stale}<Typography>This lab has no members yet.</Typography></>
-  if (results.length === 0) return <>{stale}<PastTheEnd onFirstPage={() => onOffsetChange(0)} /></>
+  if (count === 0)
+    return (
+      <>
+        {stale}
+        <Typography>This lab has no members yet.</Typography>
+      </>
+    )
+  if (results.length === 0)
+    return (
+      <>
+        {stale}
+        <PastTheEnd onFirstPage={() => onOffsetChange(0)} />
+      </>
+    )
   return (
     <div aria-busy={list.isPlaceholderData}>
       {stale}
@@ -129,15 +149,10 @@ function MemberRows({ list, manage, grants, params, onOffsetChange, show }: Rows
                       <Button size="small" aria-label={`Change role of ${member.username}`} onClick={show('role', member)}>
                         Change role
                       </Button>
-                      {grants?.loaded && (
-                        <Button
-                          size="small"
-                          aria-label={`${grants.of(member) ? 'Revoke' : 'Grant'} regulated locations for ${member.username}`}
-                          onClick={show('location', member)}
-                        >
-                          {grants.of(member) ? 'Revoke locations' : 'Grant locations'}
-                        </Button>
-                      )}
+                      {grants?.loaded && <LocationButtons grant={grants.of(member)} member={member} show={show} />}
+                      <Button size="small" aria-label={`Issue enrolment code for ${member.username}`} onClick={show('code', member)}>
+                        Enrolment code
+                      </Button>
                       <Button size="small" color="error" aria-label={`Remove ${member.username}`} onClick={show('remove', member)}>
                         Remove
                       </Button>
@@ -154,8 +169,39 @@ function MemberRows({ list, manage, grants, params, onOffsetChange, show }: Rows
   )
 }
 
+const STEP_LABELS: Record<GrantStep, [string, string]> = {
+  grant: ['Propose regulated locations for', 'Propose locations'],
+  confirm: ['Confirm regulated locations for', 'Confirm locations'],
+  withdraw: ['Withdraw the location proposal for', 'Withdraw proposal'],
+  revoke: ['Revoke regulated locations for', 'Revoke locations'],
+}
+
+type ButtonsProps = { grant: LocationGrant | undefined; member: Member; show: RowsProps['show'] }
+
+/**
+ * Propose, or for an open grant end it, and confirm a proposal another manager made (#267). The
+ * first button stays one element whatever it does, so focus stays on it when it turns from
+ * "Propose" into "Withdraw" after the dialog.
+ */
+function LocationButtons({ grant, member, show }: ButtonsProps) {
+  const main: GrantStep = grant ? endStep(grant) : 'grant'
+  const button = (step: GrantStep) => (
+    <Button size="small" aria-label={`${STEP_LABELS[step][0]} ${member.username}`} onClick={show(step, member)}>
+      {STEP_LABELS[step][1]}
+    </Button>
+  )
+  return (
+    <>
+      {button(main)}
+      {grant?.may_confirm && button('confirm')}
+    </>
+  )
+}
+
 function locationCell(grants: Grants, member: Member): string {
   if (grants.failed) return 'Could not load'
   if (!grants.loaded) return 'Loading…'
-  return grants.of(member) ? 'May see' : 'Hidden'
+  const grant = grants.of(member)
+  if (!grant) return 'Hidden'
+  return grant.confirmed_at ? 'May see' : 'Awaits a second manager'
 }

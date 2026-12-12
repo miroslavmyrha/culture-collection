@@ -9,12 +9,13 @@ from cultures.audit.registry import (
     REQUEST_SUBMITTED,
 )
 from cultures.biosafety.policy import permit_today
+from cultures.core.constraints import save_arbitrated
 from cultures.deposits.models import Contact, DepositTerms
 from cultures.labs.access import Access
-from cultures.labs.locks import lock_lab
+from cultures.labs.locks import lock_lab, require_committed
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm
-from cultures.strains.models import Strain
+from cultures.strains.models import Strain, StrainStatus
 from cultures.strains.selectors import regulating_restrictions
 
 from .. import policy
@@ -38,8 +39,6 @@ from ._shared import (
     _checked_document,
     _locked,
     _locked_request,
-    _require,
-    _save,
     _store,
 )
 from .errors import (
@@ -94,10 +93,43 @@ def _next_number(lab: Lab, year: int) -> int:
     counter = RequestCounter.objects.select_for_update().filter(lab=lab, year=year).first()
     if counter is None:
         counter = RequestCounter(lab=lab, year=year)
-        _save(counter, {COUNTER_UNIQUE: NumberTaken()})
+        save_arbitrated(counter, {COUNTER_UNIQUE: NumberTaken()})
     counter.last_number += 1
     counter.save(update_fields=["last_number"])
     return counter.last_number
+
+
+def _locked_requester(locked_lab: Lab, data: NewRequest) -> Requester:
+    """The requester as committed now, locked: of this lab, with a contact that was not erased
+    (there would be no responsible scientist and no delivery address)."""
+    requester = _locked(Requester, data.requester.pk)
+    if requester.lab_id != locked_lab.pk:
+        raise InvalidDistribution("Invalid requester.", attr="requester")
+    if Contact.objects.filter(pk=requester.contact_id, erased_at__isnull=False).exists():
+        raise InvalidDistribution("This requester's contact was erased.", attr="requester")
+    return requester
+
+
+def _check_lines(
+    data: NewRequest, strains: dict[int, Strain], terms: dict[int | None, DepositTerms]
+) -> None:
+    """Every line names a strain of this lab that is still distributed and came from a deposit
+    whose terms are in force. Refusals name the entry by its index in `lines`."""
+    for i, line in enumerate(data.lines):
+        if line.strain.pk not in strains:
+            raise InvalidDistribution("Invalid strain.", attr=f"lines.{i}.strain")
+        if strains[line.strain.pk].status == StrainStatus.DEACCESSIONED:
+            raise InvalidDistribution(
+                "This strain was deaccessioned: it is no longer distributed.",
+                code="strain_deaccessioned",
+                attr=f"lines.{i}.strain",
+            )
+        if line.strain.pk not in terms:
+            raise InvalidDistribution(
+                "This strain has no terms: it came from no deposit.",
+                code="no_terms",
+                attr=f"lines.{i}.strain",
+            )
 
 
 def request_submit(*, access: Access, lab: Lab, data: NewRequest) -> DistributionRequest:
@@ -107,12 +139,8 @@ def request_submit(*, access: Access, lab: Lab, data: NewRequest) -> Distributio
     data = _checked_request(data)
     with audited_atomic():
         locked_lab = lock_lab(lab.pk)
-        _require(access, locked_lab.pk, Perm.MANAGE_DISTRIBUTION)
-        requester = _locked(Requester, data.requester.pk)
-        if requester.lab_id != locked_lab.pk:
-            raise InvalidDistribution("Invalid requester.", attr="requester")
-        if Contact.objects.filter(pk=requester.contact_id, erased_at__isnull=False).exists():
-            raise InvalidDistribution("This requester's contact was erased.", attr="requester")
+        require_committed(access, locked_lab.pk, Perm.MANAGE_DISTRIBUTION)
+        requester = _locked_requester(locked_lab, data)
         strains = {
             s.pk: s
             for s in Strain.objects.select_for_update()
@@ -129,15 +157,7 @@ def request_submit(*, access: Access, lab: Lab, data: NewRequest) -> Distributio
                 deposit__strain_id__in=strains, is_active=True
             )
         }
-        for i, line in enumerate(data.lines):
-            if line.strain.pk not in strains:
-                raise InvalidDistribution("Invalid strain.", attr=f"lines.{i}.strain")
-            if line.strain.pk not in terms:
-                raise InvalidDistribution(
-                    "This strain has no terms: it came from no deposit.",
-                    code="no_terms",
-                    attr=f"lines.{i}.strain",
-                )
+        _check_lines(data, strains, terms)
         year = permit_today().year
         request = DistributionRequest(
             lab=locked_lab,
@@ -150,7 +170,7 @@ def request_submit(*, access: Access, lab: Lab, data: NewRequest) -> Distributio
             containment_level=data.containment_level,
             submitted_by=access.user,
         )
-        _save(request, {REQUEST_NUMBER_UNIQUE: NumberTaken()})
+        save_arbitrated(request, {REQUEST_NUMBER_UNIQUE: NumberTaken()})
         record_event(
             REQUEST_SUBMITTED,
             Change(
@@ -168,44 +188,56 @@ def request_submit(*, access: Access, lab: Lab, data: NewRequest) -> Distributio
                 lab_id=locked_lab.pk,
             ),
         )
-        for line in data.lines:
-            strain, pinned = strains[line.strain.pk], terms[line.strain.pk]
-            row = RequestLine.objects.create(
-                lab=locked_lab,
-                request=request,
-                strain=strain,
-                quantity=line.quantity,
-                terms=pinned,
-                mta=pinned.mta,
-            )
-            mta = (
-                None
-                if pinned.mta is None
-                else {
-                    "public_id": str(pinned.mta.public_id),
-                    "code": pinned.mta.code,
-                    "version": pinned.mta.version,
-                }
-            )
-            record_event(
-                REQUEST_LINE_ADDED,
-                Change(
-                    LINE,
-                    row.public_id,
-                    {
-                        "request": [None, str(request.public_id)],
-                        "quantity": [None, row.quantity],
-                        "terms": [
-                            None,
-                            {"version": pinned.version, "public_id": str(pinned.public_id)},
-                        ],
-                        "mta": [None, mta],
-                    },
-                    lab_id=locked_lab.pk,
-                    strain_id=strain.public_id,
-                ),
-            )
+        _add_lines(locked_lab, request, data, strains, terms)
     return request
+
+
+def _add_lines(
+    locked_lab: Lab,
+    request: DistributionRequest,
+    data: NewRequest,
+    strains: dict[int, Strain],
+    terms: dict[int | None, DepositTerms],
+) -> None:
+    """One frozen line per strain, pinned to the terms in force and their MTA version, with one
+    event each. Runs in the caller's audit context and under its locks."""
+    for line in data.lines:
+        strain, pinned = strains[line.strain.pk], terms[line.strain.pk]
+        row = RequestLine.objects.create(
+            lab=locked_lab,
+            request=request,
+            strain=strain,
+            quantity=line.quantity,
+            terms=pinned,
+            mta=pinned.mta,
+        )
+        mta = (
+            None
+            if pinned.mta is None
+            else {
+                "public_id": str(pinned.mta.public_id),
+                "code": pinned.mta.code,
+                "version": pinned.mta.version,
+            }
+        )
+        record_event(
+            REQUEST_LINE_ADDED,
+            Change(
+                LINE,
+                row.public_id,
+                {
+                    "request": [None, str(request.public_id)],
+                    "quantity": [None, row.quantity],
+                    "terms": [
+                        None,
+                        {"version": pinned.version, "public_id": str(pinned.public_id)},
+                    ],
+                    "mta": [None, mta],
+                },
+                lab_id=locked_lab.pk,
+                strain_id=strain.public_id,
+            ),
+        )
 
 
 def acceptance_record(
@@ -242,7 +274,7 @@ def acceptance_record(
             accepted_on=data.accepted_on,
             document=document,
         )
-        _save(acceptance, {ACCEPTANCE_UNIQUE: AcceptanceExists()})
+        save_arbitrated(acceptance, {ACCEPTANCE_UNIQUE: AcceptanceExists()})
         record_event(
             MTA_ACCEPTANCE_RECORDED,
             Change(

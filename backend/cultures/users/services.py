@@ -13,7 +13,10 @@ in Django's forms and commands: these are the trusted writes behind them.
 Deactivation keeps every lab with an active manager: it locks the users' rows
 (by pk), then cultures.labs.services locks their labs (by pk) and refuses with
 LastManager when a lab would have none left. Nothing is changed and nothing is
-recorded then. The admin makes another member a manager first (ADR 0006).
+recorded then. The admin makes another member a manager first (ADR 0006). Under
+the same locks it ends the users' open entries on the VRAT access lists (act
+281/2002 Sb., § 14a(4), ADR 0009 amendment of 2026-11-03), one vrat_access_ended
+event each, before the accounts become inactive; erasure does the same.
 
 No event holds a personal value (ADR 0005, update of 2026-10-18): the profile
 fields are personal, so user_created and user_changed record {field: "changed"}
@@ -25,13 +28,10 @@ user cannot sign in and nothing changes it any more: the other services
 refuse it with UserErased, and a database check constraint holds the tombstone.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from django.contrib.admin.models import LogEntry
-from django.contrib.auth import SESSION_KEY
 from django.contrib.contenttypes.models import ContentType
-from django.contrib.sessions.models import Session
-from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -51,12 +51,21 @@ from cultures.audit.registry import (
     USERS_DEACTIVATED,
     EventType,
 )
+from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, NotFound, RuleViolation
 from cultures.labs.models import Membership
-from cultures.labs.services import membership_delete, users_deactivation_check
+from cultures.labs.services import (
+    DEACTIVATED,
+    ERASED,
+    membership_delete,
+    register_keepers_end_for_users,
+    users_deactivation_check,
+    vrat_access_end_for_users,
+)
 
-from . import login_limits
+from . import erasures, factors, login_limits
 from .models import ERASED_PREFIX, User
+from .sessions import end_sessions
 
 SUBJECT = "user"
 # The fields user_update may change. Privileges and the password have their own services.
@@ -85,7 +94,8 @@ class UserErased(Conflict):
 class LastSuperuser(RuleViolation):
     default_code = "last_superuser"
     default_detail = (
-        "The last active superuser cannot be erased. Make another user superuser first."
+        "The last active superuser cannot be erased, deactivated or lose the superuser flag."
+        " Make another user superuser first."
     )
 
 
@@ -93,18 +103,6 @@ def _check_username(username: str) -> str:
     if username.startswith(ERASED_PREFIX):
         raise ReservedUsername(attr="username")
     return username
-
-
-def _save(user: User, fields: list[str] | None = None) -> None:
-    """Save in a savepoint, so a duplicate username is a Conflict, not a broken transaction."""
-    try:
-        with transaction.atomic():
-            user.save(update_fields=fields)
-    except IntegrityError as error:
-        diag = getattr(error.__cause__, "diag", None)  # psycopg's error behind Django's
-        if getattr(diag, "constraint_name", None) == USERNAME_UNIQUE:
-            raise UsernameTaken(attr="username") from error
-        raise
 
 
 def _locked(user: User) -> User:
@@ -135,7 +133,7 @@ def user_create(
             user.set_unusable_password()
         else:
             user.set_password(password)
-        _save(user)
+        save_arbitrated(user, {USERNAME_UNIQUE: UsernameTaken(attr="username")})
         profile = {field: PERSONAL_CHANGED for field in PROFILE_FIELDS if getattr(user, field)}
         record_event(
             USER_CREATED,
@@ -162,7 +160,9 @@ def user_update(*, user: User, changes: Mapping[str, str]) -> User:
             _check_username(diff["username"])
         for field, value in diff.items():
             setattr(user, field, value)
-        _save(user, list(diff))
+        save_arbitrated(
+            user, {USERNAME_UNIQUE: UsernameTaken(attr="username")}, update_fields=list(diff)
+        )
         record_event(
             USER_CHANGED, Change(SUBJECT, user.public_id, dict.fromkeys(diff, PERSONAL_CHANGED))
         )
@@ -179,7 +179,9 @@ def _set_flag(
         if old == value:
             return user
         setattr(user, field, value)
-        _save(user, [field])
+        save_arbitrated(
+            user, {USERNAME_UNIQUE: UsernameTaken(attr="username")}, update_fields=[field]
+        )
         record_event(
             event_type, Change(SUBJECT, user.public_id, {field: [old, value]}), reason=reason
         )
@@ -197,8 +199,12 @@ def user_set_staff(*, user: User, is_staff: bool, reason: str | None = None) -> 
 
 
 def user_set_superuser(*, user: User, is_superuser: bool, reason: str | None = None) -> User:
-    """Grant or remove every Django permission. Needs a reason."""
-    return _set_flag(user, "is_superuser", is_superuser, USER_SUPERUSER_CHANGED, reason)
+    """Grant or remove every Django permission. Needs a reason. Refused (LastSuperuser) when it
+    would take the flag from the last active superuser."""
+    with audited_atomic():
+        if not is_superuser:
+            _keep_a_superuser([user.pk], _lock_with_superusers([user.pk]))
+        return _set_flag(user, "is_superuser", is_superuser, USER_SUPERUSER_CHANGED, reason)
 
 
 def user_set_password(*, user: User, raw_password: str | None) -> User:
@@ -214,7 +220,9 @@ def user_set_password(*, user: User, raw_password: str | None) -> User:
             user.set_unusable_password()
         else:
             user.set_password(raw_password)
-        _save(user, ["password"])
+        save_arbitrated(
+            user, {USERNAME_UNIQUE: UsernameTaken(attr="username")}, update_fields=["password"]
+        )
         record_event(
             USER_PASSWORD_CHANGED,
             Change(
@@ -248,11 +256,15 @@ def user_login_limits_clear(*, user: User, reason: str | None = None) -> int:
 def user_deactivate(*, user: User, reason: str | None = None) -> User:
     """Deactivate one user. The actor and channel come from the audit context.
 
-    Refused (LastManager) when the user is the last active manager of a lab.
+    Refused (LastManager) when the user is the last active manager of a lab, and
+    (LastSuperuser) when the user is the last active superuser.
     """
     with audited_atomic():
+        _keep_a_superuser([user.pk], _lock_with_superusers([user.pk]))
         user = _locked(user)
         users_deactivation_check(users=[user])
+        vrat_access_end_for_users(users=[user], reason=DEACTIVATED)
+        register_keepers_end_for_users(users=[user], reason=DEACTIVATED)
         was_active = user.is_active
         user.is_active = False
         user.save(update_fields=["is_active"])
@@ -268,15 +280,20 @@ def users_deactivate(*, users: Sequence[User], reason: str | None = None) -> int
     """Deactivate many users with one UPDATE: one event per user plus a batch event.
 
     All or nothing: refused (LastManager) when together they are the last
-    active managers of a lab, and then no user is deactivated.
+    active managers of a lab, or (LastSuperuser) the last active superusers, and
+    then no user is deactivated.
     """
     with audited_atomic():
+        pks = [u.pk for u in users]
+        _keep_a_superuser(pks, _lock_with_superusers(pks))
         locked = list(
             User.objects.select_for_update()
             .filter(pk__in=[u.pk for u in users], is_active=True)
             .order_by("pk")
         )
         users_deactivation_check(users=locked)
+        vrat_access_end_for_users(users=locked, reason=DEACTIVATED)
+        register_keepers_end_for_users(users=locked, reason=DEACTIVATED)
         User.objects.filter(pk__in=[u.pk for u in locked]).update(is_active=False)
         record_batch(
             USER_DEACTIVATED,
@@ -302,6 +319,52 @@ def superuser_create(
         return user_set_superuser(user=user, is_superuser=True, reason=reason)
 
 
+def _lock_with_superusers(pks: Collection[int]) -> dict[int, User]:
+    """These users' rows together with every active superuser's, locked in one query by pk.
+
+    One query in pk order for every path that can take an active superuser away (erase,
+    deactivate, the flag), so two of them never wait on each other's rows in turn.
+    """
+    rows = (
+        User.objects.select_for_update()
+        .filter(Q(pk__in=list(pks)) | Q(is_superuser=True, is_active=True))
+        .order_by("pk")
+    )
+    return {row.pk: row for row in rows}
+
+
+def _keep_a_superuser(leaving: Collection[int], locked: dict[int, User]) -> None:
+    """The collection keeps an active superuser: refused when every active one is leaving.
+    Caller holds `locked` from _lock_with_superusers."""
+    active = {pk for pk, row in locked.items() if row.is_superuser and row.is_active}
+    if active and active <= set(leaving):
+        raise LastSuperuser
+
+
+def _remove_memberships(target: User) -> int:
+    """Every membership of the user, through membership_delete, one member_removed event each.
+    Returns how many were removed. Caller holds the labs' rows."""
+    memberships = list(Membership.objects.filter(user=target).order_by("lab_id", "pk"))
+    for membership in memberships:
+        membership_delete(membership=membership)
+    return len(memberships)
+
+
+def _make_tombstone(target: User) -> tuple[dict[str, bool], bool]:
+    """The row's own values as a tombstone: the reserved username, no names, no e-mail, an
+    unusable password, no privileges, erased_at set. Returns the privileges as they were and
+    whether the password was usable, for the event."""
+    before = {f: getattr(target, f) for f in ("is_active", "is_staff", "is_superuser")}
+    had_password = target.has_usable_password()
+    target.username = f"{ERASED_PREFIX}{target.public_id}"
+    target.first_name = target.last_name = target.email = ""
+    target.set_unusable_password()
+    target.is_active = target.is_staff = target.is_superuser = False
+    target.erased_at = timezone.now()
+    save_arbitrated(target, {USERNAME_UNIQUE: UsernameTaken(attr="username")})
+    return before, had_password
+
+
 def user_erase(*, user: User, reason: str | None = None) -> User:
     """Erase a person: the user row becomes a tombstone in place. Needs a reason.
 
@@ -309,9 +372,10 @@ def user_erase(*, user: User, reason: str | None = None) -> User:
     PROTECT foreign key still resolves. Gone: the username (now "erased-<public_id>"),
     the names, the email and the password (unusable). The user ends inactive,
     without staff or superuser status, with erased_at set, without memberships
-    (removed through membership_delete, one member_removed event each), without
-    sessions and without login counters. Admin log entries about the user get the
-    tombstone name, because Django stores the old username in them.
+    (removed through membership_delete, one member_removed event each), with its
+    VRAT access entries ended (the rows stay, the history SÚJB may check), without
+    sessions, without second factors (#176) and without login counters. Admin log entries
+    about the user get the tombstone name, because Django stores the old username in them.
 
     Refused, with nothing changed: LastManager when the user is the last active
     manager of a lab (make another member a manager first, ADR 0006), also for an
@@ -322,35 +386,20 @@ def user_erase(*, user: User, reason: str | None = None) -> User:
     then the labs by pk (users_deactivation_check), then the memberships.
     """
     with audited_atomic():
-        rows = (
-            User.objects.select_for_update()
-            .filter(Q(pk=user.pk) | Q(is_superuser=True, is_active=True))
-            .order_by("pk")
-        )
-        locked = {row.pk: row for row in rows}
+        locked = _lock_with_superusers([user.pk])
         target = locked.get(user.pk)
         if target is None:
             raise NotFound
         if target.is_erased:
             return target
-        if (target.is_superuser and target.is_active) and not any(
-            row.is_superuser and row.is_active for pk, row in locked.items() if pk != target.pk
-        ):
-            raise LastSuperuser
+        _keep_a_superuser([target.pk], locked)
         users_deactivation_check(users=[target])
-        memberships = list(Membership.objects.filter(user=target).order_by("lab_id", "pk"))
-        for membership in memberships:
-            membership_delete(membership=membership)
-        sessions = _end_sessions(target)
+        vrat_access_end_for_users(users=[target], reason=ERASED)
+        memberships = _remove_memberships(target)
+        sessions = end_sessions(target)
+        keys, devices, codes = factors.remove_all(target)
         counters = login_limits.clear_account(target.username)
-        before = {f: getattr(target, f) for f in ("is_active", "is_staff", "is_superuser")}
-        had_password = target.has_usable_password()
-        target.username = f"{ERASED_PREFIX}{target.public_id}"
-        target.first_name = target.last_name = target.email = ""
-        target.set_unusable_password()
-        target.is_active = target.is_staff = target.is_superuser = False
-        target.erased_at = timezone.now()
-        _save(target)
+        before, had_password = _make_tombstone(target)
         _rename_in_admin_log(target)
         record_event(
             USER_ERASED,
@@ -361,30 +410,17 @@ def user_erase(*, user: User, reason: str | None = None) -> User:
                     **dict.fromkeys(PROFILE_FIELDS, PERSONAL_CHANGED),
                     **{f: [old, False] for f, old in before.items()},
                     "has_usable_password": [had_password, False],
-                    "memberships": [len(memberships), 0],
+                    "memberships": [memberships, 0],
                     "sessions": [sessions, 0],
+                    "second_factors": [keys + devices + codes, 0],
                     "login_failure_counters": [counters, 0],
                 },
             ),
             reason=reason,
         )
+        # #356: the erasure outlives a restore of an older backup.
+        erasures.note_erasure(erasures.USER, target.public_id)
     return target
-
-
-def _end_sessions(user: User) -> int:
-    """Delete the user's sessions. The store has no index by user, so this reads them all.
-
-    Erasure is rare and the table holds live sessions (clearsessions removes old
-    ones). The unusable password alone would end them at the next request (the
-    session hash no longer matches), but the rows would stay.
-    """
-    mine = [
-        session.pk
-        for session in Session.objects.iterator()
-        if session.get_decoded().get(SESSION_KEY) == str(user.pk)
-    ]
-    deleted, _ = Session.objects.filter(pk__in=mine).delete()
-    return deleted
 
 
 def _rename_in_admin_log(user: User) -> None:

@@ -18,9 +18,19 @@ from cultures.audit.registry import (
     VIALS_PLACED,
 )
 from cultures.biosafety.policy import permit_today
+from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import NotFound
+from cultures.growth.services import (
+    Growth,
+    check_growth,
+    growth_fields,
+    growth_of,
+    growth_values,
+    locked_growth,
+)
 from cultures.labs.access import Access
-from cultures.labs.locks import lock_lab
+from cultures.labs.locks import lock_lab, require_committed
+from cultures.labs.permissions import Perm
 from cultures.storage.models import StorageUnit
 from cultures.strains.models import Strain
 
@@ -45,15 +55,21 @@ from ._shared import (
     _locked_box,
     _locked_vial,
     _ref,
-    _require,
-    _save,
+    _require_vrat_hands,
     _transition,
     _where,
     normalised,
+    require_permit_scope,
 )
 from .errors import (
     BatchNumberTaken,
     InvalidVial,
+)
+from .register import (
+    Movement,
+    _new_vials_workplace_id,
+    _vial_workplace_id,
+    register_movement_locked,
 )
 
 
@@ -66,14 +82,29 @@ class NewBatch:
     cryoprotectant: str = ""
     # Place the new vials into this box, in fill order (row by row), or leave them unplaced.
     box: StorageUnit | None = None
+    # #170: the person confirms the lab stays within a permit quantity the app does not measure.
+    within_permit: bool = False
 
 
 # Passages.
 
 
-def _new_passage(strain: Strain, number: int, **source: Any) -> Passage:
-    passage = Passage.objects.create(lab_id=strain.lab_id, strain=strain, number=number, **source)
-    values = {"number": number, **{k: _ref(v) for k, v in source.items()}}
+def _new_passage(
+    strain: Strain, number: int, growth: Growth | None = None, **source: Any
+) -> Passage:
+    """A passage from a locked strain, grown under `growth`, or under the strain's own
+    conditions as they are now when none is given. Insert-only: the conditions it records are
+    the ones it was grown under, whatever the strain is given later."""
+    strain_growth = growth_of(strain)
+    used = (
+        strain_growth
+        if growth is None
+        else locked_growth(growth, lab_id=strain.lab_id, current=strain_growth)
+    )
+    passage = Passage.objects.create(
+        lab_id=strain.lab_id, strain=strain, number=number, **growth_fields(used), **source
+    )
+    values = {"number": number, **{k: _ref(v) for k, v in source.items()}, **growth_values(used)}
     record_event(
         PASSAGE_CREATED,
         Change(
@@ -87,29 +118,39 @@ def _new_passage(strain: Strain, number: int, **source: Any) -> Passage:
     return passage
 
 
-def passage_subculture(*, access: Access, parent: Passage) -> Passage:
-    """A subculture of a passage: the same strain, the parent's number plus one (D3)."""
+def passage_subculture(*, access: Access, parent: Passage, growth: Growth | None = None) -> Passage:
+    """A subculture of a passage: the same strain, the parent's number plus one (D3). It is
+    grown under `growth`, or under the strain's conditions when none is given."""
+    if growth is not None:
+        growth = check_growth(growth)
     with audited_atomic():
         lock_lab(parent.lab_id)
-        _require(access, parent.lab_id)
+        require_committed(access, parent.lab_id, Perm.HANDLE_VIALS)
         fresh = Passage.objects.filter(pk=parent.pk).first()
         if fresh is None:
             raise NotFound
         strain = _living_strain(fresh.strain_id)
-        return _new_passage(strain, fresh.number + 1, source_passage=fresh)
+        require_permit_scope(strain)
+        _require_vrat_hands(access, strain)
+        return _new_passage(strain, fresh.number + 1, growth, source_passage=fresh)
 
 
-def vial_revive(*, access: Access, vial: Vial) -> Passage:
+def vial_revive(*, access: Access, vial: Vial, growth: Growth | None = None) -> Passage:
     """A vial is thawed or rehydrated and grown: it is consumed, and a passage starts from it,
-    numbered one more than the passage its batch was preserved from."""
+    numbered one more than the passage its batch was preserved from. It is grown under
+    `growth`, or under the strain's conditions when none is given (walkthrough T6)."""
+    if growth is not None:
+        growth = check_growth(growth)
     with audited_atomic():
         lock_lab(vial.lab_id)
-        _require(access, vial.lab_id)
+        require_committed(access, vial.lab_id, Perm.HANDLE_VIALS)
         strain = _living_strain(vial.batch.strain_id)
+        require_permit_scope(strain, workplace=lambda: _vial_workplace_id(vial))
+        _require_vrat_hands(access, strain, lambda: _vial_workplace_id(vial))
         locked = _locked_vial(vial)
         number = Passage.objects.get(pk=locked.batch.passage_id).number + 1
         _transition(locked, VialStatus.CONSUMED, f"Revived as passage {number}.", access)
-        return _new_passage(strain, number, source_vial=locked)
+        return _new_passage(strain, number, growth, source_vial=locked)
 
 
 # Batches.
@@ -127,6 +168,7 @@ def _check_batch(data: NewBatch) -> NewBatch:
         vial_count=data.vial_count,
         cryoprotectant=normalised(data.cryoprotectant),
         box=data.box,
+        within_permit=data.within_permit,
     )
 
 
@@ -137,8 +179,17 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
     data = _check_batch(data)
     with audited_atomic():
         lock_lab(passage.lab_id)
-        _require(access, passage.lab_id)
+        require_committed(access, passage.lab_id, Perm.HANDLE_VIALS)
         strain = _living_strain(passage.strain_id)
+        confirmed = require_permit_scope(
+            strain,
+            adding=data.vial_count,
+            confirmed=data.within_permit,
+            workplace=lambda: _new_vials_workplace_id(passage.lab_id, data.box),
+        )
+        _require_vrat_hands(
+            access, strain, lambda: _new_vials_workplace_id(passage.lab_id, data.box)
+        )
         box = None
         if data.box is not None:
             box = _locked_box(data.box, passage.lab_id)
@@ -162,7 +213,7 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
             vial_count_created=data.vial_count,
             purpose=data.purpose,
         )
-        _save(batch, {BATCH_NUMBER_UNIQUE: BatchNumberTaken()})
+        save_arbitrated(batch, {BATCH_NUMBER_UNIQUE: BatchNumberTaken()})
         values: dict[str, Any] = {
             "number": batch.number,
             "passage": str(passage.public_id),
@@ -173,6 +224,8 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
             "purpose": batch.purpose,
             "status": batch.status,
         }
+        if confirmed:
+            values["within_permit"] = [w.as_event() for w in confirmed]
         record_event(
             BATCH_CREATED,
             Change(
@@ -207,6 +260,16 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
         )
         if box is not None:
             _place_all(access, strain, box, vials, _free_positions(box))
+        register_movement_locked(
+            access=access,
+            strain=strain,
+            vials=vials,
+            received=True,
+            movement=Movement(
+                note=f"Preserved as batch {batch.number} of passage {passage.number}"
+            ),
+            attr="box",
+        )
     return batch
 
 

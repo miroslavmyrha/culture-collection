@@ -24,8 +24,11 @@ from cultures.deposits.models import MtaTemplate, Use
 from cultures.distribution import selectors
 from cultures.distribution.models import (
     MAX_VIALS_PER_LINE,
+    BorderNotice,
+    BorderNoticeKind,
     ClassificationBasis,
     Coolant,
+    DepositorAnswer,
     DistributionRequest,
     Document,
     DocumentType,
@@ -45,6 +48,7 @@ from cultures.distribution.models import (
     TransportClass,
 )
 from cultures.distribution.policy import Severity
+from cultures.distribution.services import border
 from cultures.labs.access import access_of
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm
@@ -66,6 +70,12 @@ def lab_requesters(request: Request) -> QuerySet[Requester]:
 
 def lab_strains(request: Request) -> QuerySet[Strain]:
     return Strain.objects.for_access(access_of(request), Perm.MANAGE_DISTRIBUTION).filter(
+        lab=_lab(request)
+    )
+
+
+def lab_lines(request: Request) -> QuerySet[RequestLine]:
+    return RequestLine.objects.for_access(access_of(request), Perm.MANAGE_DISTRIBUTION).filter(
         lab=_lab(request)
     )
 
@@ -284,6 +294,34 @@ class ApprovedPermitSerializer(serializers.Serializer[None]):
     reference = serializers.CharField(source="permit.reference")
 
 
+class DepositorAnswerOutputSerializer(serializers.ModelSerializer[DepositorAnswer]):
+    """The depositor's answer on a line (#144). Every member reads the answer, its day and the
+    note (it names nobody); the file only a caller who may view requesters: a letter or an
+    e-mail names its writer."""
+
+    recorded_by = serializers.CharField(source="recorded_by.username", read_only=True)
+    document = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DepositorAnswer
+        fields = (
+            "public_id",
+            "agreed",
+            "answered_on",
+            "note",
+            "document",
+            "recorded_by",
+            "recorded_at",
+        )
+        read_only_fields = fields
+
+    @extend_schema_field(DocumentOutputSerializer(allow_null=True))
+    def get_document(self, answer: DepositorAnswer) -> dict[str, Any] | None:
+        if answer.document is None or not self.context.get("show_people"):
+            return None
+        return dict(DocumentOutputSerializer(answer.document).data)
+
+
 class LineOutputSerializer(serializers.ModelSerializer[RequestLine]):
     strain = LineStrainSerializer(read_only=True)
     terms_version = serializers.IntegerField(source="terms.version", read_only=True)
@@ -291,6 +329,9 @@ class LineOutputSerializer(serializers.ModelSerializer[RequestLine]):
     reserved = ReservedVialSerializer(source="open_reservations", many=True, read_only=True)
     shipped = ReservedVialSerializer(source="shipped_vial_list", many=True, read_only=True)
     permits = ApprovedPermitSerializer(source="approved_permits", many=True, read_only=True)
+    # The pinned terms leave the request's use on request to the depositor (#144).
+    on_request = serializers.BooleanField(read_only=True)
+    depositor_answer = serializers.SerializerMethodField()
 
     class Meta:
         model = RequestLine
@@ -303,8 +344,17 @@ class LineOutputSerializer(serializers.ModelSerializer[RequestLine]):
             "reserved",
             "shipped",
             "permits",
+            "on_request",
+            "depositor_answer",
         )
         read_only_fields = fields
+
+    @extend_schema_field(DepositorAnswerOutputSerializer(allow_null=True))
+    def get_depositor_answer(self, line: RequestLine) -> dict[str, Any] | None:
+        answer = getattr(line, "depositor_answer", None)  # a reverse one-to-one: absent raises
+        if answer is None:
+            return None
+        return dict(DepositorAnswerOutputSerializer(answer, context=self.context).data)
 
 
 class AcceptanceOutputSerializer(serializers.ModelSerializer[MtaAcceptance]):
@@ -400,6 +450,8 @@ class PreparationOutputSerializer(PackageOutputSerializer):
             "withdrawn_by",
             "withdrawn_at",
             "withdraw_reason",
+            "carrier_informed_on",
+            "carrier_information",
             "confirm_refusal",
         )
         read_only_fields = fields
@@ -486,6 +538,45 @@ class FindingSerializer(serializers.Serializer[None]):
     line = serializers.UUIDField(allow_null=True)
 
 
+class BorderNoticeOutputSerializer(serializers.ModelSerializer[BorderNotice]):
+    """A recorded notice of a border crossing (#172): the recorder by the name kept on it."""
+
+    kind = serializers.ChoiceField(choices=BorderNoticeKind.choices, read_only=True)
+
+    class Meta:
+        model = BorderNotice
+        fields = (
+            "public_id",
+            "kind",
+            "notified_on",
+            "reference",
+            "content",
+            "last_day",
+            "late",
+            "recorded_by_name",
+            "recorded_at",
+        )
+        read_only_fields = fields
+
+
+class BorderDueSerializer(serializers.Serializer[None]):
+    """A notice of a border crossing owed now (#172): to the ministry before a GMO leaves (no
+    last day: the shipment waits for it), or to SÚJB by `last_day`, the 5th day after a VRAT or
+    RAT left or entered."""
+
+    kind = serializers.ChoiceField(choices=BorderNoticeKind.choices)
+    last_day = serializers.DateField(allow_null=True)
+
+
+class BorderNoticeInputSerializer(serializers.Serializer[None]):
+    kind = serializers.ChoiceField(
+        choices=[BorderNoticeKind.MINISTRY_GMO, BorderNoticeKind.SUJB_EXPORT]
+    )
+    notified_on = serializers.DateField()
+    reference = serializers.CharField(max_length=100)
+    content = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+
+
 class RequestDetailOutputSerializer(RequestListOutputSerializer):
     lines = LineOutputSerializer(source="line_list", many=True, read_only=True)
     acceptances = AcceptanceOutputSerializer(source="acceptance_list", many=True, read_only=True)
@@ -500,6 +591,10 @@ class RequestDetailOutputSerializer(RequestListOutputSerializer):
     shipment = serializers.SerializerMethodField()
     # Newest first: the open one while the request awaits confirmation, then the withdrawn ones.
     preparations = PreparationOutputSerializer(source="preparation_list", many=True, read_only=True)
+    border_notices = BorderNoticeOutputSerializer(
+        source="border_notice_list", many=True, read_only=True
+    )
+    border_due = serializers.SerializerMethodField()
 
     class Meta(RequestListOutputSerializer.Meta):
         fields = (
@@ -517,8 +612,15 @@ class RequestDetailOutputSerializer(RequestListOutputSerializer):
             "findings",
             "shipment",
             "preparations",
+            "border_notices",
+            "border_due",
         )
         read_only_fields = fields
+
+    @extend_schema_field(BorderDueSerializer(many=True))
+    def get_border_due(self, request: DistributionRequest) -> list[dict[str, Any]]:
+        """The notices of crossing the border owed now (#172), from distribution.services.border."""
+        return border.request_due(request)
 
     @extend_schema_field(ShipmentOutputSerializer(allow_null=True))
     def get_shipment(self, request: DistributionRequest) -> dict[str, Any] | None:
@@ -529,7 +631,9 @@ class RequestDetailOutputSerializer(RequestListOutputSerializer):
 
     @extend_schema_field(FindingSerializer(many=True))
     def get_findings(self, request: DistributionRequest) -> list[dict[str, Any]]:
-        """What the policy finds today, while the request waits for a decision; else none."""
+        """What the policy finds today: while the request waits for a decision, every finding;
+        once approved, what stands before the shipment, a blocker or a finding that asks for a
+        manager and arose after the approval (#263); else none."""
         findings = self.context.get("findings") or []
         return [
             {
@@ -567,8 +671,9 @@ class ReasonInputSerializer(serializers.Serializer[None]):
 
 
 class ShipInputSerializer(serializers.Serializer[None]):
-    """What the shipper decided and who answers for the package. Only the two classes this
-    collection ships are accepted (ADR 0009): Category A and UN 3245 are not choices."""
+    """What the shipper decided and who answers for the package. Only the classes this
+    collection ships are accepted (ADR 0009): Category A is no choice, and UN 3245 only for a
+    request with a GMO line (#173, the service decides against the strains)."""
 
     transport_class = serializers.ChoiceField(choices=TransportClass.choices)
     classification_basis = serializers.ChoiceField(choices=ClassificationBasis.choices)
@@ -587,6 +692,11 @@ class ShipInputSerializer(serializers.Serializer[None]):
     carrier = serializers.CharField(max_length=200)
     tracking_number = serializers.CharField(
         max_length=100, required=False, allow_blank=True, default=""
+    )
+    # #172: for a VRAT, when the carrier was informed and how that is documented (§ 13 i)).
+    carrier_informed_on = serializers.DateField(required=False, allow_null=True, default=None)
+    carrier_information = serializers.CharField(
+        max_length=2000, required=False, allow_blank=True, default=""
     )
 
 
@@ -608,3 +718,16 @@ class AcceptanceInputSerializer(serializers.Serializer[None]):
     authorised_signatory = serializers.BooleanField()
     accepted_on = serializers.DateField()
     file = serializers.FileField(allow_empty_file=False)
+
+
+class DepositorAnswerInputSerializer(serializers.Serializer[None]):
+    """Sent as multipart/form-data, with the depositor's letter or e-mail as a file, a note, or
+    both."""
+
+    line = ScopedRelatedField(model=RequestLine, scope=lab_lines)
+    agreed = serializers.BooleanField()
+    answered_on = serializers.DateField()
+    note = serializers.CharField(
+        max_length=2000, required=False, allow_blank=True, default="", help_text=TEXT_HELP
+    )
+    file = serializers.FileField(required=False, allow_null=True, default=None)

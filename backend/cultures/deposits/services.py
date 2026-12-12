@@ -25,7 +25,6 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from django.db import IntegrityError, transaction
 from django.db.models import Max, Model
 from django.utils import timezone
 
@@ -44,18 +43,22 @@ from cultures.audit.registry import (
     PASSAGE_CREATED,
     PERSONAL_CHANGED,
 )
+from cultures.biosafety.models import RegulatoryListEntry
 from cultures.biosafety.policy import permit_today
-from cultures.core.exceptions import Conflict, DomainError, Forbidden, NotFound, RuleViolation
+from cultures.core.constraints import save_arbitrated
+from cultures.core.exceptions import Conflict, DomainError, NotFound, RuleViolation
+from cultures.distribution.services import border
 from cultures.labs.access import Access
-from cultures.labs.locks import lock_lab
-from cultures.labs.models import Lab, Membership
-from cultures.labs.permissions import Perm, Role, role_has
+from cultures.labs.locks import lock_lab, require_committed
+from cultures.labs.models import Lab
+from cultures.labs.permissions import Perm
 from cultures.lineage.models import Passage
 from cultures.strains import services as strains
 from cultures.strains.countries import COUNTRY_CODES
 from cultures.strains.models import Pathogenicity
 from cultures.strains.services import normalised
 from cultures.taxonomy.models import Taxon
+from cultures.users import erasures
 
 from .models import (
     MTA_CODE,
@@ -144,6 +147,10 @@ class NewDeposit:
     terms: TermsInput
     condition_note: str = ""
     depositor_passages: int | None = None
+    # #172: the country it was sent from (ISO 3166-1 alpha-2), empty when not recorded.
+    sent_from: str = ""  # required (ISO 3166-1): an empty one is refused, except below
+    # A row of the former catalogue (#70): material that came before #172 may keep no country.
+    from_former_catalogue: bool = False
 
 
 @dataclass(frozen=True)
@@ -154,12 +161,19 @@ class StrainFacts:
     identified_on: date
     identification_method: str
     risk_group: int
+    # #169: what the risk group rests on, in words, and the entry of annex 7 of government order
+    # 361/2007 Sb. it was read in, where it was read in one.
+    risk_group_basis: str
+    risk_group_entry: RegulatoryListEntry | None = None
     animal_pathogenicity: Pathogenicity = Pathogenicity.UNKNOWN
     plant_pathogenicity: Pathogenicity = Pathogenicity.UNKNOWN
     isolation_source: str = ""
     country_of_origin: str = ""
     isolation_date: str = ""
     restrictions: Sequence[strains.RestrictionInput] = field(default_factory=tuple)
+    # #70: the number in the catalogue a strain is imported from (strains.NewStrain).
+    legacy_seq: int | None = None
+    former_number: str = ""
 
 
 # Checks on the input alone: no query, so they run before any lock.
@@ -177,29 +191,34 @@ def _checked_contact(contact: ContactInput) -> ContactInput:
     return ContactInput(name, email, unicodedata.normalize("NFC", address))
 
 
-def _checked_terms(terms: TermsInput, prefix: str = "terms.") -> TermsInput:
-    values = {
-        name: normalised(getattr(terms, name))
-        for name in ("pic_reference", "mat_reference", "ircc", "permit_reference")
-    }
+def _check_terms_access(terms: TermsInput, prefix: str) -> None:
+    """Where and when the material was accessed: a country of the vocabulary, and a date the
+    strains app accepts as a partial date."""
     if terms.country_of_origin and terms.country_of_origin not in COUNTRY_CODES:
         raise InvalidDeposit("Choose a country.", attr=f"{prefix}country_of_origin")
     try:
         strains.check_partial_date(terms.collection_date, f"{prefix}collection_date")
     except strains.InvalidStrain as error:
         raise InvalidDeposit(error.detail, attr=error.attr) from None
-    # 511/2014, Art. 4(3)(a): in scope means the certificate of compliance, or the permit.
+
+
+def _check_terms_abs(terms: TermsInput, values: dict[str, str], prefix: str) -> None:
+    """511/2014, Art. 4(3)(a): material in scope of the ABS regulation holds the certificate of
+    compliance or the permit, and only such material has mutually agreed terms covering uses."""
     if terms.abs_scope == AbsScope.IN_SCOPE and not (values["ircc"] or values["permit_reference"]):
         raise InvalidDeposit(
             "Material in scope of the ABS regulation needs an IRCC or a permit reference.",
             attr=f"{prefix}ircc",
         )
-    mat = set(terms.mat_uses)
-    if mat and terms.abs_scope != AbsScope.IN_SCOPE:
+    if terms.mat_uses and terms.abs_scope != AbsScope.IN_SCOPE:
         raise InvalidDeposit(
             "Only material in scope of the ABS regulation has mutually agreed terms to cover uses.",
             attr=f"{prefix}mat_uses",
         )
+
+
+def _check_terms_uses(terms: TermsInput, prefix: str) -> None:
+    """Every use of the vocabulary is decided, and each is listed once."""
     seen: set[str] = set()
     for i, (use, _) in enumerate(terms.uses):
         if use in seen:
@@ -210,6 +229,19 @@ def _checked_terms(terms: TermsInput, prefix: str = "terms.") -> TermsInput:
         raise InvalidDeposit(
             f"Decide every use. Missing: {', '.join(missing)}.", attr=f"{prefix}uses"
         )
+
+
+def _checked_terms(terms: TermsInput, prefix: str = "terms.") -> TermsInput:
+    """The terms of a deposit as they are stored, in the order their refusals come: the access
+    facts, the ABS scope with its references, the decided uses."""
+    values = {
+        name: normalised(getattr(terms, name))
+        for name in ("pic_reference", "mat_reference", "ircc", "permit_reference")
+    }
+    _check_terms_access(terms, prefix)
+    _check_terms_abs(terms, values, prefix)
+    _check_terms_uses(terms, prefix)
+    mat = set(terms.mat_uses)
     return TermsInput(
         abs_scope=terms.abs_scope,
         uses=tuple(terms.uses),
@@ -240,30 +272,6 @@ def sha256_of(text: str) -> str:
 # Under the lab lock.
 
 
-def _require(access: Access, lab_id: int, perm: Perm) -> None:
-    """The actor's role as committed now (caller holds the lab lock), not as the request began."""
-    role = (
-        Membership.objects.filter(lab_id=lab_id, user=access.user, user__is_active=True)
-        .values_list("role", flat=True)
-        .first()
-    )
-    if role is None or not role_has(Role(role), perm):
-        raise Forbidden
-
-
-def _save(obj: Model, errors: dict[str, DomainError]) -> None:
-    """The unique constraints are the final arbiter: a check before saving can race."""
-    try:
-        with transaction.atomic():
-            obj.save()
-    except IntegrityError as exc:
-        diag = getattr(exc.__cause__, "diag", None)
-        error = errors.get(str(getattr(diag, "constraint_name", "")))
-        if error is not None:
-            raise error from exc
-        raise
-
-
 def _locked[T: Model](model: type[T], pk: int) -> T:
     row = model._default_manager.select_for_update().filter(pk=pk).first()
     if row is None:
@@ -285,7 +293,7 @@ def depositor_create(
     institution = normalised(institution)
     with audited_atomic():
         locked_lab = lock_lab(lab.pk)
-        _require(access, locked_lab.pk, Perm.MANAGE_DEPOSITS)
+        require_committed(access, locked_lab.pk, Perm.MANAGE_DEPOSITS)
         person = Contact.objects.create(lab=locked_lab, **_contact_values(contact))
         depositor = Depositor.objects.create(
             lab=locked_lab, contact=person, institution=institution
@@ -315,7 +323,7 @@ def depositor_update(
     institution = normalised(institution)
     with audited_atomic():
         lock_lab(depositor.lab_id)
-        _require(access, depositor.lab_id, Perm.MANAGE_DEPOSITS)
+        require_committed(access, depositor.lab_id, Perm.MANAGE_DEPOSITS)
         locked = _locked(Depositor, depositor.pk)
         person = _locked(Contact, locked.contact_id)
         if person.erased_at is not None:
@@ -366,6 +374,8 @@ def contact_erase(*, contact: Contact, reason: str) -> Contact:
             ),
             reason=reason,
         )
+        # #356: the erasure outlives a restore of an older backup.
+        erasures.note_erasure(erasures.CONTACT, locked.public_id)
     return locked
 
 
@@ -395,7 +405,7 @@ def mta_template_publish(
         raise InvalidDeposit(f"Use at most {MAX_MTA_TEXT} characters.", attr="text")
     with audited_atomic():
         locked_lab = lock_lab(lab.pk)
-        _require(access, locked_lab.pk, Perm.MANAGE_MTA)
+        require_committed(access, locked_lab.pk, Perm.MANAGE_MTA)
         last = MtaTemplate.objects.filter(lab=locked_lab, code=code).aggregate(v=Max("version"))
         template = MtaTemplate(
             lab=locked_lab,
@@ -405,7 +415,7 @@ def mta_template_publish(
             text=text,
             text_sha256=sha256_of(text),
         )
-        _save(template, {MTA_VERSION_UNIQUE: MtaVersionTaken()})
+        save_arbitrated(template, {MTA_VERSION_UNIQUE: MtaVersionTaken()})
         record_event(
             MTA_TEMPLATE_PUBLISHED,
             Change(
@@ -460,7 +470,7 @@ def _add_terms(deposit: Deposit, terms: TermsInput, version: int, reason: str) -
         mat_uses=list(terms.mat_uses),
         reason=reason,
     )
-    _save(row, {TERMS_VERSION_UNIQUE: TermsChanged(), ONE_ACTIVE_TERMS: TermsChanged()})
+    save_arbitrated(row, {TERMS_VERSION_UNIQUE: TermsChanged(), ONE_ACTIVE_TERMS: TermsChanged()})
     TermsUse.objects.bulk_create(
         TermsUse(terms=row, use=use, decision=decision) for use, decision in terms.uses
     )
@@ -477,10 +487,19 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
     note = data.condition_note.strip()
     if data.condition != Condition.INTACT and not note:
         raise InvalidDeposit("Say what was wrong with it.", attr="condition_note")
+    # #172, decision of 2026-12-09: every new deposit says where it was sent from, the Czech
+    # Republic too; only deposits from before #172 keep it empty.
+    unrecorded = not data.sent_from and data.from_former_catalogue
+    if data.sent_from not in COUNTRY_CODES and not unrecorded:
+        raise InvalidDeposit(
+            "Choose the country it was sent from: a VRAT, RAT or GMO from abroad owes its"
+            " authority a notice.",
+            attr="sent_from",
+        )
     terms = _checked_terms(data.terms)
     with audited_atomic():
         locked_lab = lock_lab(lab.pk)
-        _require(access, locked_lab.pk, Perm.MANAGE_DEPOSITS)
+        require_committed(access, locked_lab.pk, Perm.MANAGE_DEPOSITS)
         depositor = _locked(Depositor, data.depositor.pk)
         if depositor.lab_id != locked_lab.pk:
             raise InvalidDeposit("Invalid depositor.", attr="depositor")
@@ -495,6 +514,7 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
             condition_note=note,
             name_as_received=name,
             depositor_passages=data.depositor_passages,
+            sent_from=data.sent_from,
         )
         added = _add_terms(deposit, terms, version=1, reason="")
         record_event(
@@ -510,6 +530,7 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
                     "condition_note": [None, note],
                     "name_as_received": [None, name],
                     "depositor_passages": [None, data.depositor_passages],
+                    "sent_from": [None, data.sent_from],
                     "terms": [
                         None,
                         {"version": 1, "public_id": str(added.public_id), **_terms_values(terms)},
@@ -534,7 +555,7 @@ def deposit_terms_replace(
     reason = _check_reason(reason)
     with audited_atomic():
         lock_lab(deposit.lab_id)
-        _require(access, deposit.lab_id, Perm.MANAGE_DEPOSITS)
+        require_committed(access, deposit.lab_id, Perm.MANAGE_DEPOSITS)
         locked = (
             Deposit.objects.select_for_update(of=("self",))
             .select_related("strain")
@@ -574,7 +595,7 @@ def deposit_terms_replace(
 
 def _locked_deposit(access: Access, deposit: Deposit, expected: DepositStatus) -> Deposit:
     lock_lab(deposit.lab_id)
-    _require(access, deposit.lab_id, Perm.MANAGE_DEPOSITS)
+    require_committed(access, deposit.lab_id, Perm.MANAGE_DEPOSITS)
     locked = _locked(Deposit, deposit.pk)
     if locked.status != expected:
         raise WrongState
@@ -603,6 +624,8 @@ def deposit_accept(*, access: Access, deposit: Deposit, facts: StrainFacts) -> D
     the strain service, and the material as received becomes its passage 0."""
     with audited_atomic():
         locked = _locked_deposit(access, deposit, DepositStatus.CHECKING)
+        # #172: a GMO from abroad only after its notice to the ministry (act 78/2004 Sb., § 25(5)).
+        border.check_gmo_import_notice(locked, facts.restrictions)
         lab = Lab.objects.get(pk=locked.lab_id)
         strain = strains.strain_create(
             access=access,
@@ -613,12 +636,17 @@ def deposit_accept(*, access: Access, deposit: Deposit, facts: StrainFacts) -> D
                 identified_on=facts.identified_on,
                 identification_method=facts.identification_method,
                 risk_group=facts.risk_group,
+                risk_group_basis=facts.risk_group_basis,
+                risk_group_entry=facts.risk_group_entry,
                 animal_pathogenicity=facts.animal_pathogenicity,
                 plant_pathogenicity=facts.plant_pathogenicity,
                 isolation_source=facts.isolation_source,
                 country_of_origin=facts.country_of_origin,
                 isolation_date=facts.isolation_date,
                 restrictions=facts.restrictions,
+                legacy_seq=facts.legacy_seq,
+                former_number=facts.former_number,
+                received_on=locked.received_on,
             ),
         )
         locked.status, locked.strain, locked.decided_at = (

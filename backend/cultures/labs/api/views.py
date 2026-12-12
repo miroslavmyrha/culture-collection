@@ -1,5 +1,6 @@
 from functools import cached_property
 from typing import Any
+from uuid import UUID
 
 from django.db.models import Model, QuerySet
 from drf_spectacular.types import OpenApiTypes
@@ -14,17 +15,26 @@ from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
 from cultures.core.errors import ProblemSerializer
 from cultures.labs import selectors, services
 from cultures.labs.access import access_of
-from cultures.labs.models import Lab, LocationGrant, Membership
+from cultures.labs.models import Lab, LocationGrant, Membership, Training, VratAccess
 from cultures.labs.permissions import Perm
+from cultures.lineage import selectors as lineage
+from cultures.lineage.api.serializers import RevealFilterSerializer, RevealLogEntrySerializer
 
 from .serializers import (
     LabOutputSerializer,
+    LocationConfirmInputSerializer,
     LocationGrantInputSerializer,
     LocationGrantOutputSerializer,
     LocationRevokeInputSerializer,
     MemberCreateInputSerializer,
     MemberOutputSerializer,
     MemberRoleInputSerializer,
+    TrainingInputSerializer,
+    TrainingOutputSerializer,
+    TrainingWithdrawInputSerializer,
+    VratAccessEndInputSerializer,
+    VratAccessInputSerializer,
+    VratAccessOutputSerializer,
 )
 
 # 401, 403, 404 and 429 with the Problem body are added to every operation by core.schema.
@@ -34,6 +44,10 @@ INVALID_MEMBER = OpenApiResponse(
 INVALID_ROLE = OpenApiResponse(ProblemSerializer, "Invalid role")
 LAST_MANAGER = OpenApiResponse(ProblemSerializer, "The lab would have no manager left")
 LAB_PARAMETER = OpenApiParameter("lab_public_id", OpenApiTypes.UUID, OpenApiParameter.PATH)
+PAGE_PARAMETERS = [
+    OpenApiParameter("limit", OpenApiTypes.INT, OpenApiParameter.QUERY, description="At most 200"),
+    OpenApiParameter("offset", OpenApiTypes.INT, OpenApiParameter.QUERY),
+]
 
 
 # My labs and my role in each. Labs are created by staff in Django admin, so the API
@@ -41,7 +55,11 @@ LAB_PARAMETER = OpenApiParameter("lab_public_id", OpenApiTypes.UUID, OpenApiPara
 # member of answers 404, the same as a lab that does not exist.
 # (Comments, not a docstring: a docstring becomes the description of every operation.)
 class LabViewSet(ScopedReadOnlyViewSet):
-    action_perms = {"list": Perm.VIEW_LAB, "retrieve": Perm.VIEW_LAB}
+    action_perms = {
+        "list": Perm.VIEW_LAB,
+        "retrieve": Perm.VIEW_LAB,
+        "reveals": Perm.VIEW_REVEALS,
+    }
     serializer_class = LabOutputSerializer
 
     def scoped_queryset(self) -> QuerySet[Any]:
@@ -51,6 +69,22 @@ class LabViewSet(ScopedReadOnlyViewSet):
         if obj is None:
             return True  # the list: its rows are already the labs with the permission
         return access_of(self.request).can(Perm(perm), obj.pk)
+
+    @extend_schema(
+        parameters=[RevealFilterSerializer, *PAGE_PARAMETERS],
+        responses={200: RevealLogEntrySerializer(many=True)},
+    )
+    @action(detail=True, methods=["get"], url_path="reveals")
+    def reveals(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Who revealed where the lab's regulated vials are (#83, ADR 0009), newest first, a page
+        at a time: the person, the vial and its strain, and when. Never the place: the events
+        hold none. For the lab's managers; a member of another role gets 403."""
+        lab: Lab = self.get_object()  # first: an outsider gets 404, another role 403
+        query = RevealFilterSerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        rows = lineage.reveal_list(access=access_of(request), lab=lab, **query.validated_data)
+        page = self.paginate_queryset(rows) or []
+        return self.get_paginated_response([RevealLogEntrySerializer(r).data for r in page])
 
 
 # The members of one lab, nested under it. The lab comes from the URL and is resolved
@@ -139,10 +173,19 @@ GRANT_INVALID = OpenApiResponse(
 )
 REASON = OpenApiResponse(ProblemSerializer, "reason_required")
 REVOKED = OpenApiResponse(ProblemSerializer, "grant_revoked: revoked already")
+CONFIRM_REFUSED = OpenApiResponse(
+    ProblemSerializer, "grant_confirmed: confirmed already, or grant_revoked: revoked already"
+)
+CONFIRM_RULES = OpenApiResponse(
+    ProblemSerializer,
+    "A reason is required (reason_required), or the caller proposed the grant"
+    " (confirm_own_proposal) or holds it (confirm_own_grant)",
+)
 
 
 # Who may see where the lab's regulated strains are stored (ADR 0009, amendment of
-# 2026-10-19). Part of no role: a manager grants it to a member and revokes it, each with a
+# 2026-10-19). Part of no role: a manager proposes it for a member, another manager who is not
+# the holder confirms it (#267), any manager revokes it or withdraws the proposal, each with a
 # reason. Only managers list the grants (labs.manage_members): the list of people who may
 # find regulated agents is itself kept to few. The list holds the open grants, not paged.
 @extend_schema(parameters=[LAB_PARAMETER])
@@ -152,6 +195,7 @@ class LocationGrantViewSet(ScopedReadOnlyViewSet):
         "retrieve": Perm.MANAGE_MEMBERS,
         "create": Perm.MANAGE_MEMBERS,
         "revoke": Perm.MANAGE_MEMBERS,
+        "confirm": Perm.MANAGE_MEMBERS,
     }
     serializer_class = LocationGrantOutputSerializer
     pagination_class = None
@@ -193,7 +237,31 @@ class LocationGrantViewSet(ScopedReadOnlyViewSet):
             reason=data.validated_data["reason"],
         )
         fresh = self.scoped_queryset().get(pk=grant.pk)
-        return Response(LocationGrantOutputSerializer(fresh).data, status=status.HTTP_201_CREATED)
+        return Response(
+            LocationGrantOutputSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=LocationConfirmInputSerializer,
+        responses={
+            200: LocationGrantOutputSerializer,
+            (409, PROBLEM): CONFIRM_REFUSED,
+            (422, PROBLEM): CONFIRM_RULES,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="confirm")
+    def confirm(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        grant: LocationGrant = self.get_object()
+        data = LocationConfirmInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.location_grant_confirm(
+            access=access_of(request), grant=grant, reason=data.validated_data["reason"]
+        )
+        fresh = self.scoped_queryset().get(pk=grant.pk)
+        return Response(
+            LocationGrantOutputSerializer(fresh, context=self.get_serializer_context()).data
+        )
 
     @extend_schema(
         request=LocationRevokeInputSerializer,
@@ -206,5 +274,179 @@ class LocationGrantViewSet(ScopedReadOnlyViewSet):
         data.is_valid(raise_exception=True)
         services.location_grant_revoke(
             access=access_of(request), grant=grant, reason=data.validated_data["reason"]
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+VRAT_INVALID = OpenApiResponse(
+    ProblemSerializer,
+    "An unknown or inactive user, or one who is not a member (invalid_user), on the workplace's"
+    " list already (already_on_list), or a workplace of another lab (invalid_workplace)",
+)
+TRAINING_MISSING = OpenApiResponse(
+    ProblemSerializer,
+    "training_required: no VRAT security training from the last year (#330); name_missing; a"
+    " reason missing",
+)
+TRAINING_INVALID = OpenApiResponse(
+    ProblemSerializer, "An unknown user or one who is not a member (invalid_user), or a field"
+)
+TRAINING_WITHDRAWN = OpenApiResponse(ProblemSerializer, "training_withdrawn: withdrawn already")
+VRAT_ENDED = OpenApiResponse(ProblemSerializer, "vrat_access_ended: ended already")
+
+
+# The lab's list of the people with access to its highly risky agents (act 281/2002 Sb.,
+# § 14a(4), ADR 0009 amendment of 2026-11-03), with its history. Part of no role: a manager puts
+# a member on it and takes them off, each with a reason. Only managers read it
+# (labs.manage_members), like the location grants. Every entry, open and ended, not paged: the
+# printed list for SÚJB holds all of them.
+@extend_schema(parameters=[LAB_PARAMETER])
+class VratAccessViewSet(ScopedReadOnlyViewSet):
+    action_perms = {
+        "list": Perm.MANAGE_MEMBERS,
+        "retrieve": Perm.MANAGE_MEMBERS,
+        "create": Perm.MANAGE_MEMBERS,
+        "end": Perm.MANAGE_MEMBERS,
+    }
+    serializer_class = VratAccessOutputSerializer
+    pagination_class = None
+
+    @cached_property
+    def lab(self) -> Lab:
+        return selectors.lab_get(
+            access=access_of(self.request), public_id=self.kwargs["lab_public_id"]
+        )
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        rows = selectors.vrat_access_list(access=access_of(self.request), lab=self.lab)
+        # ?workplace=<public id>: the list of one workplace, as printed for SÚJB (#329).
+        wanted = self.request.query_params.get("workplace")
+        if self.action == "list" and wanted:
+            parsed = _uuid_or_none(wanted)
+            rows = rows.none() if parsed is None else rows.filter(workplace__public_id=parsed)
+        return rows
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, VratAccess) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "workplace", OpenApiTypes.UUID, description="The list of one workplace (#329)."
+            )
+        ]
+    )
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        request=VratAccessInputSerializer,
+        responses={
+            201: VratAccessOutputSerializer,
+            (400, PROBLEM): VRAT_INVALID,
+            (422, PROBLEM): TRAINING_MISSING,
+        },
+    )
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        lab = self.lab  # first: an outsider gets 404, never a 400 that reveals the lab
+        data = VratAccessInputSerializer(data=request.data, context=self.get_serializer_context())
+        data.is_valid(raise_exception=True)
+        entry = services.vrat_access_grant(
+            access=access_of(request),
+            lab=lab,
+            user=data.validated_data["username"],
+            reason=data.validated_data["reason"],
+            workplace=data.validated_data["workplace"],
+        )
+        fresh = self.scoped_queryset().get(pk=entry.pk)
+        return Response(VratAccessOutputSerializer(fresh).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        request=VratAccessEndInputSerializer,
+        responses={204: None, (409, PROBLEM): VRAT_ENDED, (422, PROBLEM): REASON},
+    )
+    @action(detail=True, methods=["post"], url_path="end")
+    def end(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        entry: VratAccess = self.get_object()
+        data = VratAccessEndInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.vrat_access_end(
+            access=access_of(request), entry=entry, reason=data.validated_data["reason"]
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _uuid_or_none(text: str) -> UUID | None:
+    try:
+        return UUID(text)
+    except ValueError:
+        return None
+
+
+# The trainings of the lab's people (#330): act 281/2002 Sb., § 14a(6) for VRAT, act 78/2004 Sb.,
+# § 19 g) for GMO. Recorded and withdrawn by the lab's managers, read by them; not paged.
+@extend_schema(parameters=[LAB_PARAMETER])
+class TrainingViewSet(ScopedReadOnlyViewSet):
+    action_perms = {
+        "list": Perm.MANAGE_MEMBERS,
+        "retrieve": Perm.MANAGE_MEMBERS,
+        "create": Perm.MANAGE_MEMBERS,
+        "withdraw": Perm.MANAGE_MEMBERS,
+    }
+    serializer_class = TrainingOutputSerializer
+    pagination_class = None
+
+    @cached_property
+    def lab(self) -> Lab:
+        return selectors.lab_get(
+            access=access_of(self.request), public_id=self.kwargs["lab_public_id"]
+        )
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return selectors.training_list(access=access_of(self.request), lab=self.lab)
+
+    def has_perm(self, perm: str, obj: Model | None) -> bool:
+        lab_id = obj.lab_id if isinstance(obj, Training) else self.lab.pk
+        return access_of(self.request).can(Perm(perm), lab_id)
+
+    @extend_schema(
+        request=TrainingInputSerializer,
+        responses={
+            201: TrainingOutputSerializer,
+            (400, PROBLEM): TRAINING_INVALID,
+            (422, PROBLEM): TRAINING_MISSING,
+        },
+    )
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        lab = self.lab
+        data = TrainingInputSerializer(data=request.data, context=self.get_serializer_context())
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        training = services.training_record(
+            access=access_of(request),
+            lab=lab,
+            user=values["username"],
+            data=services.NewTraining(
+                kind=values["kind"],
+                trained_on=values["trained_on"],
+                topic=values["topic"],
+                trainer=values["trainer"],
+            ),
+        )
+        fresh = self.scoped_queryset().get(pk=training.pk)
+        return Response(TrainingOutputSerializer(fresh).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        request=TrainingWithdrawInputSerializer,
+        responses={204: None, (409, PROBLEM): TRAINING_WITHDRAWN, (422, PROBLEM): REASON},
+    )
+    @action(detail=True, methods=["post"], url_path="withdraw")
+    def withdraw(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        training: Training = self.get_object()
+        data = TrainingWithdrawInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.training_withdraw(
+            access=access_of(request), training=training, reason=data.validated_data["reason"]
         )
         return Response(status=status.HTTP_204_NO_CONTENT)

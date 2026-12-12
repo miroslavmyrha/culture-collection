@@ -16,8 +16,14 @@ const VIALS = '/api/v1/labs/{lab_public_id}/vials/'
 
 // Fixed ids: the factory counter starts again in every test, so a vial made inside a test would get these.
 const first = makeBoxVial({ public_id: '00000000-0000-4000-8000-0000000000f1', label: 'MYC 42 / 1 / 1' })
-const second = makeBoxVial({ public_id: '00000000-0000-4000-8000-0000000000f2', label: 'MYC 42 / 1 / 2', status: 'quarantined' })
-/** B3 and B4 hold vials of MYC 42, C4 a vial of a regulated strain: the API sent no vial for it. */
+const second = makeBoxVial({
+  public_id: '00000000-0000-4000-8000-0000000000f2',
+  label: 'MYC 43 / 1 / 2',
+  accession_number: 'MYC 43',
+  taxon_name: 'Fictivibrio exempli',
+  status: 'quarantined',
+})
+/** B3 holds a vial of MYC 42, B4 one of MYC 43, C4 a vial of a regulated strain: the API sent no vial and no organism for it. */
 const FULL = makeBoxGrid({
   public_id: BOX_ID,
   positions: [makePosition('B3', first), makePosition('B4', second), makePosition('C4', 'masked')],
@@ -37,15 +43,15 @@ async function enterGrid(user: ReturnType<typeof userEvent.setup>) {
   return user
 }
 
-describe('BoxPositions', { timeout: 20_000 }, () => {
-  it('names every position, empty, taken with the label and the state, and masked without anything', async () => {
+describe('BoxPositions', () => {
+  it('names every position, empty, taken with the label, the organism and the state, and masked without anything', async () => {
     mockApi('get', BOX, FULL)
     await render()
     await screen.findByRole('grid', { name: 'Positions of Box 1' })
     expect(within(grid()).getAllByRole('gridcell')).toHaveLength(81)
     expect(cell('A1, empty')).toHaveAttribute('tabindex', '0')
-    expect(cell('B3, MYC 42 / 1 / 1, available')).toHaveTextContent('MYC 421 / 1')
-    expect(cell('B4, MYC 42 / 1 / 2, quarantined')).toHaveTextContent('MYC 421 / 2quarantined')
+    expect(cell('B3, MYC 42 / 1 / 1, Testella exempli, available')).toHaveTextContent(/^MYC 42Testella exempli1 \/ 1$/)
+    expect(cell('B4, MYC 43 / 1 / 2, Fictivibrio exempli, quarantined')).toHaveTextContent(/^MYC 43Fictivibrio exempli1 \/ 2quarantined$/)
     const masked = cell('C4, occupied, regulated')
     expect(masked).toHaveTextContent(/^Hidden$/)
     expect(masked).toHaveAttribute('data-tone', 'masked')
@@ -60,7 +66,7 @@ describe('BoxPositions', { timeout: 20_000 }, () => {
     const user = await enterGrid(userEvent.setup())
     expect(screen.getByText('Position A1: empty.')).toBeInTheDocument()
     await user.keyboard('{ArrowDown}{ArrowRight}{ArrowRight}')
-    expect(screen.getByText(/Position B3: MYC 42 \/ 1 \/ 1, available\./)).toBeInTheDocument()
+    expect(screen.getByText(/Position B3: MYC 42 \/ 1 \/ 1, Testella exempli, available\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Strain MYC 42' })).toHaveAttribute('href', `/labs/${LAB_ID}/strains/${first.strain}`)
     await user.keyboard('{ArrowDown}{ArrowRight}')
     expect(screen.getByText('Position C4: a vial of a regulated strain. Which one is hidden.')).toBeInTheDocument()
@@ -103,7 +109,7 @@ describe('BoxPositions', { timeout: 20_000 }, () => {
     expect(calls[0]?.url.pathname).toBe(`/api/v1/labs/${LAB_ID}/vials/${first.public_id}/place/`)
     expect(calls[0]?.body).toEqual({ box: BOX_ID, row: 4, col: 5 })
     expect(calls[0]?.headers.get('X-CSRFToken')).toBeTruthy()
-    expect(cell('D5, MYC 42 / 1 / 1, available')).toHaveFocus()
+    expect(cell('D5, MYC 42 / 1 / 1, Testella exempli, available')).toHaveFocus()
     expect(cell('B3, empty')).toBeInTheDocument()
     expect(selected()).toEqual([])
     expect(grid().querySelectorAll('[tabindex="0"]')).toHaveLength(1)
@@ -251,7 +257,9 @@ describe('BoxPositions', { timeout: 20_000 }, () => {
     await user.keyboard('{ArrowRight}{Enter}')
     await waitFor(() => expect(status()).toHaveTextContent('MYC 42 / 2 / 5 placed in A2.'))
     expect(calls[0]?.body).toEqual({ box: BOX_ID, row: 1, col: 2 })
-    expect(cell(/^A2, MYC 42 \/ 2 \/ 5/)).toHaveFocus()
+    // The next tube is scanned without a click: the field has the focus again (#77, T4).
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Vial label or barcode' })).toHaveFocus())
+    expect(cell(/^A2, MYC 42 \/ 2 \/ 5/)).toHaveAttribute('tabindex', '0')
   })
 
   it('Escape after a find returns the focus to the code field', async () => {
@@ -280,7 +288,7 @@ describe('BoxPositions', { timeout: 20_000 }, () => {
     await user.keyboard('{Enter}')
     await waitFor(() => expect(status()).toHaveTextContent('MYC 7 / 1 / 1 placed. Its position is hidden: the strain is regulated.'))
     expect(status()).not.toHaveTextContent('A1')
-    expect(cell('A1, occupied, regulated')).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Vial label or barcode' })).toHaveFocus())
     expect(document.body).not.toHaveTextContent('MYC 7 / 1 / 1 placed in')
   })
 

@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef } from 'react'
 import { Alert, AppBar, Box, Container, Link, SkipLink, Toolbar } from '@/components/ui'
 import { SIGN_OUT_FAILED, useLogout } from '@/features/auth/api/mutations'
 import { useKnownUser } from '@/features/auth/api/queries'
+import { Notifications } from '@/components/Notifications'
 import { TopSearch } from '@/features/search/components/TopSearch'
 import { AccountMenu } from './AccountMenu'
 import { LabPicker } from './LabPicker'
@@ -50,13 +51,34 @@ export function Layout({ children }: { children: ReactNode }) {
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <SkipLink target={MAIN_ID} />
       {/* Not printed: a printed page (a shipment's document) shows only what it is about. */}
-      <AppBar position="static" color="default" elevation={0} sx={{ displayPrint: 'none', bgcolor: 'background.paper', color: 'text.primary', borderBottom: 1, borderColor: 'divider' }}>
+      <AppBar
+        position="static"
+        color="default"
+        elevation={0}
+        sx={{ displayPrint: 'none', bgcolor: 'background.paper', color: 'text.primary', borderBottom: 1, borderColor: 'divider' }}
+      >
         <Toolbar disableGutters sx={{ gap: 1.5, py: 0.75, px: { xs: 1, sm: 2 }, minHeight: 48, flexWrap: 'wrap' }}>
-          <Link to="/" aria-label="Culture Collection" underline="none" color="text.primary" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600 }}>
+          <Link
+            to="/"
+            aria-label="Culture Collection"
+            underline="none"
+            color="text.primary"
+            sx={{ display: 'flex', alignItems: 'center', gap: 1, fontWeight: 600 }}
+          >
             <Box
               component="span"
               aria-hidden
-              sx={{ display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 1, bgcolor: 'primary.main', color: 'primary.contrastText', fontSize: '0.8rem', fontWeight: 700 }}
+              sx={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 28,
+                height: 28,
+                borderRadius: 1,
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+              }}
             >
               CC
             </Box>
@@ -73,7 +95,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </Toolbar>
       </AppBar>
       {user && labId !== undefined && <LabTabs labId={labId} />}
-      {/* Under the button that failed, in view: the global notices render after the page. Closing
+      {/* Under the button that failed, in view. Closing
           it would drop the focus with its close button, so focus goes back to sign out. */}
       {user && logout.isError && (
         <Alert
@@ -87,6 +109,8 @@ export function Layout({ children }: { children: ReactNode }) {
           {SIGN_OUT_FAILED}
         </Alert>
       )}
+      {/* The global notices (a failed save nobody handled): in view, above the page they came from. */}
+      <Notifications />
       {/* tabIndex -1: the skip link and a navigation move focus here, not only the scroll position. */}
       <Container component="main" id={MAIN_ID} tabIndex={-1} maxWidth="lg" sx={{ py: 4, flex: 1, outline: 'none' }}>
         {children}

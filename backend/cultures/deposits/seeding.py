@@ -15,9 +15,10 @@ from typing import Literal
 
 from cultures.labs.access import Access
 from cultures.labs.models import Lab
+from cultures.strains import seeding as seed_strains
 from cultures.strains.models import Strain
 from cultures.strains.seeding import SeedFacts
-from cultures.taxonomy.models import Taxon
+from cultures.taxonomy import seeding as seed_taxa
 
 from . import services
 from .models import AbsScope, Condition, Decision, Deposit, Depositor, MtaTemplate, Use
@@ -55,6 +56,7 @@ class SeedDeposit:
     depositor_passages: int | None = None
     rejection_reason: str = ""  # rejected
     strain: SeedFacts | None = None  # accepted: what the check found
+    sent_from: str = "CZ"  # #172: where it was sent from
 
 
 def depositor(access: Access, lab: Lab, contact: services.ContactInput, institution: str) -> None:
@@ -86,6 +88,7 @@ def deposit(access: Access, lab: Lab, data: SeedDeposit) -> tuple[Deposit, bool]
             condition_note=data.condition_note,
             name_as_received=data.name_as_received,
             depositor_passages=data.depositor_passages,
+            sent_from=data.sent_from,
             terms=services.TermsInput(
                 abs_scope=terms.abs_scope,
                 uses=list(terms.uses),
@@ -109,20 +112,23 @@ def deposit(access: Access, lab: Lab, data: SeedDeposit) -> tuple[Deposit, bool]
         return made, True
     facts = data.strain
     assert facts is not None  # noqa: S101 (an accepted deposit names its strain)
+    resolved = seed_strains.resolve(data.name_as_received, facts)
     made = services.deposit_accept(
         access=access,
         deposit=made,
         facts=services.StrainFacts(
-            taxon=Taxon.objects.get(name=facts.taxon),
+            taxon=seed_taxa.named(facts.taxon),
             identified_on=facts.identified_on,
             identification_method=facts.identification_method,
-            risk_group=facts.risk_group,
+            risk_group=resolved.risk_group,
+            risk_group_basis=resolved.basis,
+            risk_group_entry=resolved.entry,
             animal_pathogenicity=facts.animal_pathogenicity,
             plant_pathogenicity=facts.plant_pathogenicity,
             isolation_source=facts.isolation_source,
             country_of_origin=facts.country_of_origin,
             isolation_date=facts.isolation_date,
-            restrictions=list(facts.restrictions),
+            restrictions=resolved.restrictions,
         ),
     )
     return made, True

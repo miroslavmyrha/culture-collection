@@ -1,5 +1,24 @@
 import { expect, test } from '@playwright/test'
-import { RUN, Walk, api, batchOf, expandUnit, labId, openLab, findStrain, openStrains, openTab, openUnit, passAll, release, requestFor, searchStrain, searchVial, setupAs, supplyStrain } from './walk.js'
+import {
+  RUN,
+  Walk,
+  api,
+  batchOf,
+  expandUnit,
+  labId,
+  openLab,
+  findStrain,
+  openStrains,
+  openTab,
+  openUnit,
+  passAll,
+  release,
+  requestFor,
+  searchStrain,
+  searchVial,
+  setupAs,
+  supplyStrain,
+} from './walk.js'
 
 // A viewer of Bacteriology (seed_dev): someone who reads the catalogue and the stock, a student,
 // a colleague from another group or a quality officer, and changes nothing.
@@ -54,11 +73,11 @@ test('V4 can the collection supply this strain now', async ({ browser }, info) =
   await w.done()
 })
 
-test('V5 see a strain\'s history', async ({ browser }, info) => {
+test("V5 see a strain's history", async ({ browser }, info) => {
   const w = await Walk.as(browser, info, 'bac-viewer', viewer('V5', 'See the history of a reclassified strain'))
   await w.start()
   await openStrains(w, LAB)
-  await findStrain(w, 'Fictivibrio', /Fictivibrio exempli/)
+  await findStrain(w, 'Vibrio subtilis', /Vibrio subtilis/)
   await openTab(w, 'History')
   const history = w.page.getByRole('list', { name: 'History, newest first' })
   await expect(history).toContainText(/identified BAC \d+ anew/)
@@ -77,8 +96,10 @@ test('V6 see what a box holds', async ({ browser }, info) => {
   await openUnit(w, [freezer, /^Rack 1, rack/, /^Box 1, box/])
   const grid = w.page.getByRole('grid', { name: 'Positions of Box 1' })
   await w.read(grid)
-  await expect(grid.getByRole('gridcell', { name: /^A1, BAC 29 \/ 2 \/ 1/ })).toBeVisible()
-  w.note('The grid shows labels (strain number, batch, vial) but no organism: what is stored where needs a strain page per number')
+  // Each taken position names the organism with the label (#80): seed_dev keeps BAC 29, a
+  // Bacillus subtilis, in Box 1.
+  await expect(grid.getByRole('gridcell', { name: /^A1, BAC 29 \/ 2 \/ 1, Bacillus subtilis, / })).toBeVisible()
+  await expect(grid.getByRole('gridcell', { name: /^A1,/ })).toContainText('Bacillus subtilis')
   await w.done()
 })
 
@@ -94,25 +115,35 @@ test('V7 may this strain be used for teaching', async ({ browser }, info) => {
 })
 
 test('V8 find soil isolates from Czechia', async ({ browser }, info) => {
-  const w = await Walk.as(browser, info, 'bac-viewer', viewer('V8', 'Find the soil isolates from Czechia'))
+  const w = await Walk.as(browser, info, 'myc-viewer', viewer('V8', 'Find the soil isolates from Czechia'))
   await w.start()
-  await openLab(w, LAB)
+  await openLab(w, 'Mycology')
   await w.click(w.page.getByRole('navigation', { name: 'Lab sections' }).getByRole('link', { name: 'Strains' }))
-  await w.type(w.page.getByRole('searchbox', { name: 'Number or name' }), 'soil')
-  await w.press('Enter')
+  // The isolation source and country filters (#84). seed_dev: Mycology has two Aspergillus
+  // fumigatus isolates from soil in CZ and none from anywhere else.
+  await w.type(w.page.getByRole('searchbox', { name: 'Isolation source' }), 'soil')
+  await w.choose(w.page.getByRole('combobox', { name: 'Country of origin' }), 'Czechia')
+  await w.click(w.page.getByRole('button', { name: 'Search' }))
   w.look()
-  await expect(w.page.getByRole('table', { name: 'Strains' }).getByRole('row', { name: /soil/ }).first()).toBeVisible()
-  w.impossible('The search reads the number, the name as received and the taxon, not the isolation source or the country: a soil isolate whose name does not say so is not found')
+  const strains = w.page.getByRole('table', { name: 'Strains' })
+  await expect(strains.getByRole('row', { name: /Aspergillus fumigatus/ })).toHaveCount(2)
+  await w.choose(w.page.getByRole('combobox', { name: 'Country of origin' }), 'Germany')
+  await w.click(w.page.getByRole('button', { name: 'Search' }))
+  w.look()
+  await expect(strains.getByRole('row', { name: /Aspergillus fumigatus/ })).toHaveCount(0)
   await w.done()
 })
 
 test('V9 look up how to grow a strain', async ({ browser }, info) => {
-  const w = await Walk.as(browser, info, 'bac-viewer', viewer('V9', 'Look up the medium and temperature to grow BAC 18'))
+  const w = await Walk.as(browser, info, 'bac-viewer', viewer('V9', 'Look up the medium and temperature to grow BAC 9'))
   await w.start()
-  await searchStrain(w, 'BAC 18')
-  w.look(2)
-  await expect(w.page.getByText(/medium|°C/i)).toHaveCount(0)
-  w.impossible('No growth conditions anywhere: the strain and its passages have no medium, temperature or atmosphere')
+  // seed_dev: BAC 9 (E. coli K-12) is grown on LB at 25 to 37 °C (#79). BAC 18 (Lactococcus lactis) has none recorded.
+  await searchStrain(w, 'BAC 9')
+  const facts = w.page.getByRole('region', { name: 'Growth conditions' })
+  await w.read(facts)
+  await expect(facts).toContainText('LB (Luria-Bertani), DSMZ medium 381')
+  await expect(facts).toContainText('25 to 37 °C')
+  await expect(facts).toContainText('Aerobic')
   await w.done()
 })
 

@@ -8,9 +8,16 @@ import { StrainOverview } from '@/features/strains/components/StrainOverview'
 import { StrainShell } from '@/features/strains/components/StrainShell'
 import { StrainTabs } from '@/features/strains/components/StrainTabs'
 import { StrainTerms } from '@/features/strains/components/StrainTerms'
-import { canConfirmRestrictionEnd, canManageStrains } from '@/features/strains/schemas'
+import { canConfirmDeaccession, canConfirmRestrictionEnd, canConfirmRiskGroup, canManageStrains } from '@/features/strains/schemas'
 import { StrainMaterial } from '@/features/vials/components/StrainMaterial'
-import { canHandleVials, canReleaseBatches } from '@/features/vials/schemas'
+import {
+  canConfirmDestruction,
+  canHandleVials,
+  canRecordLossReport,
+  canReleaseBatches,
+  lossMustBeReported,
+  strainMaterialDestroyed,
+} from '@/features/vials/schemas'
 
 const route = getRouteApi('/_authenticated/labs/$labId/strains/$strainId')
 const historyRoute = getRouteApi('/_authenticated/labs/$labId/strains/$strainId/history')
@@ -61,7 +68,14 @@ export function StrainOverviewPage() {
   return (
     <>
       <PageTitle>{number}</PageTitle>
-      <StrainOverview labId={labId} strain={strain} canManage={canManageStrains(role)} canConfirm={canConfirmRestrictionEnd(role)} />
+      <StrainOverview
+        labId={labId}
+        strain={strain}
+        canManage={canManageStrains(role)}
+        canConfirm={canConfirmRestrictionEnd(role)}
+        canConfirmLeave={canConfirmDeaccession(role)}
+        canConfirmRisk={canConfirmRiskGroup(role)}
+      />
     </>
   )
 }
@@ -77,8 +91,15 @@ export function StrainMaterialPage() {
         labId={labId}
         strainId={strainId}
         accession={strain?.accession_number ?? 'the strain'}
+        strainGrowth={strain?.growth}
         canHandle={canHandleVials(role)}
         canRelease={canReleaseBatches(role)}
+        materialDestroyed={strain !== undefined && strainMaterialDestroyed(strain)}
+        // Until the strain loaded nothing says what its destruction asks: none is offered.
+        restrictionKinds={strain?.restrictions.map((r) => r.kind)}
+        canConfirmDestruction={canConfirmDestruction(role)}
+        lossReported={strain !== undefined && lossMustBeReported(strain)}
+        canReportLoss={canRecordLossReport(role)}
         vialPage={page}
         onVialPage={(next) => void navigate({ search: (prev) => ({ ...prev, ...next }) })}
       />

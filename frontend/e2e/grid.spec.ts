@@ -1,13 +1,13 @@
 import { type Browser, expect, type Locator, type Page, test } from '@playwright/test'
-import { axe, ratio, ring, signedInAs, surfaceOf, tabTo, username, watchCsp } from './support.js'
+import { axe, ratio, ring, runId, signedInAs, surfaceOf, tabTo, username, watchCsp } from './support.js'
 
 // The box grid (#15) against the real API. seed_e2e: the B. subtilis strain has its passage 0,
-// the regulated Testella exempli strain has two vials in E2E freezer > Rack 1 > Box R (A1, A2),
+// the regulated Clostridium tetani strain has two vials in E2E freezer > Rack 1 > Box R (A1, A2),
 // e2e-user holds the lab's location grant, e2e-technician handles vials, e2e-viewer reads.
 // Vials and units are never deleted, so each run preserves into a box of its own, named per run.
 // It works as the sessions auth.setup.ts signed in.
 
-const RUN = Date.now().toString(36)
+const RUN = runId()
 type Scheme = 'light' | 'dark'
 
 async function as(browser: Browser, name: string, options: { width?: number; colorScheme?: Scheme } = {}) {
@@ -24,7 +24,10 @@ async function as(browser: Browser, name: string, options: { width?: number; col
 /** The seeded lab's public id, from its link in the labs list. */
 async function labOf(page: Page) {
   await page.goto('/labs')
-  const href = await page.getByRole('row', { name: /E2E lab/ }).getByRole('link', { name: 'E2E lab' }).getAttribute('href')
+  const href = await page
+    .getByRole('row', { name: /E2E lab/ })
+    .getByRole('link', { name: 'E2E lab' })
+    .getAttribute('href')
   return (href ?? '').split('/')[2] ?? ''
 }
 
@@ -33,10 +36,11 @@ async function call(page: Page, lab: string, path: string, body?: Record<string,
   const answer = await page.evaluate(
     async ([labId, url, payload]) => {
       await fetch('/api/v1/auth/csrf/')
-      const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
+      const token = /(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
       const target = url.startsWith('/') ? url : `/api/v1/labs/${labId}/${url}`
       const headers = { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(token) }
-      const response = payload === undefined ? await fetch(target, { headers }) : await fetch(target, { method: 'POST', headers, body: JSON.stringify(payload) })
+      const response =
+        payload === undefined ? await fetch(target, { headers }) : await fetch(target, { method: 'POST', headers, body: JSON.stringify(payload) })
       return { status: response.status, text: await response.text() }
     },
     [lab, path, body] as const,
@@ -65,13 +69,19 @@ async function boxWithVials(browser: Browser, name: string) {
   expect(freezer.status).toBe(201)
   const rack = await call(page, lab, 'storage-units/', { kind: 'rack', name: 'Rack 1', parent: text(freezer.json, 'public_id') })
   const types = await call(page, lab, '/api/v1/box-types/')
-  const nine = text(rows(types.json).find((t) => text(t, 'name') === '81-place cryobox (9 x 9)'), 'public_id')
+  const nine = text(
+    rows(types.json).find((t) => text(t, 'name') === '81-place cryobox (9 x 9)'),
+    'public_id',
+  )
   const box = await call(page, lab, 'storage-units/', { kind: 'box', name, parent: text(rack.json, 'public_id'), box_type: nine })
   expect(box.status).toBe(201)
   const strains = await call(page, lab, `strains/?search=${encodeURIComponent('B. subtilis e2e seed')}`)
   const passages = await call(page, lab, `passages/?strain=${text(rows(strains.json)[0], 'public_id')}`)
   const batch = await call(page, lab, 'batches/', {
-    passage: text(rows(passages.json).find((p) => p.number === 0), 'public_id'),
+    passage: text(
+      rows(passages.json).find((p) => p.number === 0),
+      'public_id',
+    ),
     method: 'cryo_minus80',
     purpose: 'distribution',
     preserved_on: '2026-10-01',
@@ -91,7 +101,7 @@ async function boxR(page: Page) {
     units.find((u) => u.kind === 'box' && u.name === 'Box R'),
     'public_id',
   )
-  const strain = rows((await call(page, lab, `strains/?search=${encodeURIComponent('Testella exempli e2e regulated')}`)).json)[0]
+  const strain = rows((await call(page, lab, `strains/?search=${encodeURIComponent('Clostridium tetani e2e regulated')}`)).json)[0]
   const vials = rows((await call(page, lab, `vials/?strain=${text(strain, 'public_id')}`)).json)
   const identities = [
     ...['public_id', 'accession_number', 'name_as_received'].map((key) => text(strain, key)),
@@ -112,7 +122,8 @@ test('a technician moves a vial by keyboard alone, and it stays there after a re
   const violations = await watchCsp(page)
   await page.goto(`/labs/${lab}/storage/${box}`)
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-  const a1 = cell(page, name, /^A1, E2E \d+ \/ \d+ \/ 1, available$/)
+  // The label, then the organism (#80): the seeded strain is Bacillus subtilis.
+  const a1 = cell(page, name, /^A1, E2E \d+ \/ \d+ \/ 1, Bacillus subtilis, available$/)
   await expect(a1).toBeVisible()
   const label = ((await a1.getAttribute('aria-label')) ?? '').split(', ')[1] ?? ''
 
@@ -130,7 +141,7 @@ test('a technician moves a vial by keyboard alone, and it stays there after a re
   await expect(cell(page, name, 'C4, empty')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(status).toHaveText(`${label} moved to C4.`)
-  const moved = cell(page, name, `C4, ${label}, available`)
+  const moved = cell(page, name, `C4, ${label}, Bacillus subtilis, available`)
   await expect(moved).toBeFocused()
   await expect(cell(page, name, 'A1, empty')).toBeVisible()
   await expect(grid(page, name).locator('[aria-selected="true"]')).toHaveCount(0)
@@ -143,7 +154,7 @@ test('a technician moves a vial by keyboard alone, and it stays there after a re
   await expect(moved).toBeFocused()
 
   await page.reload()
-  await expect(cell(page, name, `C4, ${label}, available`)).toBeVisible()
+  await expect(cell(page, name, `C4, ${label}, Bacillus subtilis, available`)).toBeVisible()
   await expect(cell(page, name, 'A1, empty')).toBeVisible()
   expect(violations()).toEqual([])
   await close()
@@ -177,12 +188,13 @@ test('a regulated vial is an occupied position with no identity, in the page and
     const { page, close } = await as(browser, user)
     const { lab, box, identities } = await boxR(page)
     const answer = await call(page, lab, `boxes/${box}/`)
-    for (const identity of identities) expect(answer.text, `${user}: API ${identity}`).not.toContain(identity)
+    // The organism too (#80): the seed's regulated strain is Clostridium tetani.
+    for (const identity of [...identities, 'Clostridium tetani']) expect(answer.text, `${user}: API ${identity}`).not.toContain(identity)
     await page.goto(`/labs/${lab}/storage/${box}`)
     await expect(cell(page, 'Box R', 'A1, occupied, regulated')).toHaveText('Hidden')
     await expect(cell(page, 'Box R', 'A2, occupied, regulated')).toBeVisible()
     const html = await page.content()
-    for (const identity of identities) expect(html, `${user}: page ${identity}`).not.toContain(identity)
+    for (const identity of [...identities, 'Clostridium tetani']) expect(html, `${user}: page ${identity}`).not.toContain(identity)
     await expect(page.getByRole('button', { name: /Reveal/ })).toHaveCount(0)
     await cell(page, 'Box R', 'A1, occupied, regulated').focus()
     await expect(page.getByText('Position A1: a vial of a regulated strain. Which one is hidden.')).toBeVisible()
@@ -256,7 +268,7 @@ test('the box page fits 320 px: the grid scrolls inside its own container, posit
 const fill = (target: Locator) =>
   target.evaluate((start) => {
     // Inside evaluate on purpose: this function runs in the browser.
-    // oxlint-disable-next-line unicorn/consistent-function-scoping
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- the helper must live inside evaluate: only its body is sent to the browser
     const parse = (css: string) => (css.match(/[\d.]+/g) ?? []).map(Number)
     const layers: number[][] = []
     for (let node: Element | null = start; node; node = node.parentElement) {

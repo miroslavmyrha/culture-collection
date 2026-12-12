@@ -40,6 +40,25 @@ async function pretendMembers(page: Page, count: number) {
   })
 }
 
+/**
+ * The VRAT access list (#167) and the trainings (#330) on the lab page, cut to the signed-in user
+ * like the members: vrat-access.spec.ts and trainings.spec.ts put people on the list and record
+ * trainings at the same time, and those rows' buttons would otherwise be stops of the walk some
+ * of the time.
+ */
+async function ownVratAccess(page: Page) {
+  await page.route(/\/api\/v1\/labs\/[^/]+\/(vrat-access|trainings)\/(\?.*)?$/, async (route) => {
+    try {
+      const response = await route.fetch()
+      const rows: unknown = await response.json()
+      const own = Array.isArray(rows) ? rows.filter((row: unknown) => typeof row === 'object' && row !== null && Reflect.get(row, 'username') === username) : []
+      await route.fulfill({ response, json: own })
+    } catch {
+      // The page navigated away while the request ran: nothing to answer.
+    }
+  })
+}
+
 /** From the labs list to the seeded lab, with an optional search (?limit=1 shows the pager). */
 async function openLab(page: Page, search = '') {
   await page.goto('/labs')
@@ -90,9 +109,13 @@ test.describe('reflow at 320 px', () => {
     expect(await axe(page, 'body')).toEqual([])
     // The lab tabs do not widen the page: the row scrolls inside itself, and the active tab is in view.
     const tabs = page.getByRole('navigation', { name: 'Lab sections' })
-    const row = await tabs.locator('a').first().locator('xpath=..').evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth, overflow: getComputedStyle(e).overflowX }))
+    const row = await tabs
+      .locator('a')
+      .first()
+      .locator('xpath=..')
+      .evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth, overflow: getComputedStyle(e).overflowX }))
     expect(row.overflow).toBe('auto')
-    expect(row.scroll).toBeGreaterThan(row.client) // six tabs do not fit in 320 px
+    expect(row.scroll).toBeGreaterThan(row.client) // seven tabs do not fit in 320 px
     for (const name of ['Strains', 'MTA templates']) {
       const tab = tabs.getByRole('link', { name })
       await tab.scrollIntoViewIfNeeded()
@@ -317,6 +340,12 @@ test.describe('titles and focus after navigation', () => {
     const { page, close } = await open(browser)
     await pretendMembers(page, 2)
     await openLab(page, '?limit=1')
+    // #292: the second page answers after the router's pending time (1 s), as a loaded server
+    // did on CI. The page must stay and keep the focus, not swap in the pending screen.
+    await page.route('**/api/v1/labs/*/members/?*offset=1*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await route.fallback()
+    })
     const pager = page.getByRole('navigation', { name: 'Member pages' })
     const next = pager.getByRole('button', { name: 'Next' })
     await tabTo(page, next)
@@ -351,7 +380,8 @@ async function walk(page: Page) {
       const drawn = e.getAttribute('role') === 'treeitem' ? (e.firstElementChild ?? e) : e
       const style = getComputedStyle(drawn)
       const fieldset = e.matches('input, select, textarea') ? e.parentElement?.querySelector('fieldset') : null
-      const visible = style.outlineStyle !== 'none' && style.outlineWidth !== '0px' ? true : fieldset ? getComputedStyle(fieldset).borderTopWidth === '2px' : false
+      const visible =
+        style.outlineStyle !== 'none' && style.outlineWidth !== '0px' ? true : fieldset ? getComputedStyle(fieldset).borderTopWidth === '2px' : false
       const labelledBy = e.getAttribute('aria-labelledby')
       const named = labelledBy ? document.getElementById(labelledBy)?.textContent : undefined
       // A lab tab names what waits after its name ("Requests, 3 to decide", #69): the count depends
@@ -381,6 +411,7 @@ test.describe('keyboard walk through every page', () => {
 
     const { page, close } = await open(browser)
     await pretendMembers(page, 3)
+    await ownVratAccess(page)
     for (const path of ['/', '/labs']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -388,10 +419,19 @@ test.describe('keyboard walk through every page', () => {
       // The search field (#76) sits between the lab picker and the account menu.
       expect(stops.slice(0, 5), path).toEqual(['a:Skip to content', 'a:Culture Collection', 'button:Select a lab', 'input:', `button:Account (${username})`])
     }
-    // An unknown URL loaded directly: the shell has not asked for the user yet, so no navigation.
+    // An unknown URL loaded directly: the not-found page asks for the session, so the bar is
+    // there for a signed-in user as on every other page (#227).
     await page.goto('/no-such-page')
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
-    expect(await walk(page)).toEqual(['a:Skip to content', 'a:Culture Collection', 'a:Go to the start page'])
+    await expect(page.getByRole('button', { name: `Account (${username})` })).toBeVisible()
+    expect(await walk(page)).toEqual([
+      'a:Skip to content',
+      'a:Culture Collection',
+      'button:Select a lab',
+      'input:',
+      `button:Account (${username})`,
+      'a:Go to the start page',
+    ])
     await openLab(page, '?limit=1')
     const stops = await walk(page)
     // Every control of the lab page in reading order; Previous is aria-disabled, still a stop.
@@ -407,14 +447,44 @@ test.describe('keyboard walk through every page', () => {
       'a:Deposits',
       'a:Depositors',
       'a:MTA templates',
+      'a:Media',
+      'a:Classification',
+      'a:Permits',
+      'a:Register',
+      'a:GMO diaries',
+      'a:Reveals',
       `button:Change role of ${username}`,
       `button:Revoke regulated locations for ${username}`,
+      `button:Issue enrolment code for ${username}`,
       `button:Remove ${username}`,
       'button:Previous',
       'button:Next',
       'input:',
       'select:ViewerTechnicianCuratorManager',
       'button:Add member',
+      // The VRAT access list (#167): nobody on it here, so the link and the form.
+      'a:Print the VRAT access list',
+      'input:',
+      'select:Choose a workplaceE2E workplace',
+      'input:',
+      'button:Put on the list',
+      // The trainings (#330): the signed-in user holds the GMO training seed_e2e gives (#354),
+      // so its withdrawal (recorded on the Czech day of the seed), then the form.
+      // The seed's day, which is not today when the run crosses midnight (#386).
+      expect.stringMatching(/^button:Withdraw the training of e2e-user on \d{4}-\d{2}-\d{2}$/),
+      'input:',
+      'select:Security of highly risky agents (VRAT)Contained use of GMOsOther',
+      'input:', // trained on: day, month and year, then the picker
+      'input:',
+      'input:',
+      'input:',
+      'input:', // topic
+      'input:', // trainer
+      'button:Record the training',
+      // The second factor resets (#176): none waits, so only the form.
+      'input:',
+      'input:',
+      'button:Propose a reset',
     ])
     // The storage tree is one stop, on its first unit (seed_e2e's E2E freezer sorts first).
     // Loaded directly, like the pages above: the walk starts at the top of a fresh page.
@@ -432,8 +502,15 @@ test.describe('keyboard walk through every page', () => {
       'a:Deposits',
       'a:Depositors',
       'a:MTA templates',
+      'a:Media',
+      'a:Classification',
+      'a:Permits',
+      'a:Register',
+      'a:GMO diaries',
+      'a:Reveals',
       'button:Add a freezer or tank',
-      'li:E2E freezer, freezer, -20\u00a0°C',
+      // The unit's name ends with its counts (#80), which other specs change by adding vials.
+      expect.stringMatching(/^li:E2E freezer, freezer, -20\u00a0°C, \d+ box(es)?, \d+ vials?, \d+ free$/),
     ])
     // A box: the curator's actions, then the vial finder and the grid, one stop on its first
     // position (seed_e2e's Box 1 holds nothing, so the details of A1 have no link).
@@ -458,6 +535,12 @@ test.describe('keyboard walk through every page', () => {
       'a:Deposits',
       'a:Depositors',
       'a:MTA templates',
+      'a:Media',
+      'a:Classification',
+      'a:Permits',
+      'a:Register',
+      'a:GMO diaries',
+      'a:Reveals',
       'a:Storage of E2E lab',
       'a:E2E freezer',
       'a:Rack 1',

@@ -16,13 +16,14 @@ from cultures.audit.registry import (
     REQUEST_SHIPPED,
     SHIPMENT_DOCUMENT_GENERATED,
 )
+from cultures.biosafety.models import RestrictionKind
 from cultures.biosafety.policy import permit_today
 from cultures.deposits.models import Contact
 from cultures.labs.access import Access
 from cultures.labs.permissions import Perm
 from cultures.lineage import services as lineage
 from cultures.lineage.models import Batch, Vial
-from cultures.strains.models import Strain
+from cultures.strains.models import Pathogenicity, Strain
 from cultures.strains.selectors import regulating_restrictions
 
 from .. import documents, policy
@@ -32,6 +33,7 @@ from ..models import (
     Coolant,
     DistributionRequest,
     PackingInstruction,
+    Requester,
     RequestLine,
     RequestStatus,
     ReservationEnd,
@@ -52,6 +54,7 @@ from ._shared import (
     normalised,
 )
 from .errors import (
+    ApproveAgain,
     InvalidDistribution,
     SecondPersonRequired,
     ShipmentBlocked,
@@ -68,8 +71,9 @@ PHONE = re.compile(r"^[+0-9][0-9 ()-]{4,38}[0-9]$")
 MAX_COOLANT_KG = Decimal("9999.99")
 
 
-def _checked_shipment(data: ShipmentInput) -> ShipmentInput:
-    """The fields alone; what depends on the strains is checked under the locks."""
+def _checked_class(data: ShipmentInput) -> str:
+    """The transport class with a basis BASES allows for it, the packing the class asks for, and
+    the note a professional judgement rests on. Returns the note as it is stored."""
     if data.classification_basis not in BASES[data.transport_class]:
         raise InvalidDistribution(
             f"{ClassificationBasis(data.classification_basis).label} is not a basis for"
@@ -86,6 +90,12 @@ def _checked_shipment(data: ShipmentInput) -> ShipmentInput:
         and data.packing_instruction != PackingInstruction.P650
     ):
         raise InvalidDistribution("UN 3373 is packed to P650.", attr="packing_instruction")
+    return note
+
+
+def _checked_coolant(data: ShipmentInput) -> Decimal | None:
+    """The coolant with its quantity: dry ice is marked on the package, so its quantity is
+    stated, and no quantity is stated without a coolant. Returns the quantity as it is stored."""
     if data.coolant == Coolant.NONE and data.coolant_kg is not None:
         raise InvalidDistribution("Choose the coolant of this quantity.", attr="coolant")
     if data.coolant == Coolant.DRY_ICE and data.coolant_kg is None:
@@ -98,6 +108,11 @@ def _checked_shipment(data: ShipmentInput) -> ShipmentInput:
         raise InvalidDistribution(
             f"Give more than 0 and at most {MAX_COOLANT_KG} kg.", attr="coolant_kg"
         )
+    return None if data.coolant_kg is None else data.coolant_kg.quantize(Decimal("0.01"))
+
+
+def _checked_handover(data: ShipmentInput) -> tuple[ContactInput, str]:
+    """Who answers for the package on the way, and who carries it. Returns both as stored."""
     name = normalised(data.responsible.name)
     if not name:
         raise InvalidDistribution("Enter the responsible person.", attr="responsible_name")
@@ -109,16 +124,27 @@ def _checked_shipment(data: ShipmentInput) -> ShipmentInput:
     carrier = normalised(data.carrier)
     if not carrier:
         raise InvalidDistribution("Enter the carrier.", attr="carrier")
+    return ContactInput(name, phone=phone), carrier
+
+
+def _checked_shipment(data: ShipmentInput) -> ShipmentInput:
+    """The fields alone; what depends on the strains is checked under the locks. Three steps in
+    the order the refusals come: the class and its basis, the coolant, the handover."""
+    note = _checked_class(data)
+    coolant_kg = _checked_coolant(data)
+    responsible, carrier = _checked_handover(data)
     return ShipmentInput(
         transport_class=data.transport_class,
         classification_basis=data.classification_basis,
         packing_instruction=data.packing_instruction,
-        responsible=ContactInput(name, phone=phone),
+        responsible=responsible,
         carrier=carrier,
         basis_note=note,
         coolant=data.coolant,
-        coolant_kg=None if data.coolant_kg is None else data.coolant_kg.quantize(Decimal("0.01")),
+        coolant_kg=coolant_kg,
         tracking_number=normalised(data.tracking_number),
+        carrier_informed_on=data.carrier_informed_on,
+        carrier_information=data.carrier_information.strip(),
     )
 
 
@@ -134,12 +160,19 @@ def _locked_strains(locked: DistributionRequest) -> tuple[list[RequestLine], lis
 
 
 def _gates_today(locked: DistributionRequest) -> date:
-    """The gates on today's Czech day: any blocker refuses. Manager findings were decided at
-    approval and are not asked again."""
+    """The gates on today's Czech day: any blocker refuses, and so does a finding that asks for
+    a manager and no approval decided, one that arose after the approval (#263, R-DIST-03)."""
     today = permit_today()
-    blockers = policy.evaluate(locked, today).blockers
-    if blockers:
-        raise ShipmentBlocked(" ".join(f.sentence for f in blockers))
+    evaluation = policy.evaluate(locked, today)
+    if evaluation.blockers:
+        raise ShipmentBlocked(" ".join(f.sentence for f in evaluation.blockers))
+    new = policy.undecided(evaluation, locked)
+    if new:
+        raise ApproveAgain(
+            "Since the approval: "
+            + " ".join(f.sentence for f in new)
+            + " A manager approves the request again."
+        )
     return today
 
 
@@ -147,20 +180,118 @@ def _regulated(strains: list[Strain]) -> bool:
     return regulating_restrictions().filter(strain__in=strains).exists()
 
 
+def _pathogenic(strain: Strain) -> str | None:
+    """Why this strain is a pathogen, or None. The risk group rates harm to humans only
+    (government order 361/2007 Sb., § 36(2) a), Directive 2000/54/EC, Art. 2), so an organism
+    pathogenic to animals or plants holds group 1 and the strain's own pathogenicity is read
+    beside the group (R-RISK-05, #173). An unknown pathogenicity is no finding: it is what most
+    deposits state, and the shipper states the basis."""
+    if strain.risk_group >= 2:  # noqa: PLR2004
+        return "risk group 2 or higher is pathogenic to humans"
+    if strain.animal_pathogenicity == Pathogenicity.PATHOGENIC:
+        return "it is recorded as pathogenic to animals"
+    if strain.plant_pathogenicity == Pathogenicity.PATHOGENIC:
+        return "it is recorded as pathogenic to plants"
+    return None
+
+
 def _check_exempt(basis: str, strains: list[Strain]) -> None:
     """The one thing about the class the app can know: a pathogen is not exempt as
     non-pathogenic. Checked when the shipment is prepared and again when it is confirmed, as a
-    risk group may rise in between."""
+    strain's risk group or pathogenicity may change in between."""
     if basis != ClassificationBasis.EXEMPT_NON_PATHOGENIC:
         return
-    pathogens = [s.accession_number for s in strains if s.risk_group >= 2]  # noqa: PLR2004
-    if pathogens:
+    found = [(s.accession_number, why) for s in strains if (why := _pathogenic(s)) is not None]
+    if found:
         raise InvalidDistribution(
-            f"{', '.join(map(str, pathogens))}: risk group 2 or higher is pathogenic,"
-            " so the culture is not exempt as non-pathogenic.",
+            "; ".join(f"{name}: {why}" for name, why in found)
+            + ". The culture is not exempt as non-pathogenic.",
             code="not_exempt",
             attr="classification_basis",
         )
+
+
+def _gmo_strains(strains: list[Strain]) -> list[Strain]:
+    """The strains of these with an active GMO restriction, in the order given."""
+    ids = set(
+        regulating_restrictions()
+        .filter(strain__in=strains, kind=RestrictionKind.GMO)
+        .values_list("strain_id", flat=True)
+    )
+    return [s for s in strains if s.pk in ids]
+
+
+def _check_gmo(transport_class: str, strains: list[Strain]) -> None:
+    """A GMO travels under a number of its own, never exempt: study s10 (section 1, reading the
+    WHO transport guidance 4.5 and IATA 3.6.2.4) sends a genetically modified micro-organism
+    that is not an infectious substance to UN 3245, and an infectious one stays Category B
+    (UN 3373). UN 3245 is for a GMO line only (#173). Which of the two numbers it is follows the
+    strains' own records, never the GMO flag (#197): _check_gmo_number."""
+    gmo = _gmo_strains(strains)
+    if gmo and transport_class == TransportClass.NOT_SUBJECT:
+        names = ", ".join(str(s.accession_number) for s in gmo)
+        raise InvalidDistribution(
+            f"{names}: a genetically modified organism is not exempt from the transport rules."
+            " It travels as UN 3245 when it is not an infectious substance, else as UN 3373.",
+            code="gmo_not_exempt",
+            attr="transport_class",
+        )
+    if not gmo and transport_class == TransportClass.UN3245:
+        raise InvalidDistribution(
+            "UN 3245 is for a genetically modified micro-organism, and no strain of this request"
+            " is one.",
+            code="un3245_without_a_gmo",
+            attr="transport_class",
+        )
+    if gmo:
+        _check_gmo_number(transport_class, strains)
+
+
+def _check_gmo_number(transport_class: str, strains: list[Strain]) -> None:
+    """Which number a GMO shipment travels under, where the record answers it (#197, ADR 0009
+    amendment of 2026-11-12). Three cases, and the app decides only in the first two:
+
+    - a strain recorded as pathogenic to humans or to animals: the package is an infectious
+      substance, so UN 3373 is forced and UN 3245 refused;
+    - every strain recorded as pathogenic to neither: the package is no infectious substance,
+      so UN 3245 is forced and UN 3373 refused;
+    - an unknown pathogenicity on either side: the shipper states the class with its basis, as
+      before. Unknown is what most deposits record (R-RISK-05), so this is the common case and
+      it is no statement that the culture is not infectious.
+
+    `policy.recorded_transport_class` is the one definition, which the shipment guards ask of
+    the database through a SQL function of the same reading.
+    """
+    forced = policy.recorded_transport_class(strains)
+    if forced is None or transport_class == forced:
+        return
+    if forced == TransportClass.UN3373:
+        found = [
+            (s.accession_number, why)
+            for s in strains
+            if (why := policy.pathogenic_for_transport(s)) is not None
+        ]
+        raise InvalidDistribution(
+            "; ".join(f"{name}: {why}" for name, why in found)
+            + ". The package is an infectious substance, so a genetically modified organism in"
+            " it travels as UN 3373, Category B.",
+            code="un3245_for_a_pathogen",
+            attr="transport_class",
+        )
+    raise InvalidDistribution(
+        "Every strain of this request is recorded as pathogenic to neither humans nor animals,"
+        " so the package is no infectious substance: a genetically modified organism in it"
+        " travels as UN 3245.",
+        code="un3373_for_a_non_pathogen",
+        attr="transport_class",
+    )
+
+
+def _check_class(transport_class: str, basis: str, strains: list[Strain]) -> None:
+    """What the app knows about the class from the strains themselves, at the preparation and
+    again at the confirmation: a pathogen is not exempt, a GMO travels under its number."""
+    _check_exempt(basis, strains)
+    _check_gmo(transport_class, strains)
 
 
 def _package(data: ShipmentInput, lab_id: int) -> dict[str, Any]:
@@ -216,7 +347,7 @@ def request_ship(
         today = _gates_today(locked)
         if _regulated(strains):
             raise SecondPersonRequired
-        _check_exempt(data.classification_basis, strains)
+        _check_class(data.transport_class, data.classification_basis, strains)
         now = timezone.now()
         _defer_reservation_checks(shipment=True)
         shipment = Shipment.objects.create(
@@ -281,6 +412,17 @@ def _send(
             reservation.end_reason = ReservationEnd.SHIPPED
             reservation.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
             lineage.vial_ship_locked(access=access, vial=vial, reason=reason)
+        lineage.register_movement_locked(
+            access=access,
+            strain=line.strain,
+            vials=[vials[r.vial_id] for r in held],
+            received=False,
+            movement=lineage.Movement(
+                note=reason,
+                counterparty=_counterparty(locked.requester),
+                document=f"Delivery note of request {locked.label}",
+            ),
+        )
         record_event(
             REQUEST_LINE_SHIPPED,
             Change(
@@ -297,6 +439,14 @@ def _send(
     locked.status = RequestStatus.SHIPPED
     locked.save(update_fields=["status", "updated_at"])
     return batches
+
+
+def _counterparty(requester: Requester) -> str:
+    """The recipient as the register sheet asks it: name, seat, company number (IČO)."""
+    parts = [requester.institution, requester.seat]
+    if requester.registration_number:
+        parts.append(f"IČO {requester.registration_number}")
+    return ", ".join(p for p in parts if p)
 
 
 def _write_documents(locked: DistributionRequest, shipment: Shipment, today: date) -> None:

@@ -11,8 +11,10 @@ A viewset extends ScopedModelViewSet or ScopedReadOnlyViewSet and provides:
 Order of checks: login (401), then for actions without an object
 has_perm(perm, None) (403); for detail actions the object is loaded through
 scoped_queryset (404 if not visible), then has_perm(perm, obj) (403 if visible
-but not permitted). A detail action that never calls self.get_object() fails
-loudly instead of running unchecked.
+but not permitted). For a detail action this happens in initial(), before the
+handler runs, so a handler that never calls self.get_object() is checked all
+the same and writes nothing it may not (#231); self.get_object() in the handler
+returns the object already checked.
 
 Overriding get_queryset, get_object, get_permissions, check_permissions or
 check_object_permissions is refused at class creation, also when the override
@@ -20,7 +22,7 @@ comes from a mixin placed before the base: the check resolves each name
 through the MRO.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, ClassVar, cast
 
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist
@@ -29,7 +31,6 @@ from django.db.models import Model, QuerySet
 from rest_framework import permissions, serializers, viewsets
 from rest_framework.generics import GenericAPIView
 from rest_framework.request import Request
-from rest_framework.response import Response
 from rest_framework.views import APIView
 
 AUTHENTICATED = "authenticated"  # any logged-in user; rows are still scoped
@@ -47,6 +48,8 @@ PROTECTED = {
     "get_permissions": "declare action_perms and implement has_perm() instead",
     "check_permissions": "implement has_perm() instead",
     "check_object_permissions": "implement has_perm() instead",
+    # initial() runs the object check of a detail action before its handler (#231).
+    "initial": "the object check of a detail action runs there, before the handler",
     "permission_classes": "declare action_perms and implement has_perm() instead",
 }
 
@@ -56,6 +59,45 @@ PROTECTED_ATTRIBUTES = {"permission_classes": APIView, "filter_queryset": Generi
 
 def _defining_class(cls: type, name: str) -> type:
     return next(klass for klass in cls.__mro__ if name in vars(klass))
+
+
+def _refuse_overrides(cls: "type[ScopedViewSetMixin]") -> None:
+    """Nothing of PROTECTED is overridden: an override there can replace the object scope or the
+    permission check, so it fails at import with the hint of what to use instead."""
+    for name, hint in PROTECTED.items():
+        expected = PROTECTED_ATTRIBUTES.get(name, ScopedViewSetMixin)
+        if _defining_class(cls, name) is not expected:
+            raise TypeError(f"{cls.__name__} must not override {name}: {hint}")
+
+
+def _refuse_unmapped_actions(cls: "type[ScopedViewSetMixin]") -> Sequence[Any]:
+    """action_perms maps every action of the viewset, the @action extras included, and names no
+    action the viewset does not have. Returns the @action extras, for the next step."""
+    declared = getattr(cls, "action_perms", None)
+    if not isinstance(declared, Mapping):
+        raise TypeError(f"{cls.__name__} must declare action_perms for every action")
+    extra = cls.get_extra_actions()
+    actions = {name for name in STANDARD_ACTIONS if hasattr(cls, name)}
+    actions |= {action.__name__ for action in extra}
+    missing = sorted(actions - declared.keys())
+    if missing:
+        raise TypeError(f"{cls.__name__}.action_perms has no permission for {missing}")
+    unknown = sorted(declared.keys() - actions)
+    if unknown:
+        raise TypeError(f"{cls.__name__}.action_perms names unknown actions {unknown}")
+    return extra
+
+
+def _refuse_action_permission_classes(
+    cls: "type[ScopedViewSetMixin]", extra: Sequence[Any]
+) -> None:
+    """get_permissions is fixed here, so @action(permission_classes=...) would be ignored."""
+    for action in extra:
+        if "permission_classes" in getattr(action, "kwargs", {}):
+            raise TypeError(
+                f"{cls.__name__}.{action.__name__}: @action(permission_classes=...) is "
+                "ignored here, declare it in action_perms"
+            )
 
 
 class ActionPermission(permissions.BasePermission):
@@ -80,34 +122,15 @@ class ScopedViewSetMixin(viewsets.GenericViewSet):  # type: ignore[type-arg]
     action_perms: ClassVar[Mapping[str, str]]
     # Extra checks on top of login and action_perms (they can only narrow access).
     extra_permission_classes: ClassVar[tuple[type[permissions.BasePermission], ...]] = ()
-    _object_checked = False
+    _checked_object: Any = None
 
     def __init_subclass__(cls, abstract: bool = False, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        for name, hint in PROTECTED.items():
-            expected = PROTECTED_ATTRIBUTES.get(name, ScopedViewSetMixin)
-            if _defining_class(cls, name) is not expected:
-                raise TypeError(f"{cls.__name__} must not override {name}: {hint}")
+        _refuse_overrides(cls)
         if abstract:
             return
-        declared = getattr(cls, "action_perms", None)
-        if not isinstance(declared, Mapping):
-            raise TypeError(f"{cls.__name__} must declare action_perms for every action")
-        extra = cls.get_extra_actions()
-        actions = {name for name in STANDARD_ACTIONS if hasattr(cls, name)}
-        actions |= {action.__name__ for action in extra}
-        missing = sorted(actions - declared.keys())
-        if missing:
-            raise TypeError(f"{cls.__name__}.action_perms has no permission for {missing}")
-        unknown = sorted(declared.keys() - actions)
-        if unknown:
-            raise TypeError(f"{cls.__name__}.action_perms names unknown actions {unknown}")
-        for action in extra:
-            if "permission_classes" in getattr(action, "kwargs", {}):
-                raise TypeError(
-                    f"{cls.__name__}.{action.__name__}: @action(permission_classes=...) is "
-                    "ignored here, declare it in action_perms"
-                )
+        extra = _refuse_unmapped_actions(cls)
+        _refuse_action_permission_classes(cls, extra)
 
     # The project's hooks.
 
@@ -160,20 +183,15 @@ class ScopedViewSetMixin(viewsets.GenericViewSet):  # type: ignore[type-arg]
             )
         return queryset
 
-    def get_object(self) -> Any:
-        obj = super().get_object()  # 404 outside the scope, then has_perm
-        self._object_checked = True
-        return obj
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)  # 401, then has_perm(perm, None) on a list
+        if self.is_detail_action():
+            self.get_object()  # 404 outside the scope, then has_perm(perm, obj), both now
 
-    def finalize_response(
-        self, request: Request, response: Response, *args: Any, **kwargs: Any
-    ) -> Response:
-        if self.is_detail_action() and response.status_code < 400 and not self._object_checked:  # noqa: PLR2004
-            raise ImproperlyConfigured(
-                f"{type(self).__name__}.{self.action} answered without self.get_object(): "
-                "the object permission was never checked"
-            )
-        return super().finalize_response(request, response, *args, **kwargs)
+    def get_object(self) -> Any:
+        if self._checked_object is None:
+            self._checked_object = super().get_object()
+        return self._checked_object
 
 
 class ScopedModelViewSet(ScopedViewSetMixin, viewsets.ModelViewSet, abstract=True):  # type: ignore[type-arg]

@@ -28,13 +28,14 @@ from django.db.models import Count, Sum
 from cultures.biosafety.models import RestrictionKind
 from cultures.biosafety.policy import valid_on
 from cultures.deposits.models import AbsScope, Decision, DepositTerms, TermsUse, Use
+from cultures.lineage.distributable import distributable
 from cultures.lineage.models import Vial, VialStatus
-from cultures.lineage.selectors import distributable
-from cultures.strains.models import Strain, StrainRestriction
+from cultures.strains.models import Pathogenicity, Strain, StrainRestriction
 from cultures.strains.selectors import regulating_restrictions
 from cultures.taxonomy.models import Taxon
 
 from .models import (
+    DepositorAnswer,
     DistributionRequest,
     LinePermit,
     MtaAcceptance,
@@ -42,6 +43,7 @@ from .models import (
     RecipientPermit,
     RequestLine,
     RequestStatus,
+    TransportClass,
     VialReservation,
 )
 
@@ -90,6 +92,23 @@ class Evaluation:
     @property
     def needs_manager(self) -> bool:
         return any(f.severity == Severity.MANAGER for f in self.findings)
+
+    @property
+    def manager_findings(self) -> list[Finding]:
+        return [f for f in self.findings if f.severity == Severity.MANAGER]
+
+
+def finding_key(finding: Finding) -> str:
+    """How a decided finding is recorded (FindingDecision.key): its code, with its line's public
+    id when it is of one line, so the same code on another line is another finding (#263)."""
+    return finding.code if finding.line is None else f"{finding.code}:{finding.line.public_id}"
+
+
+def undecided(evaluation: Evaluation, request: DistributionRequest) -> list[Finding]:
+    """The manager findings of `evaluation` no approval of `request` decided (#263, R-DIST-03):
+    they arose after the approval, and a manager approves the request again before it ships."""
+    decided = set(request.finding_decisions.values_list("key", flat=True))
+    return [f for f in evaluation.manager_findings if finding_key(f) not in decided]
 
 
 def in_eu(country: str) -> bool:
@@ -141,22 +160,40 @@ class _Facts:
     available: dict[int, int]
     # At shipment: per line, its open reservations whose vial may still go out.
     reserved: dict[int, int]
+    # Per line, what the depositor answered for a use on request (#144): agreed, and the day.
+    answers: dict[int, tuple[bool, date]]
+    # #197: the requester's authorisations of an isolation facility that hold on the day.
+    isolation_facilities: list[RecipientPermit]
 
 
-def _facts(request: DistributionRequest, lines: list[RequestLine], day: date) -> _Facts:
-    strain_ids = [line.strain_id for line in lines]
-    terms_ids = [line.terms_id for line in lines]
-    restrictions: dict[int, list[StrainRestriction]] = defaultdict(list)
+def _restrictions_of(strain_ids: list[int]) -> dict[int, list[StrainRestriction]]:
+    """Per strain, the active restrictions that make it regulated, by kind."""
+    found: dict[int, list[StrainRestriction]] = defaultdict(list)
     for row in regulating_restrictions().filter(strain_id__in=strain_ids).order_by("kind", "pk"):
-        restrictions[row.strain_id].append(row)
-    terms = DepositTerms.objects.filter(pk__in=terms_ids).values_list(
-        "pk", "is_active", "abs_scope", "mat_uses"
-    )
-    permits = list(
-        RecipientPermit.objects.filter(valid_on(day), requester_id=request.requester_id).order_by(
-            "valid_from", "pk"
+        found[row.strain_id].append(row)
+    return found
+
+
+def _terms_facts(terms_ids: list[int]) -> tuple[set[int], dict[int, list[str]], dict[int, str]]:
+    """Per pinned terms: whether they are still in force, the uses the mutually agreed terms
+    cover, and whether the ABS regulation applies."""
+    terms = list(
+        DepositTerms.objects.filter(pk__in=terms_ids).values_list(
+            "pk", "is_active", "abs_scope", "mat_uses"
         )
     )
+    return (
+        {pk for pk, active, _, _ in terms if active},
+        {pk: uses for pk, _, _, uses in terms},
+        {pk: scope for pk, _, scope, _ in terms},
+    )
+
+
+def _loa_used(
+    request: DistributionRequest, permits: list[RecipientPermit]
+) -> dict[int, tuple[int, int]]:
+    """Per Letter of Authority of the requester, the quantity and the sendings other requests
+    already count against it (COUNTING), this request left out."""
     loa = [p.pk for p in permits if p.kind == PermitKind.PLANT_HEALTH_LOA]
     usage = (
         LinePermit.objects.filter(permit_id__in=loa, line__request__status__in=COUNTING)
@@ -164,7 +201,13 @@ def _facts(request: DistributionRequest, lines: list[RequestLine], day: date) ->
         .values("permit_id")
         .annotate(quantity=Sum("line__quantity"), sendings=Count("line__request", distinct=True))
     )
-    available = (
+    return {row["permit_id"]: (row["quantity"], row["sendings"]) for row in usage}
+
+
+def _available(request: DistributionRequest, strain_ids: list[int]) -> dict[int, int]:
+    """Per strain, how many of its vials may go out now: available and in a distributable
+    batch."""
+    rows = (
         Vial.objects.filter(
             distributable("batch__"),
             lab_id=request.lab_id,
@@ -174,25 +217,50 @@ def _facts(request: DistributionRequest, lines: list[RequestLine], day: date) ->
         .values("batch__strain_id")
         .annotate(n=Count("pk"))
     )
+    return {row["batch__strain_id"]: row["n"] for row in rows}
+
+
+def _answers(lines: list[RequestLine]) -> dict[int, tuple[bool, date]]:
+    """Per line, what the depositor answered for a use on request (#144): agreed, and the day."""
+    return {
+        line_id: (agreed, answered_on)
+        for line_id, agreed, answered_on in DepositorAnswer.objects.filter(
+            line_id__in=[line.pk for line in lines]
+        ).values_list("line_id", "agreed", "answered_on")
+    }
+
+
+def _facts(request: DistributionRequest, lines: list[RequestLine], day: date) -> _Facts:
+    """What the gates read, one step per source, in a fixed number of queries."""
+    strain_ids = [line.strain_id for line in lines]
+    terms_ids = [line.terms_id for line in lines]
+    active_terms, mat_uses, abs_scope = _terms_facts(terms_ids)
+    permits = list(
+        RecipientPermit.objects.filter(valid_on(day), requester_id=request.requester_id).order_by(
+            "valid_from", "pk"
+        )
+    )
     return _Facts(
-        restrictions=restrictions,
+        restrictions=_restrictions_of(strain_ids),
         decisions=dict(
             TermsUse.objects.filter(terms_id__in=terms_ids, use=request.use).values_list(
                 "terms_id", "decision"
             )
         ),
-        active_terms={pk for pk, active, _, _ in terms if active},
-        mat_uses={pk: uses for pk, _, _, uses in terms},
-        abs_scope={pk: scope for pk, _, scope, _ in terms},
+        active_terms=active_terms,
+        mat_uses=mat_uses,
+        abs_scope=abs_scope,
         accepted_mtas=set(
             MtaAcceptance.objects.filter(request=request, authorised_signatory=True).values_list(
                 "mta_id", flat=True
             )
         ),
         permits=permits,
-        loa_used={row["permit_id"]: (row["quantity"], row["sendings"]) for row in usage},
-        available={row["batch__strain_id"]: row["n"] for row in available},
+        loa_used=_loa_used(request, permits),
+        available=_available(request, strain_ids),
         reserved=_reserved(request) if request.status in HOLDING else {},
+        answers=_answers(lines),
+        isolation_facilities=isolation_facilities(request.requester_id, day),
     )
 
 
@@ -214,6 +282,31 @@ def _naming(
     permits: Iterable[RecipientPermit], kinds: set[PermitKind], taxon: Taxon
 ) -> list[RecipientPermit]:
     return [p for p in permits if p.kind in kinds and names(p.covers, taxon)]
+
+
+def isolation_facilities(requester_id: int, day: date) -> list[RecipientPermit]:
+    """The authorisations of an isolation facility of the requester that hold on `day`
+    (Implementing Regulation (EU) 2019/829, Art. 5 c), #197), oldest first.
+
+    The one definition in Python: the gate reads them through `_Facts`, one query per
+    evaluation whatever the number of lines, and the line records the one it went out on.
+    """
+    return list(
+        RecipientPermit.objects.filter(
+            valid_on(day),
+            requester_id=requester_id,
+            kind=PermitKind.PLANT_HEALTH_ISOLATION,
+        ).order_by("valid_from", "pk")
+    )
+
+
+def isolation_facility_recorded(requester_id: int, day: date) -> bool:
+    """Whether any such authorisation holds on `day`, the question the database asks.
+
+    `distribution_isolation_facility_recorded` in SQL answers the same for the shipment
+    guards, and a parity test compares the two.
+    """
+    return bool(isolation_facilities(requester_id, day))
 
 
 def evaluate(request: DistributionRequest, day: date) -> Evaluation:
@@ -323,11 +416,20 @@ class _LineCheck:
         if decision == Decision.DENY:
             self.block("use_denied", f"{self.name}: the depositor's terms do not permit {use}.")
         elif decision == Decision.ON_REQUEST:
-            self.manager(
-                "use_on_request",
-                f"{self.name}: the terms allow {use} only on request to the depositor. A manager"
-                " approves once the depositor agreed, and says so in the reason.",
-            )
+            # s3, section 6: on request passes only with a recorded approval of the depositor.
+            answer = self.facts.answers.get(self.line.pk)
+            if answer is None:
+                self.block(
+                    "use_on_request",
+                    f"{self.name}: the terms allow {use} only on request to the depositor, and no"
+                    " answer of the depositor is recorded. Record it on the strain's line.",
+                )
+            elif not answer[0]:
+                self.block(
+                    "use_declined_by_depositor",
+                    f"{self.name}: the depositor declined {use} (answer of"
+                    f" {answer[1].isoformat()}).",
+                )
 
     def mta(self) -> None:
         mta = self.line.mta
@@ -376,50 +478,68 @@ class _LineCheck:
             )
 
     def restriction(self, restriction: StrainRestriction) -> None:
-        taxon = self.strain.taxon
+        """The gate of one restriction: one step per kind, each named for what it asks for."""
         kind = restriction.kind
         if kind == RestrictionKind.CZ_VRAT:
-            # 281/2002 Sb., § 13 h): only to a permit holder, unless SÚJB decided otherwise.
-            self.need(
-                _naming(
-                    self.facts.permits, {PermitKind.SUJB_VRAT, PermitKind.SUJB_EXCEPTION}, taxon
-                ),
-                "vrat_permit_missing",
-                f"{self.name} is a highly risky agent: the requester shows no valid SÚJB permit"
-                f" or exception that names {taxon.name}.",
-            )
+            self.vrat_permit()
         elif kind == RestrictionKind.CZ_RAT:
-            # § 17a(1): the recipient notified SÚJB; SÚJB asks senders to supply only them.
-            self.need(
-                [p for p in self.facts.permits if p.kind == PermitKind.SUJB_RAT_NOTICE],
-                "rat_notice_missing",
-                f"{self.name} is a risky agent: the requester shows no reference of its notice"
-                " to SÚJB (§ 17a).",
-            )
+            self.rat_notice()
         elif kind == RestrictionKind.DUAL_USE:
-            if restriction.reference.startswith(TRANSFER_LICENCE_ENTRIES):
-                self.block(
-                    "transfer_licence_required",
-                    f"{self.name} ({restriction.reference}) needs a licence for a transfer"
-                    " within the EU, which this collection does not hold.",
-                )
+            self.transfer_licence(restriction)
         elif kind == RestrictionKind.QUARANTINE_PEST:
+            self.isolation_facility()
             self.letter_of_authority()
         elif kind == RestrictionKind.GMO:
-            category = restriction.gmo_category or 0
-            self.need(
-                [
-                    p
-                    for p in self.facts.permits
-                    if p.kind == PermitKind.GMO_CONTAINED_USE
-                    and p.gmo_category is not None
-                    and p.gmo_category >= category
-                ],
-                "gmo_authorisation_missing",
-                f"{self.name} is a GMO of category {category}: the requester shows no"
-                f" authorisation for contained use of category {category} or higher"
-                " (act 78/2004 Sb.).",
+            self.gmo_authorisation(restriction)
+
+    def vrat_permit(self) -> None:
+        """281/2002 Sb., § 13 h): only to a permit holder, unless SÚJB decided otherwise."""
+        taxon = self.strain.taxon
+        self.need(
+            _naming(self.facts.permits, {PermitKind.SUJB_VRAT, PermitKind.SUJB_EXCEPTION}, taxon),
+            "vrat_permit_missing",
+            f"{self.name} is a highly risky agent: the requester shows no valid SÚJB permit"
+            f" or exception that names {taxon.name}.",
+        )
+
+    def rat_notice(self) -> None:
+        """§ 17a(1): the recipient notified SÚJB; SÚJB asks senders to supply only them. The
+        notice states the kind of agent (§ 17a(3) a)), so one for another agent is none."""
+        taxon = self.strain.taxon
+        self.need(
+            _naming(self.facts.permits, {PermitKind.SUJB_RAT_NOTICE}, taxon),
+            "rat_notice_missing",
+            f"{self.name} is a risky agent: the requester shows no reference of a notice"
+            f" to SÚJB (§ 17a) that names {taxon.name}.",
+        )
+
+    def transfer_licence(self, restriction: StrainRestriction) -> None:
+        """2021/821, Art. 11(1) and Annex IV: inside the EU only the entries of
+        TRANSFER_LICENCE_ENTRIES need a licence, and this collection holds none."""
+        if restriction.reference.startswith(TRANSFER_LICENCE_ENTRIES):
+            self.block(
+                "transfer_licence_required",
+                f"{self.name} ({restriction.reference}) needs a licence for a transfer"
+                " within the EU, which this collection does not hold.",
             )
+
+    def gmo_authorisation(self, restriction: StrainRestriction) -> None:
+        """78/2004 Sb., § 3(1) c) with § 15(2): a handover for contained use goes to a person
+        authorised for the strain's category of risk or a higher one."""
+        category = restriction.gmo_category or 0
+        self.need(
+            [
+                p
+                for p in self.facts.permits
+                if p.kind == PermitKind.GMO_CONTAINED_USE
+                and p.gmo_category is not None
+                and p.gmo_category >= category
+            ],
+            "gmo_authorisation_missing",
+            f"{self.name} is a GMO of category {category}: the requester shows no"
+            f" authorisation for contained use of category {category} or higher"
+            " (act 78/2004 Sb.).",
+        )
 
     def need(self, permits: list[RecipientPermit], code: str, sentence: str) -> None:
         if permits:
@@ -427,8 +547,24 @@ class _LineCheck:
         else:
             self.block(code, sentence)
 
+    def isolation_facility(self) -> None:
+        """2019/829 Art. 5 c): the authorisation of the activity is granted only where the
+        activity is confirmed to be performed in a quarantine station or confinement facility
+        designated by the competent authority, and Art. 6(1) issues the Letter of Authority
+        after that authorisation. No letter is read until the facility is recorded. A hard line
+        with no override, like the § 17a notice of a RAT (R-DIST-05). The line records the
+        authorisation it went out on, as it records the letter."""
+        self.need(
+            self.facts.isolation_facilities,
+            "isolation_facility_missing",
+            f"{self.name} is a quarantine pest: the requester shows no authorisation of an"
+            " isolation facility (a quarantine station or confinement facility designated by"
+            " the competent authority) under Implementing Regulation (EU) 2019/829.",
+        )
+
     def letter_of_authority(self) -> None:
-        """2019/829 Art. 6: a letter naming the pest, in date, with quantity and sendings left."""
+        """2019/829 Art. 6: a letter naming the pest, endorsed by the state of origin, in date,
+        with quantity and sendings left."""
         taxon = self.strain.taxon
         letters = _naming(self.facts.permits, {PermitKind.PLANT_HEALTH_LOA}, taxon)
         if not letters:
@@ -438,7 +574,19 @@ class _LineCheck:
                 f" Authority that names {taxon.name}.",
             )
             return
-        for letter in letters:
+        # Art. 6(2): the letter is officially endorsed by the member state of origin before the
+        # material moves under quarantine or confinement conditions. The permit row holds the
+        # endorsement with its day, or neither (a check constraint), so the day is the test.
+        endorsed = [letter for letter in letters if letter.endorsed_on is not None]
+        if not endorsed:
+            self.block(
+                "loa_not_endorsed",
+                f"{self.name}: no Letter of Authority of the requester that names {taxon.name}"
+                " carries the endorsement of the member state of origin (Regulation (EU)"
+                " 2019/829, Art. 6(2)).",
+            )
+            return
+        for letter in endorsed:
             quantity, sendings = self.facts.loa_used.get(letter.pk, (0, 0))
             allowed_quantity = letter.quantity_allowed or 0
             allowed_sendings = letter.sendings_allowed or 0
@@ -456,6 +604,76 @@ class _LineCheck:
         )
 
 
+# The transport class a shipment's own records force (#197, ADR 0009 amendment of 2026-11-12).
+
+# Directive 2000/54/EC, Art. 2 and government order 361/2007 Sb., § 36(2) a): group 1 is
+# unlikely to cause human disease, so group 2 is the first group recorded as pathogenic to
+# humans.
+HUMAN_PATHOGEN_GROUP = 2
+
+
+class Infectiousness(StrEnum):
+    """What a record says about a culture for the transport class. Three cases, and the third
+    is the common one: most deposits record an unknown pathogenicity (R-RISK-05), which is no
+    statement that the culture is not infectious."""
+
+    PATHOGENIC = "pathogenic"  # recorded as pathogenic to humans or to animals
+    NOT_PATHOGENIC = "not_pathogenic"  # recorded as pathogenic to neither
+    UNKNOWN = "unknown"  # unknown on one side or both: the shipper states the class
+
+
+def pathogenic_for_transport(strain: Strain) -> str | None:
+    """Why this strain's record makes it a pathogen for the transport class, or None.
+
+    Humans and animals only, which is what the transport rules ask: the risk group rates human
+    disease alone, so an organism pathogenic to animals holds group 1 and its recorded animal
+    pathogenicity is read beside the group (R-RISK-05). A plant pathogen is no finding here,
+    unlike the exemption of R-SHIP-03, which this collection reads wider than its source.
+    """
+    if strain.risk_group >= HUMAN_PATHOGEN_GROUP:
+        return "risk group 2 or higher is pathogenic to humans"
+    if strain.animal_pathogenicity == Pathogenicity.PATHOGENIC:
+        return "it is recorded as pathogenic to animals"
+    return None
+
+
+def strain_infectiousness(strain: Strain) -> Infectiousness:
+    """Which of the three cases this strain's record puts it in."""
+    if pathogenic_for_transport(strain) is not None:
+        return Infectiousness.PATHOGENIC
+    if strain.animal_pathogenicity == Pathogenicity.NONE_KNOWN:
+        return Infectiousness.NOT_PATHOGENIC
+    return Infectiousness.UNKNOWN
+
+
+def recorded_infectiousness(strains: Iterable[Strain]) -> Infectiousness:
+    """What the records of a package's strains say together: one pathogen makes the package
+    one, one unknown leaves the package unknown, and no strain at all is unknown."""
+    found = {strain_infectiousness(strain) for strain in strains}
+    if Infectiousness.PATHOGENIC in found:
+        return Infectiousness.PATHOGENIC
+    if Infectiousness.UNKNOWN in found or not found:
+        return Infectiousness.UNKNOWN
+    return Infectiousness.NOT_PATHOGENIC
+
+
+FORCED_CLASS: dict[Infectiousness, TransportClass | None] = {
+    Infectiousness.PATHOGENIC: TransportClass.UN3373,
+    Infectiousness.NOT_PATHOGENIC: TransportClass.UN3245,
+    Infectiousness.UNKNOWN: None,
+}
+
+
+def recorded_transport_class(strains: Iterable[Strain]) -> TransportClass | None:
+    """The class the records force on a shipment of a genetically modified organism, or None
+    where the record says nothing and the shipper states the class with its basis (#197).
+
+    The one definition in Python. `distribution_recorded_transport_class` in SQL answers the
+    same question for the shipment guards, and a parity test compares the two.
+    """
+    return FORCED_CLASS[recorded_infectiousness(strains)]
+
+
 def gate_codes() -> dict[str, Severity]:
     """Every code the policy may answer, for the tests and the documentation."""
     return dict(GATES)
@@ -471,7 +689,8 @@ GATES: tuple[tuple[str, Severity], ...] = (
     ("abs_scope_unknown", Severity.BLOCK),
     ("abs_use_not_covered", Severity.BLOCK),
     ("use_denied", Severity.BLOCK),
-    ("use_on_request", Severity.MANAGER),
+    ("use_on_request", Severity.BLOCK),
+    ("use_declined_by_depositor", Severity.BLOCK),
     ("mta_missing", Severity.BLOCK),
     ("mta_not_accepted", Severity.BLOCK),
     ("containment_too_low", Severity.BLOCK),
@@ -481,7 +700,9 @@ GATES: tuple[tuple[str, Severity], ...] = (
     ("vrat_permit_missing", Severity.BLOCK),
     ("rat_notice_missing", Severity.BLOCK),
     ("transfer_licence_required", Severity.BLOCK),
+    ("isolation_facility_missing", Severity.BLOCK),
     ("loa_missing", Severity.BLOCK),
+    ("loa_not_endorsed", Severity.BLOCK),
     ("loa_exhausted", Severity.BLOCK),
     ("gmo_authorisation_missing", Severity.BLOCK),
 )

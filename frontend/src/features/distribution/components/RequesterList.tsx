@@ -1,14 +1,14 @@
-import { type MouseEvent, useRef, useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { LoadError } from '@/components/LoadError'
 import { Pager, PastTheEnd } from '@/components/Pager'
 import { StaleNotice } from '@/components/StaleNotice'
 import { Box, Button, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@/components/ui'
 import { countryName } from '@/lib/countries'
-import { type FocusReturn, rememberFocus } from '@/lib/focus'
 import { safeHref } from '@/lib/safe'
 import { useRequesterList } from '../api/queries'
 import { LEGAL_FORM_LABELS, type Permit, PERMIT_KIND_LABELS, type Requester, type RequesterListParams, scientistName } from '../schemas'
 import { EndPermitDialog, PermitDialog, RequesterDialog } from './RequesterDialogs'
+import { useDialogSlot } from '@/lib/dialog'
 
 type Props = {
   labId: string
@@ -29,17 +29,9 @@ type Open =
  * responsible scientist and the permits they hold, each with its file. */
 export function RequesterList({ labId, params, canManage, onOffsetChange, onSearch }: Props) {
   const list = useRequesterList(labId, params)
-  const [open, setOpen] = useState<Open>(null)
-  const spot = useRef<FocusReturn | null>(null)
+  const { slot: open, openFrom, close, exited } = useDialogSlot<NonNullable<Open>>()
   const show = (next: NonNullable<Open>) => (event: MouseEvent<HTMLButtonElement>) => {
-    spot.current = rememberFocus(event.currentTarget)
-    setOpen(next)
-  }
-  const close = () => setOpen((current) => current && { ...current, open: false })
-  const exited = () => {
-    spot.current?.restore()
-    spot.current = null
-    setOpen(null)
+    openFrom(event.currentTarget, next)
   }
   return (
     <>
@@ -76,45 +68,71 @@ function Rows({ list, labId, params, canManage, onOffsetChange, show }: RowsProp
   }
   const stale = <StaleNotice what="the requesters" query={list} />
   const { count, results } = list.data
-  if (count === 0) return <>{stale}<Typography>{params.search ? 'No requester matches this search.' : 'The lab has no requesters yet.'}</Typography></>
-  if (results.length === 0) return <>{stale}<PastTheEnd onFirstPage={() => onOffsetChange(0)} /></>
+  if (count === 0)
+    return (
+      <>
+        {stale}
+        <Typography>{params.search ? 'No requester matches this search.' : 'The lab has no requesters yet.'}</Typography>
+      </>
+    )
+  if (results.length === 0)
+    return (
+      <>
+        {stale}
+        <PastTheEnd onFirstPage={() => onOffsetChange(0)} />
+      </>
+    )
   return (
     <section aria-label="Requesters" aria-busy={list.isPlaceholderData}>
       {stale}
       <Stack spacing={3}>
         {results.map((r) => (
-          <Paper key={r.public_id} variant="outlined" component="article" aria-label={r.institution} sx={{ p: 2 }}>
-            <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>
-              {r.institution}
-            </Typography>
-            <Typography sx={{ overflowWrap: 'anywhere' }}>
-              {LEGAL_FORM_LABELS[r.legal_form]}, {countryName(r.country)}
-              {r.registration_number ? `, company number ${r.registration_number}` : ''}.
-            </Typography>
-            <Typography sx={{ overflowWrap: 'anywhere' }}>
-              Responsible scientist: {scientistName(r)}
-              {!r.erased && r.email ? `, ${r.email}` : ''}.
-            </Typography>
-            <Typography sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>Delivery address: {r.erased ? 'erased' : r.postal_address}</Typography>
-            <Typography sx={{ overflowWrap: 'anywhere' }}>
-              Microbiology laboratory confirmed on {r.lab_confirmed_on}: {r.lab_evidence}
-            </Typography>
-            <Permits labId={labId} requester={r} canManage={canManage} show={show} />
-            {canManage && !r.erased && (
-              <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', mt: 2 }}>
-                <Button variant="outlined" onClick={show({ kind: 'permit', requester: r, open: true })} aria-label={`Add a permit of ${r.institution}`}>
-                  Add a permit
-                </Button>
-                <Button onClick={show({ kind: 'requester', requester: r, open: true })} aria-label={`Change ${r.institution}`}>
-                  Change
-                </Button>
-              </Stack>
-            )}
-          </Paper>
+          <RequesterCard key={r.public_id} labId={labId} requester={r} canManage={canManage} show={show} />
         ))}
       </Stack>
-      <Pager label="Requester pages" count={count} shown={results.length} limit={params.limit} offset={params.offset} loading={list.isPlaceholderData} onOffsetChange={onOffsetChange} />
+      <Pager
+        label="Requester pages"
+        count={count}
+        shown={results.length}
+        limit={params.limit}
+        offset={params.offset}
+        loading={list.isPlaceholderData}
+        onOffsetChange={onOffsetChange}
+      />
     </section>
+  )
+}
+
+function RequesterCard({ labId, requester: r, canManage, show }: { labId: string; requester: Requester; canManage: boolean; show: RowsProps['show'] }) {
+  return (
+    <Paper variant="outlined" component="article" aria-label={r.institution} sx={{ p: 2 }}>
+      <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>
+        {r.institution}
+      </Typography>
+      <Typography sx={{ overflowWrap: 'anywhere' }}>
+        {LEGAL_FORM_LABELS[r.legal_form]}, {countryName(r.country)}
+        {r.registration_number ? `, company number ${r.registration_number}` : ''}.
+      </Typography>
+      <Typography sx={{ overflowWrap: 'anywhere' }}>
+        Responsible scientist: {scientistName(r)}
+        {!r.erased && r.email ? `, ${r.email}` : ''}.
+      </Typography>
+      <Typography sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>Delivery address: {r.erased ? 'erased' : r.postal_address}</Typography>
+      <Typography sx={{ overflowWrap: 'anywhere' }}>
+        Microbiology laboratory confirmed on {r.lab_confirmed_on}: {r.lab_evidence}
+      </Typography>
+      <Permits labId={labId} requester={r} canManage={canManage} show={show} />
+      {canManage && !r.erased && (
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', mt: 2 }}>
+          <Button variant="outlined" onClick={show({ kind: 'permit', requester: r, open: true })} aria-label={`Add a permit of ${r.institution}`}>
+            Add a permit
+          </Button>
+          <Button onClick={show({ kind: 'requester', requester: r, open: true })} aria-label={`Change ${r.institution}`}>
+            Change
+          </Button>
+        </Stack>
+      )}
+    </Paper>
   )
 }
 
@@ -135,9 +153,13 @@ function Permits({ labId, requester, canManage, show }: { labId: string; request
           {requester.permits.map((p) => (
             <TableRow key={p.public_id}>
               <TableCell sx={{ overflowWrap: 'anywhere' }}>
-                {PERMIT_KIND_LABELS[p.kind]}: {p.reference} ({p.issuer})
-                {p.covers ? `. Names: ${p.covers}` : ''}
+                {PERMIT_KIND_LABELS[p.kind]}: {p.reference} ({p.issuer}){p.covers ? `. Names: ${p.covers}` : ''}
                 {p.quantity_allowed !== null ? `. ${p.quantity_allowed} allowed in ${p.sendings_allowed} sendings` : ''}
+                {p.kind === 'plant_health_loa'
+                  ? p.endorsed_on
+                    ? `. Endorsed on ${p.endorsed_on}: ${p.endorsement_reference}`
+                    : '. Not endorsed by the state of origin: nothing goes out on it'
+                  : ''}
                 {p.gmo_category !== null ? `. Category ${p.gmo_category}` : ''}
                 {p.risk_group !== null ? `. Up to risk group ${p.risk_group}` : ''}
               </TableCell>

@@ -2,9 +2,9 @@ import { http, HttpResponse } from 'msw'
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { makeMe, problem } from '@/test/factories'
-import { mockApi, mockApiError } from '@/test/mockApi'
+import { mockApi, mockApiError, recordRequests } from '@/test/mockApi'
 import { server } from '@/test/server'
-import { api, ApiError, csrfToken, errorMessage, parseRetryAfter, readProblem, retryDelay, shouldRetry, unwrap } from './api'
+import { api, ApiError, CsrfError, csrfToken, ensureCsrf, errorMessage, parseRetryAfter, readProblem, retryDelay, shouldRetry, unwrap } from './api'
 
 const getMe = () => unwrap(api.GET('/api/v1/auth/me/'))
 
@@ -101,7 +101,9 @@ describe('retry policy', () => {
 
   it('makes exactly one call for a 404', async () => {
     const calls = mockApiError('get', '/api/v1/auth/me/', 404, problem(404))
-    await makeQueryClient().fetchQuery({ queryKey: ['me'], queryFn: getMe }).catch(() => undefined)
+    await makeQueryClient()
+      .query({ queryKey: ['me'], queryFn: getMe })
+      .catch(() => undefined)
     expect(calls).toHaveLength(1)
   })
 
@@ -113,7 +115,7 @@ describe('retry policy', () => {
         ++calls <= 2 ? HttpResponse.json(problem(503), { status: 503, headers: { 'Retry-After': '0' } }) : HttpResponse.json(me),
       ),
     )
-    await expect(makeQueryClient().fetchQuery({ queryKey: ['me'], queryFn: getMe })).resolves.toEqual(me)
+    await expect(makeQueryClient().query({ queryKey: ['me'], queryFn: getMe })).resolves.toEqual(me)
     expect(calls).toBe(3)
   })
 })
@@ -126,6 +128,18 @@ describe('errorMessage', () => {
     [500, 'The server failed. Try again in a moment.'],
   ])('maps %i to a safe message', (status, message) => {
     expect(errorMessage(new ApiError(status, { detail: 'internal detail' }))).toBe(message)
+  })
+
+  it('names the reference of a server failure, and of nothing else (#43)', () => {
+    expect(errorMessage(new ApiError(503, undefined, { requestId: 'req-1' }))).toBe('The server failed. Try again in a moment. Reference: req-1.')
+    expect(errorMessage(new ApiError(503, undefined))).toBe('The server failed. Try again in a moment.')
+    expect(errorMessage(new ApiError(403, undefined, { requestId: 'req-2' }))).toBe('You do not have permission to do that.')
+  })
+
+  it('says a write was not sent when the security token did not load (#43)', () => {
+    expect(errorMessage(new CsrfError(new ApiError(0, undefined)))).toMatch(
+      /^Could not prepare the change: the security check of the page did not load\. Nothing was saved\./,
+    )
   })
 
   it('never shows a raw error', () => {
@@ -142,5 +156,29 @@ describe('csrfToken', () => {
     expect(csrfToken()).toBe('dev')
     cookie.mockReturnValue('')
     expect(csrfToken()).toBeUndefined()
+  })
+})
+
+describe('ensureCsrf', () => {
+  it('asks once when there is no cookie and not at all when there is one', async () => {
+    const asked = recordRequests('get', '/api/v1/auth/csrf/')
+    await ensureCsrf()
+    await ensureCsrf()
+    expect(asked).toHaveLength(1)
+    expect(csrfToken()).toBe('test-token')
+  })
+
+  it('throws an ApiError when the ask gets an error status, so the write is not sent', async () => {
+    mockApiError('get', '/api/v1/auth/csrf/', 500)
+    // #43: its own error, still an ApiError for retries and reports.
+    const error = await ensureCsrf().catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(CsrfError)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ name: 'CsrfError', status: 500 })
+  })
+
+  it('stops the write with status 0 when the ask gets no response', async () => {
+    server.use(http.get('*/api/v1/auth/csrf/', () => HttpResponse.error()))
+    await expect(ensureCsrf()).rejects.toMatchObject({ name: 'CsrfError', status: 0 })
   })
 })

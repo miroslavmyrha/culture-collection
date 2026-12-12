@@ -15,7 +15,8 @@ from .conftest import make_user, member_of
 
 V, T, C, M = Role.VIEWER, Role.TECHNICIAN, Role.CURATOR, Role.MANAGER
 
-# The reviewed matrix of the permissions (#9 to #12, #14, #16 to #19): (perm, roles that have it).
+# The reviewed matrix of the permissions (#9 to #12, #14, #16 to #20, #79, #81 to #83): (perm,
+# roles that have it).
 MATRIX = [
     (Perm.VIEW_LAB, {V, T, C, M}),
     (Perm.VIEW_MEMBERS, {V, T, C, M}),
@@ -25,16 +26,26 @@ MATRIX = [
     (Perm.VIEW_STORAGE, {V, T, C, M}),
     (Perm.MANAGE_STORAGE, {C, M}),
     (Perm.MANAGE_STRAINS, {C, M}),
+    (Perm.MANAGE_MEDIA, {C, M}),
     (Perm.CONFIRM_RESTRICTION_END, {M}),
+    (Perm.CONFIRM_DEACCESSION, {M}),
+    (Perm.CONFIRM_RISK_GROUP, {M}),
+    (Perm.CONFIRM_DESTRUCTION, {M}),
     (Perm.VIEW_DEPOSITS, {C, M}),
     (Perm.VIEW_TERMS, {V, T, C, M}),
     (Perm.MANAGE_DEPOSITS, {C, M}),
     (Perm.MANAGE_MTA, {M}),
+    (Perm.IMPORT_CATALOGUE, {M}),
     (Perm.VIEW_DISTRIBUTION, {V, T, C, M}),
     (Perm.VIEW_REQUESTERS, {C, M}),
     (Perm.MANAGE_DISTRIBUTION, {C, M}),
     (Perm.APPROVE_REGULATED, {M}),
     (Perm.RELEASE_BATCHES, {C, M}),
+    (Perm.VIEW_LAB_PERMITS, {M}),
+    (Perm.VIEW_REVEALS, {M}),
+    (Perm.VIEW_LAB_FIGURES, {M}),
+    (Perm.VIEW_LIST_DISAGREEMENTS, {M}),
+    (Perm.VIEW_REGISTER, {C, M}),
 ]
 
 

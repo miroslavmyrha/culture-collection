@@ -51,7 +51,17 @@ export type Strain = Schemas['StrainDetailOutput']
 
 export function makeTaxon(overrides: Partial<Taxon> = {}): Taxon {
   const n = next()
-  return { public_id: uuid(n), name: `Genus species${n}`, authority: '', rank: 'species', status: 'accepted', parent: null, accepted: null, identifiers: [], ...overrides }
+  return {
+    public_id: uuid(n),
+    name: `Genus species${n}`,
+    authority: '',
+    rank: 'species',
+    status: 'accepted',
+    parent: null,
+    accepted: null,
+    identifiers: [],
+    ...overrides,
+  }
 }
 
 const brief = ({ public_id, name, authority, rank, status }: Taxon) => ({ public_id, name, authority, rank, status })
@@ -67,6 +77,7 @@ export function makeStrainRow(overrides: Partial<StrainRow> = {}): StrainRow {
     risk_group: 1,
     status: 'active',
     restrictions: [],
+    vials_distributable: 0,
     created_at: at,
     ...overrides,
   }
@@ -82,6 +93,7 @@ export function makeStrain(overrides: Partial<Strain> = {}): Strain {
     isolation_source: '',
     country_of_origin: '',
     isolation_date: '',
+    former_number: '',
     identifications: [
       {
         public_id: uuid(n),
@@ -94,6 +106,18 @@ export function makeStrain(overrides: Partial<Strain> = {}): Strain {
       },
     ],
     restriction_history: [],
+    growth: noGrowth(),
+    // An active restriction of any kind makes it regulated (ADR 0009), as the server says.
+    regulated: (overrides.restriction_history ?? []).some((r) => r.ended_at === null),
+    deaccession: null,
+    deaccession_proposal: null,
+    // #174 and #169: the accession states what the group rests on, here on no list entry, and
+    // nobody has proposed a lower group.
+    risk_group_basis: 'Recorded with the accession papers.',
+    risk_group_entry: null,
+    risk_group_proposal: null,
+    // The server sends it only to those who may open deposits (#154).
+    deposit: null,
     ...overrides,
   }
 }
@@ -185,8 +209,12 @@ export function makeDeposit(overrides: Partial<Deposit> = {}): Deposit {
     depositor_passages: null,
     decided_at: null,
     rejection_reason: '',
+    sent_from: '',
     terms,
     terms_history: [terms],
+    border_notices: [],
+    border_due: null,
+    gmo_import_open: false,
     ...overrides,
   }
 }
@@ -200,10 +228,11 @@ export function makeBoxType(overrides: Partial<BoxType> = {}): BoxType {
   return { public_id: uuid(n), name: `Cryobox ${n}`, rows: 9, cols: 9, ...overrides }
 }
 
-/** A freezer by default; a rack or box needs `parent`, a box also its size. */
+/** A freezer by default; a rack or box needs `parent`, a box also its size. Empty unless `counts` says otherwise: a box has all its positions free. */
 export function makeUnitRow(overrides: Partial<UnitRow> = {}): UnitRow {
   const n = next()
   const at = new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString()
+  const free = (overrides.rows ?? 0) * (overrides.cols ?? 0)
   return {
     public_id: uuid(n),
     kind: 'freezer',
@@ -213,12 +242,14 @@ export function makeUnitRow(overrides: Partial<UnitRow> = {}): UnitRow {
     barcode: null,
     status: 'active',
     box_type: null,
+    workplace: null,
     rows: null,
     cols: null,
     temperature_c: null,
     max_risk_group: 2,
     effective_max_risk_group: 2,
     path_active: true,
+    counts: { boxes: 0, vials: 0, free_positions: free },
     created_at: at,
     retired_at: null,
     ...overrides,
@@ -246,6 +277,7 @@ export function makePassage(overrides: Partial<PassageRow> = {}): PassageRow {
     source_vial: null,
     parent: null,
     source_vial_label: null,
+    growth: noGrowth(),
     created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(),
     ...overrides,
   }
@@ -314,24 +346,87 @@ export function makeVial(overrides: Partial<VialRow> = {}): VialRow {
     barcode: null,
     status: 'available',
     status_changed_at: null,
+    escape_notices: [],
     placed: false,
     location: null,
     location_masked: false,
     can_reveal: false,
+    police_report: null,
     ...overrides,
   }
 }
 
+/** A confirmed grant (#267); pass confirmed_by and confirmed_at null for a proposal. */
 export function makeLocationGrant(overrides: Partial<LocationGrant> = {}): LocationGrant {
   const n = next()
-  return { public_id: uuid(n), member: uuid(9003), username: 'bob', reason: 'keeps the register', created_at: '2026-10-01T10:00:00Z', ...overrides }
+  return {
+    public_id: uuid(n),
+    member: uuid(9003),
+    username: 'bob',
+    reason: 'keeps the register',
+    created_at: '2026-10-01T10:00:00Z',
+    proposed_by: 'alice',
+    confirmed_by: 'carol',
+    confirmed_at: '2026-10-01T11:00:00Z',
+    may_confirm: false,
+    ...overrides,
+  }
+}
+
+export type VratAccess = Schemas['VratAccessOutput']
+
+/** An open entry of the VRAT access list; pass ended_at, ended_by and end_reason for an ended one. */
+export function makeVratAccess(overrides: Partial<VratAccess> = {}): VratAccess {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    workplace: '00000000-0000-4000-8000-0000000000a1',
+    workplace_name: 'Main workplace',
+    username: `member-${n}`,
+    first_name: '',
+    last_name: '',
+    granted_at: '2026-10-01T10:00:00Z',
+    granted_by: 'alice',
+    reason: 'works with the VRAT strains',
+    ended_at: null,
+    ended_by: null,
+    end_reason: '',
+    person_name: '',
+    granted_by_name: '',
+    ended_by_name: '',
+    ...overrides,
+  }
+}
+
+export type Training = Schemas['TrainingOutput']
+
+/** A VRAT security training of today a year ago and counting; pass withdrawn_at to withdraw it. */
+export function makeTraining(overrides: Partial<Training> = {}): Training {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    username: `member-${n}`,
+    person_name: `Test member-${n}`,
+    kind: 'vrat_security',
+    trained_on: '2026-12-01',
+    valid_until: '2027-12-01',
+    topic: 'Security against misuse, loss and theft',
+    trainer: 'Jana',
+    recorded_by: 'alice',
+    recorded_by_name: 'Alice Manager',
+    created_at: '2026-12-01T10:00:00Z',
+    withdrawn_at: null,
+    withdrawn_by_name: '',
+    withdraw_reason: '',
+    ...overrides,
+  }
 }
 
 export type BoxGrid = Schemas['BoxGridOutput']
 export type BoxPosition = Schemas['BoxPosition']
 export type BoxVial = Schemas['BoxVial']
 
-/** An available vial of MYC 42 in a box. */
+/** An available vial of MYC 42 (Testella exempli, an invented taxon) in a box. */
 export function makeBoxVial(overrides: Partial<BoxVial> = {}): BoxVial {
   const n = next()
   return {
@@ -341,6 +436,7 @@ export function makeBoxVial(overrides: Partial<BoxVial> = {}): BoxVial {
     barcode: null,
     strain: uuid(9001),
     accession_number: 'MYC 42',
+    taxon_name: 'Testella exempli',
     ...overrides,
   }
 }
@@ -365,6 +461,7 @@ type Requester = components['schemas']['RequesterOutput']
 type Permit = components['schemas']['PermitOutput']
 type Finding = components['schemas']['Finding']
 type Acceptance = components['schemas']['AcceptanceOutput']
+type DepositorAnswer = components['schemas']['DepositorAnswerOutput']
 type Shipment = components['schemas']['ShipmentOutput']
 type ShipmentDocument = components['schemas']['ShipmentDocument']
 type Preparation = components['schemas']['PreparationOutput']
@@ -399,6 +496,22 @@ export function makeRequestLine(overrides: Partial<RequestLine> = {}): RequestLi
     reserved: [],
     shipped: [],
     permits: [],
+    on_request: false,
+    depositor_answer: null,
+    ...overrides,
+  }
+}
+
+export function makeDepositorAnswer(overrides: Partial<DepositorAnswer> = {}): DepositorAnswer {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    agreed: true,
+    answered_on: '2026-10-27',
+    note: 'The depositor’s e-mail of the same day.',
+    document: null,
+    recorded_by: 'curator',
+    recorded_at: new Date(Date.UTC(2026, 9, 27, 9, 0, n)).toISOString(),
     ...overrides,
   }
 }
@@ -439,6 +552,8 @@ export function makeRequest(overrides: Partial<RequestDetail> = {}): RequestDeta
     findings: [],
     shipment: null,
     preparations: [],
+    border_notices: [],
+    border_due: [],
     ...overrides,
   }
 }
@@ -503,6 +618,8 @@ export function makePreparation(overrides: Partial<Preparation> = {}): Preparati
     withdrawn_by: null,
     withdrawn_at: null,
     withdraw_reason: '',
+    carrier_informed_on: null,
+    carrier_information: '',
     confirm_refusal: null,
     ...overrides,
   }
@@ -575,6 +692,7 @@ export function makeWaitingItem(overrides: Partial<WaitingItem> = {}): WaitingIt
     target: 'deposit',
     target_id: uuid(n),
     needs_manager: false,
+    vial: null,
     ...overrides,
   }
 }
@@ -594,6 +712,7 @@ export function makeMyLab(overrides: Partial<MyLab> = {}): MyLab {
     strains: 0,
     batches: { pending_check: 0, released: 0, on_hold: 0, exhausted: 0 },
     vials_available: 0,
+    vials: null,
     free_positions: 0,
     open_requests: 0,
     requests_to_decide: null,
@@ -666,4 +785,313 @@ export function makeSearchGroup(overrides: Partial<SearchGroup> = {}): SearchGro
   const hits = overrides.hits ?? [makeSearchHit()]
   const total = overrides.total ?? hits.length
   return { kind: 'strain', total, labs: [{ lab: SEARCH_LAB, lab_code: 'BAC', total }], hits, ...overrides }
+}
+
+export type Reveal = Schemas['RevealLogEntry']
+
+/** A reveal in the lab's log (#83): who, which vial and when, never where. */
+export function makeReveal(overrides: Partial<Reveal> = {}): Reveal {
+  const n = next()
+  return {
+    occurred_at: '2026-10-20T08:00:00Z',
+    person: { public_id: uuid(n + 1000), username: `holder-${n}`, first_name: '', last_name: '', erased: false },
+    vial: uuid(n),
+    vial_label: `MYC ${n} / 1 / 1`,
+    strain: uuid(n + 2000),
+    accession_number: `MYC ${n}`,
+    ...overrides,
+  }
+}
+
+export type ListMatch = Schemas['ListMatchOutput']
+
+/**
+ * An entry of an official list that matches a strain's taxon (#169). The organism, the entry
+ * code and the act are invented, so no test states a legal fact about a real organism.
+ */
+export function makeListMatch(overrides: Partial<ListMatch> = {}): ListMatch {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    list: 'eu-2021-821-annex-i',
+    list_title: 'Regulation (EU) 2021/821, Annex I',
+    act: '2021/821',
+    version: '32025R2003',
+    version_date: '2025-09-08',
+    code: '1C351.c.99',
+    name: 'Mockia fictiva',
+    kind: 'organism',
+    restriction_kind: 'dual_use',
+    suggests_act: '(EU) 2025/2003',
+    risk_group: null,
+    match_name: 'mockia fictiva',
+    match_scope: 'exact',
+    through_synonym: '',
+    ...overrides,
+  }
+}
+
+export type StrainDisagreement = Schemas['ListDisagreementOutput']
+
+/** A strain the lists name a restriction for that it does not carry (#169). */
+export function makeStrainDisagreement(overrides: Partial<StrainDisagreement> = {}): StrainDisagreement {
+  return {
+    strain: makeStrainRow(),
+    findings: [{ disagreement: 'restriction_missing', restriction_kind: 'dual_use', entry: makeListMatch(), accepted_because: '' }],
+    ...overrides,
+  }
+}
+
+export type LabPermit = Schemas['LabPermitOutput']
+
+export type LabPermitAgent = LabPermit['agents'][number]
+
+/** An agent a permit covers (#170): the list entry of Brucella abortus, ten ampoules at one time. */
+export function makePermitAgent(overrides: Partial<LabPermitAgent> = {}): LabPermitAgent {
+  return {
+    entry_code: 'annex-1 I.II 2',
+    entry_name: 'Brucella abortus;',
+    quantity: '10',
+    unit: 'ampoule',
+    unit_label: 'ampule',
+    counted: true,
+    ...overrides,
+  }
+}
+
+/** A valid SÚJB permit of the lab with an invented reference, no expiry stated, covering one agent. */
+export function makeLabPermit(overrides: Partial<LabPermit> = {}): LabPermit {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    kind: 'cz_vrat',
+    kind_label: 'Permit to handle highly risky agents (VRAT)',
+    issuer: 'sujb',
+    issuer_label: 'SÚJB',
+    permit_reference: `DEV/VRAT/${n}`,
+    valid_from: '2026-01-01',
+    expires_on: null,
+    ended_on: null,
+    end_reason: '',
+    destruction_method: '',
+    standing: 'valid',
+    last_valid_day: null,
+    days_left: null,
+    agents: [makePermitAgent()],
+    ...overrides,
+  }
+}
+
+export type Medium = Schemas['MediumOutput']
+export type Growth = Schemas['GrowthOutput']
+
+/** A lab's medium (#79), active unless retired_at is given. */
+export function makeMedium(overrides: Partial<Medium> = {}): Medium {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    name: `Medium ${n}`,
+    composition_reference: '',
+    retired_at: null,
+    created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(),
+    ...overrides,
+  }
+}
+
+/** The conditions of a strain or passage with none recorded. */
+export const noGrowth = (): Growth => ({ medium: null, temperature_low_c: null, temperature_high_c: null, atmosphere: '' })
+
+export const mediumBrief = (medium: Medium) => ({
+  public_id: medium.public_id,
+  name: medium.name,
+  composition_reference: medium.composition_reference,
+  retired_at: medium.retired_at,
+})
+
+export type Destruction = Schemas['DestructionOutput']
+
+/** A destruction record of a strain without restrictions (#160): two vials autoclaved, done at recording. */
+export function makeDestruction(overrides: Partial<Destruction> = {}): Destruction {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    number: `2026/${n}`,
+    strain: uuid(n + 3000),
+    destroyed_on: '2026-10-05',
+    method: 'autoclave',
+    method_detail: '',
+    verification: '',
+    contractor: '',
+    handover_document: '',
+    inactivated_in_lab: true,
+    run: '',
+    reason: 'Contaminated.',
+    witness: null,
+    permit_reference: null,
+    recorded_by: 'tech',
+    recorded_at: '2026-10-05T09:00:00Z',
+    confirmed_by: null,
+    confirmed_at: null,
+    completed_at: '2026-10-05T09:00:00Z',
+    awaits_confirmation: false,
+    status: 'valid',
+    error_reason: '',
+    entered_in_error_by: null,
+    entered_in_error_at: null,
+    vials: [
+      { public_id: uuid(n + 4000), label: 'MYC 42 / 1 / 1' },
+      { public_id: uuid(n + 4001), label: 'MYC 42 / 1 / 2' },
+    ],
+    recorded_by_name: '',
+    witness_name: '',
+    confirmed_by_name: '',
+    entered_in_error_by_name: '',
+    ...overrides,
+  }
+}
+
+export type RegisterSheetRow = Schemas['RegisterSheetOutput']
+export type RegisterLineRow = Schemas['RegisterLineOutput']
+
+/** A VRAT sheet in ampule with its workplace, every line signed unless `unsigned` says otherwise. */
+export function makeRegisterSheet(overrides: Partial<RegisterSheetRow> = {}): RegisterSheetRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    book: 'cz_vrat',
+    agent_key: 'annex-1:I.II 2',
+    agent_name: 'Fictivibrio exempli (invented)',
+    ordinal: 1,
+    unit: 'ampoule',
+    unit_label: 'ampule',
+    counted: true,
+    workplace: 'BSL-3 suite',
+    workplace_location: 'Example Street 1',
+    unsigned: 0,
+    last_number: 2,
+    stock: '2.000',
+    opening_signed: true,
+    can_sign: false,
+    closed_at: null,
+    created_at: '2026-11-30T09:00:00Z',
+    ...overrides,
+  }
+}
+
+export function makeRegisterLine(overrides: Partial<RegisterLineRow> = {}): RegisterLineRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    sheet: uuid(1),
+    number: 1,
+    kind: 'opening',
+    entered_on: '2026-11-30',
+    received: null,
+    issued: null,
+    stock: '0.000',
+    vials: 0,
+    counterparty: '',
+    document: '',
+    note: 'Opening stock',
+    corrects: null,
+    written_by: 'e2e-technician',
+    signed_by: null,
+    signed_at: null,
+    written_by_name: '',
+    signed_by_name: '',
+    ...overrides,
+  }
+}
+
+export type RegisterBookRow = Schemas['RegisterBookOutput']
+
+/** An open VRAT book with one sheet and an empty opening page (#355). */
+export function makeRegisterBook(overrides: Partial<RegisterBookRow> = {}): RegisterBookRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    book: 'cz_vrat',
+    number: 1,
+    workplace: 'BSL-3 suite',
+    workplace_location: 'Example Street 1',
+    holder_name: '',
+    holder_seat: '',
+    holder_ico: '',
+    records_from: null,
+    statutory_name: '',
+    statutory_address: '',
+    statutory_signed_at: null,
+    recorded_by_name: '',
+    keepers: [],
+    sheets: [{ public_id: uuid(n + 1000), ordinal: 1, agent_name: 'Fictivibrio exempli (invented)', unit_label: 'ampule', closed_at: null }],
+    sheet_count: 1,
+    unsigned: 0,
+    opening_complete: false,
+    closed_on: null,
+    close_reason: '',
+    last_record_on: null,
+    closed_by_name: '',
+    keep_until: null,
+    handed_over_on: null,
+    handover_reference: '',
+    handed_over_by_name: '',
+    handover_due: false,
+    can_sign: false,
+    signed_by_reader: false,
+    can_sign_statutory: false,
+    created_at: '2026-11-30T09:00:00Z',
+    ...overrides,
+  }
+}
+
+type GmoDiaryRow = components['schemas']['GmoDiaryOutput']
+type GmoDiaryEntryRow = components['schemas']['GmoDiaryEntryOutput']
+
+export function makeGmoDiary(overrides: Partial<GmoDiaryRow> = {}): GmoDiaryRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    authorisation: uuid(n + 1000),
+    reference: 'MZP/2026/7',
+    category: 2,
+    workplace: 'BSL-2 suite',
+    workplace_location: 'Example Street 1',
+    description: 'Cloning in E. coli K-12 (invented).',
+    described_by_name: 'Klára Klíčová',
+    entry_count: 2,
+    unsigned: 1,
+    closed_on: null,
+    final_report: '',
+    assessment: '',
+    closed_by_name: '',
+    keep_until: null,
+    can_sign: false,
+    created_at: '2026-12-01T09:00:00Z',
+    ...overrides,
+  }
+}
+
+export function makeGmoDiaryEntry(overrides: Partial<GmoDiaryEntryRow> = {}): GmoDiaryEntryRow {
+  const n = next()
+  return {
+    public_id: uuid(n),
+    diary: uuid(1),
+    number: 1,
+    kind: 'movement',
+    entered_on: '2026-12-01',
+    text: 'Accessioned as MYC 1',
+    result: '',
+    reason: '',
+    occurred_on: null,
+    strain: 'MYC 1',
+    gmo: 'E. coli K-12 pUC19 (invented)',
+    vials: 0,
+    received: true,
+    corrects: null,
+    decided_by_name: '',
+    written_by_name: 'Tomáš Vzorový',
+    signed_by_name: '',
+    signed_at: null,
+    ...overrides,
+  }
 }

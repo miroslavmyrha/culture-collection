@@ -10,12 +10,14 @@ urlpatterns = [
     path("api/v1/", include("cultures.labs.api.urls")),
     path("api/v1/", include("cultures.taxonomy.api.urls")),
     path("api/v1/", include("cultures.strains.api.urls")),
+    path("api/v1/", include("cultures.growth.api.urls")),
     path("api/v1/", include("cultures.deposits.api.urls")),
     path("api/v1/", include("cultures.storage.api.urls")),
     path("api/v1/", include("cultures.lineage.api.urls")),
     path("api/v1/", include("cultures.distribution.api.urls")),
     path("api/v1/", include("cultures.overview.api.urls")),
     path("api/v1/", include("cultures.search.api.urls")),
+    path("api/v1/", include("cultures.biosafety.api.urls")),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
 ]
 

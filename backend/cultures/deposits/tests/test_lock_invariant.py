@@ -70,6 +70,7 @@ def deposit_receive(f: Fixtures) -> Callable[[], object]:
             received_on=permit_today(),
             condition=Condition.INTACT,
             name_as_received="n",
+            sent_from="CZ",
             terms=terms(),
         ),
     )

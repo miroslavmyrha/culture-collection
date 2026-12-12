@@ -21,6 +21,238 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/enrolment-code/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The manager's one-time code, after the password, for an account without a factor
+         *     (#176): without it no first factor is enrolled. A wrong code counts as a failed login.
+         */
+        post: operations["auth_enrolment_code_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/enrolment-codes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A manager issues a member of their lab a one-time code for the first enrolment (#176). */
+        post: operations["auth_enrolment_codes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factor-resets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The open resets of a lab, for its managers. */
+        get: operations["auth_factor_resets_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factor-resets/{public_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_factor_resets_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factor-resets/{public_id}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_factor_resets_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factor-resets/propose/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_factor_resets_propose_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["auth_factors_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/keys/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_factors_keys_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/keys/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["auth_factors_keys_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/keys/options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_factors_keys_options_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/recovery-codes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ten new codes in place of the old ones, shown this once. */
+        post: operations["auth_factors_recovery_codes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/totp/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["auth_factors_totp_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/totp/remove/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["auth_factors_totp_remove_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/factors/totp/setup/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A new secret for an authenticator app, kept in the session until its first code. */
+        post: operations["auth_factors_totp_setup_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login/": {
         parameters: {
             query?: never;
@@ -30,6 +262,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description The password step. It signs nobody in (#176): the answer names the next step, a second
+         *     factor (with the methods this account has) or the enrolment of the first one.
+         */
         post: operations["auth_login_create"];
         delete?: never;
         options?: never;
@@ -64,6 +300,63 @@ export interface paths {
         get: operations["auth_me_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-factor/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A TOTP code or a recovery code: signs in after the password step, or confirms a
+         *     signed-in user again. A wrong code counts as a failed login (ADR 0007).
+         */
+        post: operations["auth_second_factor_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-factor/key/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The key's answer: signs in, or confirms a signed-in user again. A refused answer counts
+         *     as a failed login.
+         */
+        post: operations["auth_second_factor_key_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-factor/key/options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The challenge for one of the user's security keys. */
+        post: operations["auth_second_factor_key_options_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -306,6 +599,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/boxes/{public_id}/place/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_boxes_place_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/depositors/": {
         parameters: {
             query?: never;
@@ -386,6 +699,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/deposits/{public_id}/border-notice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_deposits_border_notice_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/deposits/{public_id}/reject/": {
         parameters: {
             query?: never;
@@ -434,6 +763,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/deposits/catalogue-check/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Every row tried, every error reported, nothing written (#70). */
+        post: operations["labs_deposits_catalogue_check_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/deposits/catalogue-import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The checked file, all rows or none (#70). */
+        post: operations["labs_deposits_catalogue_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/deposits/catalogue-template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The CSV file to fill in for a catalogue import (#70): the header and one example. */
+        get: operations["labs_deposits_catalogue_template_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/destructions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_destructions_list"];
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_destructions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/destructions/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_destructions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/destructions/{public_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_destructions_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/destructions/{public_id}/enter-in-error/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_destructions_enter_in_error_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/diagnostic-designations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_diagnostic_designations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/diagnostic-designations/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_diagnostic_designations_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/documents/{public_id}/": {
         parameters: {
             query?: never;
@@ -442,6 +938,299 @@ export interface paths {
             cookie?: never;
         };
         get: operations["labs_documents_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-authorisations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmo_authorisations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmo_authorisations_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-authorisations/{public_id}/final-report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_gmo_authorisations_final_report_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diaries/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        get: operations["labs_gmo_diaries_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diaries/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        get: operations["labs_gmo_diaries_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diaries/{public_id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        post: operations["labs_gmo_diaries_close_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diaries/{public_id}/describe/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        post: operations["labs_gmo_diaries_describe_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diaries/open/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Open the diary of a GMO authorisation of the lab (its own when it has one). */
+        post: operations["labs_gmo_diaries_open_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diary-entries/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        get: operations["labs_gmo_diary_entries_list"];
+        put?: never;
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        post: operations["labs_gmo_diary_entries_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diary-entries/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        get: operations["labs_gmo_diary_entries_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diary-entries/{public_id}/correct/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        post: operations["labs_gmo_diary_entries_correct_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmo-diary-entries/{public_id}/sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Members who handle the lab's vials read and write its GMO diaries; its register keepers
+         *     too, whatever their role.
+         */
+        post: operations["labs_gmo_diary_entries_sign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmos_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/gmos/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_gmos_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/health-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_health_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/health-notices/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_health_notices_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -482,6 +1271,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/location-grants/{public_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_location_grants_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/location-grants/{public_id}/revoke/": {
         parameters: {
             query?: never;
@@ -492,6 +1297,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["labs_location_grants_revoke_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/media/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_media_list"];
+        put?: never;
+        post: operations["labs_media_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/media/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_media_retrieve"];
+        put: operations["labs_media_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/media/{public_id}/retire/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_media_retire_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -606,6 +1459,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/permits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_permits_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/permits/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_permits_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_quarantine_end_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_quarantine_end_notices_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/due/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The notices ÚKZÚZ is owed by the lab today. */
+        get: operations["labs_quarantine_end_notices_due_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/record/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record that ÚKZÚZ was told of the end of the activity, with a reason. */
+        post: operations["labs_quarantine_end_notices_record_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/rat-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_rat_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/rat-notices/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_rat_notices_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/recipient-permits/": {
         parameters: {
             query?: never;
@@ -648,6 +1639,317 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["labs_recipient_permits_end_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab's register books (#355): the opening page, the designated persons' signatures,
+         *     the close and the handover to SÚJB, each a keeper's signature with a fresh second factor
+         *     (the service checks it); the whole book as CSV.
+         */
+        get: operations["labs_register_books_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab's register books (#355): the opening page, the designated persons' signatures,
+         *     the close and the handover to SÚJB, each a keeper's signature with a fresh second factor
+         *     (the service checks it); the whole book as CSV.
+         */
+        get: operations["labs_register_books_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/close/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper closes the book (§ 5 odst. 3 a) 3, odst. 5; kept ten years, § 6a). */
+        post: operations["labs_register_books_close_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The whole book as CSV: the opening page, the list of registered agents and every sheet
+         *     with its lines (decree 474/2002 Sb., § 5 odst. 3; act 281/2002 Sb., § 16 odst. 3).
+         */
+        get: operations["labs_register_books_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/handover/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper records the closed book's handover to SÚJB (act 281/2002 Sb., § 16 odst. 3). */
+        post: operations["labs_register_books_handover_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/opening/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper records the book's opening page (§ 5 odst. 3 a) 1, 2, 4). */
+        post: operations["labs_register_books_opening_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A keeper signs the opening page as a designated person, with their permanent address
+         *     (§ 5 odst. 3 a) 5).
+         */
+        post: operations["labs_register_books_sign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-books/{public_id}/statutory-sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A statutory representative signs the opening page for the statutory body, with their
+         *     permanent address (§ 5 odst. 3 a) 4; Mirek's decision of 2026-12-07).
+         */
+        post: operations["labs_register_books_statutory_sign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-lines/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_lines_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-lines/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_lines_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-lines/{public_id}/correct/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_register_lines_correct_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-lines/{public_id}/sign/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_register_lines_sign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_sheets_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_register_sheets_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/{public_id}/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The sheet's lines as CSV, the columns of Annex 3, for a period (decree 474/2002 Sb.,
+         *     § 5 odst. 2 d): "přehled skutečného stavu změn evidenční knihy za určité časové
+         *     období").
+         */
+        get: operations["labs_register_sheets_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/register-sheets/open/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A keeper opens a sheet for every agent the lab holds and has none yet. */
+        post: operations["labs_register_sheets_open_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -750,6 +2052,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/requests/{public_id}/approve-again/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_requests_approve_again_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/requests/{public_id}/border-notice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_requests_border_notice_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/requests/{public_id}/cancel/": {
         parameters: {
             query?: never;
@@ -776,6 +2110,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["labs_requests_confirm_shipment_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/requests/{public_id}/depositor-answers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_requests_depositor_answers_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -824,6 +2174,28 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["labs_requests_ship_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/requests/{public_id}/vials/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The vials reserved for the request with their places, in the order one walk through
+         *     the storage picks them up (#143). Shown as the lab's vial list shows them: a regulated
+         *     vial's place is masked for every reader, and a holder of the location grant reveals it
+         *     through the vial's reveal-location action (ADR 0009).
+         */
+        get: operations["labs_requests_vials_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -958,6 +2330,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/storage-units/{public_id}/workplace/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The workplace whose VRAT and RAT register counts this unit (#171), set once. */
+        post: operations["labs_storage_units_workplace_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/storage-units/workplaces/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The lab's workplaces, to choose a unit's (#171). */
+        get: operations["labs_storage_units_workplaces_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/strains/": {
         parameters: {
             query?: never;
@@ -990,6 +2396,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/deaccession/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The strain leaves the collection, with the cause and the reason (#20): its open
+         *     requests are cancelled and its vials still held are marked for destruction. The strain,
+         *     its number and its history stay. A regulated strain is proposed instead.
+         */
+        post: operations["labs_strains_deaccession_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/deaccession-proposal/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Proposes to deaccession a regulated strain (#20, ADR 0009). Nothing changes for it
+         *     until a manager other than the proposer confirms the proposal.
+         */
+        post: operations["labs_strains_deaccession_proposal_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/deaccession-proposal/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A manager other than the proposer confirms the proposal they read: the strain leaves
+         *     now, with the proposal's cause, reason and final use.
+         */
+        post: operations["labs_strains_deaccession_proposal_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/deaccession-proposal/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Withdraws the open proposal the caller read, with a reason. The strain stays. */
+        post: operations["labs_strains_deaccession_proposal_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/growth/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_strains_growth_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/strains/{public_id}/history/": {
         parameters: {
             query?: never;
@@ -1004,6 +2504,31 @@ export interface paths {
          *     person's data.
          */
         get: operations["labs_strains_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/list-matches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description What the official lists say about this strain's taxon (#169): the entries that match
+         *     its name, the name of its accepted taxon, the name of any synonym of that taxon, or the
+         *     genus of one of those, never a part of a name. Each entry says which reading of which
+         *     list it comes from, the restriction it would give and the risk group it states.
+         *
+         *     A suggestion only. Recording a restriction is `restrictions`, a risk group is
+         *     `risk-group` or `risk-group-proposal`, each with a reason that goes into the trail.
+         */
+        get: operations["labs_strains_list_matches_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1110,7 +2635,89 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * @description Raises the risk group, or records the same one again, with the basis and the reason
+         *     (#174). A lower group is proposed instead (risk-group-proposal).
+         */
         post: operations["labs_strains_risk_group_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/risk-group-proposal/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Proposes a lower risk group, with the basis it rests on (#174, ADR 0009). Nothing
+         *     changes for the strain until a manager other than the proposer confirms the proposal, so
+         *     every rule still reads the higher group.
+         */
+        post: operations["labs_strains_risk_group_proposal_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/risk-group-proposal/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description A manager other than the proposer confirms the proposal they read: the risk group
+         *     drops now, with the proposal's basis.
+         */
+        post: operations["labs_strains_risk_group_proposal_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/risk-group-proposal/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Withdraws the open proposal the caller read, with a reason. The group stays. */
+        post: operations["labs_strains_risk_group_proposal_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/{public_id}/shipments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Where the strain's distributed vials went, oldest shipment first, a page at a time
+         *     (#20): the request, the institution, when and how many vials. Names no person.
+         */
+        get: operations["labs_strains_shipments_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1131,6 +2738,82 @@ export interface paths {
         get: operations["labs_strains_terms_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/strains/list-disagreements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every strain of the lab whose classification disagrees with the official lists (#169).
+         *
+         *     A manager's read: the lists say one thing and the record another, and only a person can
+         *     settle which is right. Three disagreements: an entry names a restriction the strain does
+         *     not carry, the strain carries one of a kind no matching entry names, or an entry of annex
+         *     7 of government order 361/2007 Sb. states another risk group.
+         *
+         *     Computed at every read, so it follows every reclassification and every new reading of a
+         *     list by itself. Settling one is a write of its own, with a reason (`restrictions`,
+         *     `risk-group`, `risk-group-proposal`, `reclassify`).
+         */
+        get: operations["labs_strains_list_disagreements_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/trainings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_trainings_list"];
+        put?: never;
+        post: operations["labs_trainings_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/trainings/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_trainings_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/trainings/{public_id}/withdraw/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_trainings_withdraw_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1191,6 +2874,46 @@ export interface paths {
          *     member gives 404 for every action, before any role check or input validation.
          */
         post: operations["labs_vials_barcode_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/vials/{public_id}/escape-notice/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_vials_escape_notice_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/vials/{public_id}/loss-report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        post: operations["labs_vials_loss_report_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1277,6 +3000,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/vrat-access/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_vrat_access_list"];
+        put?: never;
+        post: operations["labs_vrat_access_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["labs_vrat_access_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/end/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_vrat_access_end_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{public_id}/": {
         parameters: {
             query?: never;
@@ -1285,6 +3056,27 @@ export interface paths {
             cookie?: never;
         };
         get: operations["labs_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{public_id}/reveals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Who revealed where the lab's regulated vials are (#83, ADR 0009), newest first, a page
+         *     at a time: the person, the vial and its strain, and when. Never the place: the events
+         *     hold none. For the lab's managers; a member of another role gets 403.
+         */
+        get: operations["labs_reveals_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1474,6 +3266,13 @@ export interface components {
             kind: components["schemas"]["PermitKind"];
             reference: string;
         };
+        /**
+         * @description * `aerobic` - Aerobic
+         *     * `microaerophilic` - Microaerophilic
+         *     * `anaerobic` - Anaerobic
+         * @enum {string}
+         */
+        AtmosphereEnum: "aerobic" | "microaerophilic" | "anaerobic";
         BarcodeInputRequest: {
             barcode: string;
         };
@@ -1552,6 +3351,48 @@ export interface components {
         /** @enum {unknown} */
         BlankEnum: "";
         /**
+         * @description A notice of a border crossing owed now (#172): to the ministry before a GMO leaves (no
+         *     last day: the shipment waits for it), or to SÚJB by `last_day`, the 5th day after a VRAT or
+         *     RAT left or entered.
+         */
+        BorderDue: {
+            kind: components["schemas"]["BorderNoticeKind"];
+            /** Format: date */
+            last_day: string | null;
+        };
+        BorderNoticeInputRequest: {
+            kind: components["schemas"]["RequestBorderNoticeKind"];
+            /** Format: date */
+            notified_on: string;
+            reference: string;
+            /** @default  */
+            content: string;
+        };
+        /**
+         * @description * `ministry_gmo` - To the ministry before a GMO leaves
+         *     * `ministry_gmo_import` - To the ministry before a GMO is imported
+         *     * `sujb_export` - To SÚJB after a VRAT or RAT left
+         *     * `sujb_import` - To SÚJB after a VRAT or RAT entered
+         * @enum {string}
+         */
+        BorderNoticeKind: "ministry_gmo" | "ministry_gmo_import" | "sujb_export" | "sujb_import";
+        /** @description A recorded notice of a border crossing (#172): the recorder by the name kept on it. */
+        BorderNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly kind: components["schemas"]["BorderNoticeKind"];
+            /** Format: date */
+            readonly notified_on: string;
+            readonly reference: string;
+            readonly content: string;
+            /** Format: date */
+            readonly last_day: string | null;
+            readonly late: boolean;
+            readonly recorded_by_name: string;
+            /** Format: date-time */
+            readonly recorded_at: string;
+        };
+        /**
          * @description A box with every taken position (context `positions`, selectors.box_positions). A
          *     position missing from the list is empty.
          */
@@ -1571,7 +3412,10 @@ export interface components {
             readonly rows: number;
             readonly cols: number;
         };
-        /** @description One taken position (selectors.box_positions): the vial, or `masked` without it. */
+        /**
+         * @description One taken position (selectors.box_positions): the vial, or `masked` without it. The
+         *     selector leaves the vial of a regulated strain out already (ADR 0009, #233).
+         */
         BoxPosition: {
             row: number;
             col: number;
@@ -1595,6 +3439,61 @@ export interface components {
             /** Format: uuid */
             strain: string;
             accession_number: string;
+            taxon_name: string;
+        };
+        CatalogueCheckInputRequest: {
+            /**
+             * Format: binary
+             * @description CSV UTF-8 in the template's columns.
+             */
+            file: string;
+        };
+        CatalogueCheckOutput: {
+            sha256: string;
+            rows: number;
+            row_errors: components["schemas"]["CatalogueRowError"][];
+        };
+        CatalogueImportInputRequest: {
+            /**
+             * Format: binary
+             * @description The file the check returned the hash of.
+             */
+            file: string;
+            /** @description The SHA-256 the check returned. */
+            sha256: string;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        CatalogueImportOutput: {
+            strains: components["schemas"]["CatalogueStrain"][];
+        };
+        CatalogueRowError: {
+            /** @description The line of the file, the header being line 1. */
+            row: number;
+            /** @description The column, empty when the row as a whole is refused. */
+            column: string;
+            message: string;
+        };
+        CatalogueStrain: {
+            /** Format: uuid */
+            readonly public_id: string;
+            accession_number?: string | null;
+            former_number?: string;
+        };
+        /**
+         * @description * `non_viable` - No longer grows
+         *     * `contaminated` - Contaminated
+         *     * `misidentified` - Misidentified
+         *     * `duplicate` - Duplicate of another strain
+         *     * `depositor_request` - The depositor asked for it
+         *     * `legal` - Legal reason
+         *     * `lost` - Lost
+         * @enum {string}
+         */
+        CauseEnum: "non_viable" | "contaminated" | "misidentified" | "duplicate" | "depositor_request" | "legal" | "lost";
+        /** @description WebAuthn options for navigator.credentials, in the JSON form of the spec. */
+        CeremonyOutput: {
+            options: unknown;
         };
         CheckErrorInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
@@ -1685,15 +3584,27 @@ export interface components {
             readonly status: components["schemas"]["UnitStatus"];
             readonly rows: number | null;
             readonly cols: number | null;
+            readonly counts: components["schemas"]["UnitCounts"];
         };
         /**
          * @description * `exempt_non_pathogenic` - Exempt: not pathogenic to humans or animals
          *     * `exempt_inactivated` - Exempt: neutralised or inactivated
          *     * `indicative_list` - Not on the indicative list of Category A
          *     * `professional_judgement` - Professional judgement
+         *     * `gmo_not_infectious` - A genetically modified micro-organism that is not an infectious substance
          * @enum {string}
          */
-        ClassificationBasis: "exempt_non_pathogenic" | "exempt_inactivated" | "indicative_list" | "professional_judgement";
+        ClassificationBasis: "exempt_non_pathogenic" | "exempt_inactivated" | "indicative_list" | "professional_judgement" | "gmo_not_infectious";
+        /**
+         * @description * `totp` - totp
+         *     * `recovery_code` - recovery_code
+         * @enum {string}
+         */
+        CodeInputMethodEnum: "totp" | "recovery_code";
+        CodeInputRequest: {
+            method: components["schemas"]["CodeInputMethodEnum"];
+            code: string;
+        };
         /**
          * @description * `intact` - Intact
          *     * `damaged` - Container or packaging damaged
@@ -1967,6 +3878,72 @@ export interface components {
          * @enum {string}
          */
         CountryCode: "AD" | "AE" | "AF" | "AG" | "AI" | "AL" | "AM" | "AO" | "AQ" | "AR" | "AS" | "AT" | "AU" | "AW" | "AX" | "AZ" | "BA" | "BB" | "BD" | "BE" | "BF" | "BG" | "BH" | "BI" | "BJ" | "BL" | "BM" | "BN" | "BO" | "BQ" | "BR" | "BS" | "BT" | "BV" | "BW" | "BY" | "BZ" | "CA" | "CC" | "CD" | "CF" | "CG" | "CH" | "CI" | "CK" | "CL" | "CM" | "CN" | "CO" | "CR" | "CU" | "CV" | "CW" | "CX" | "CY" | "CZ" | "DE" | "DJ" | "DK" | "DM" | "DO" | "DZ" | "EC" | "EE" | "EG" | "EH" | "ER" | "ES" | "ET" | "FI" | "FJ" | "FK" | "FM" | "FO" | "FR" | "GA" | "GB" | "GD" | "GE" | "GF" | "GG" | "GH" | "GI" | "GL" | "GM" | "GN" | "GP" | "GQ" | "GR" | "GS" | "GT" | "GU" | "GW" | "GY" | "HK" | "HM" | "HN" | "HR" | "HT" | "HU" | "ID" | "IE" | "IL" | "IM" | "IN" | "IO" | "IQ" | "IR" | "IS" | "IT" | "JE" | "JM" | "JO" | "JP" | "KE" | "KG" | "KH" | "KI" | "KM" | "KN" | "KP" | "KR" | "KW" | "KY" | "KZ" | "LA" | "LB" | "LC" | "LI" | "LK" | "LR" | "LS" | "LT" | "LU" | "LV" | "LY" | "MA" | "MC" | "MD" | "ME" | "MF" | "MG" | "MH" | "MK" | "ML" | "MM" | "MN" | "MO" | "MP" | "MQ" | "MR" | "MS" | "MT" | "MU" | "MV" | "MW" | "MX" | "MY" | "MZ" | "NA" | "NC" | "NE" | "NF" | "NG" | "NI" | "NL" | "NO" | "NP" | "NR" | "NU" | "NZ" | "OM" | "PA" | "PE" | "PF" | "PG" | "PH" | "PK" | "PL" | "PM" | "PN" | "PR" | "PS" | "PT" | "PW" | "PY" | "QA" | "RE" | "RO" | "RS" | "RU" | "RW" | "SA" | "SB" | "SC" | "SD" | "SE" | "SG" | "SH" | "SI" | "SJ" | "SK" | "SL" | "SM" | "SN" | "SO" | "SR" | "SS" | "ST" | "SV" | "SX" | "SY" | "SZ" | "TC" | "TD" | "TF" | "TG" | "TH" | "TJ" | "TK" | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI" | "VN" | "VU" | "WF" | "WS" | "YE" | "YT" | "ZA" | "ZM" | "ZW";
+        /** @description The browser's answer to a WebAuthn ceremony, as @simplewebauthn/browser returns it. */
+        CredentialInputRequest: {
+            credential: unknown;
+        };
+        DeaccessionConfirmInputRequest: {
+            /**
+             * Format: uuid
+             * @description The public id of the proposal the manager read.
+             */
+            proposal: string;
+        };
+        /** @description For one step (a strain that is not regulated) and for a proposal (a regulated one). */
+        DeaccessionInputRequest: {
+            cause: components["schemas"]["CauseEnum"];
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+            /**
+             * @description A quarantine pest only: what becomes of its material.
+             *
+             *     * `destruction` - Destruction
+             *     * `collection` - Transfer to a collection
+             *     * `storage` - Storage
+             * @default
+             */
+            final_use: components["schemas"]["FinalUseEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /**
+         * @description How the strain left the collection (#20): when, why and for a quarantine pest the final
+         *     use. It names nobody.
+         */
+        DeaccessionOutput: {
+            /** Format: date-time */
+            readonly deaccessioned_at: string;
+            readonly cause: components["schemas"]["CauseEnum"];
+            readonly reason: string;
+            readonly final_use: components["schemas"]["FinalUseEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /**
+         * @description The open proposal to deaccession a regulated strain (#20). It names nobody:
+         *     `confirm_refusal` says the caller proposed it and so may not confirm it (ADR 0009); null when
+         *     they may, as far as identity goes (confirming is a manager's, strains.confirm_deaccession).
+         */
+        DeaccessionProposalOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly cause: components["schemas"]["CauseEnum"];
+            readonly reason: string;
+            readonly final_use: components["schemas"]["FinalUseEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date-time */
+            readonly proposed_at: string;
+            readonly confirm_refusal: (components["schemas"]["DeaccessionProposalOutputConfirmRefusalEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
+        /**
+         * @description * `confirm_own_deaccession` - confirm_own_deaccession
+         * @enum {string}
+         */
+        DeaccessionProposalOutputConfirmRefusalEnum: "confirm_own_deaccession";
+        DeaccessionWithdrawInputRequest: {
+            /**
+             * Format: uuid
+             * @description The public id of the proposal the manager read.
+             */
+            proposal: string;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         /**
          * @description * `permit` - Permitted
          *     * `deny` - Not permitted
@@ -1974,6 +3951,25 @@ export interface components {
          * @enum {string}
          */
         Decision: "permit" | "deny" | "on_request";
+        /**
+         * @description A notice of this deposit from abroad (#172): to SÚJB after a VRAT or RAT entered, or to
+         *     the ministry of a GMO import with what it said.
+         */
+        DepositBorderNoticeInputRequest: {
+            /** @default sujb_import */
+            kind: components["schemas"]["DepositBorderNoticeKind"];
+            /** Format: date */
+            notified_on: string;
+            reference: string;
+            /** @default  */
+            content: string;
+        };
+        /**
+         * @description * `sujb_import` - sujb_import
+         *     * `ministry_gmo_import` - ministry_gmo_import
+         * @enum {string}
+         */
+        DepositBorderNoticeKind: "sujb_import" | "ministry_gmo_import";
         DepositDetailOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -1991,8 +3987,13 @@ export interface components {
             /** Format: date-time */
             readonly decided_at: string | null;
             readonly rejection_reason: string;
+            readonly sent_from: string;
             readonly terms: components["schemas"]["TermsOutput"];
             readonly terms_history: components["schemas"]["TermsOutput"][];
+            readonly border_notices: components["schemas"]["BorderNoticeOutput"][];
+            /** Format: date */
+            readonly border_due: string | null;
+            readonly gmo_import_open: boolean;
         };
         DepositListOutput: {
             /** Format: uuid */
@@ -2019,6 +4020,8 @@ export interface components {
             condition_note: string;
             name_as_received: string;
             depositor_passages?: number | null;
+            /** @default  */
+            sent_from: components["schemas"]["CountryCode"] | components["schemas"]["BlankEnum"];
             terms: components["schemas"]["TermsInputRequest"];
         };
         /**
@@ -2029,6 +4032,41 @@ export interface components {
          * @enum {string}
          */
         DepositStatus: "received" | "checking" | "accepted" | "rejected";
+        /**
+         * @description Sent as multipart/form-data, with the depositor's letter or e-mail as a file, a note, or
+         *     both.
+         */
+        DepositorAnswerInputRequest: {
+            /** Format: uuid */
+            line: string;
+            agreed: boolean;
+            /** Format: date */
+            answered_on: string;
+            /**
+             * @description Stored for good: name no person.
+             * @default
+             */
+            note: string;
+            /** Format: binary */
+            file?: string | null;
+        };
+        /**
+         * @description The depositor's answer on a line (#144). Every member reads the answer, its day and the
+         *     note (it names nobody); the file only a caller who may view requesters: a letter or an
+         *     e-mail names its writer.
+         */
+        DepositorAnswerOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly agreed: boolean;
+            /** Format: date */
+            readonly answered_on: string;
+            readonly note: string;
+            readonly document: components["schemas"]["DocumentOutput"] | null;
+            readonly recorded_by: string;
+            /** Format: date-time */
+            readonly recorded_at: string;
+        };
         DepositorBrief: {
             /** Format: uuid */
             readonly public_id: string;
@@ -2054,6 +4092,137 @@ export interface components {
             readonly postal_address: string;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        DestructionErrorInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        DestructionInputRequest: {
+            /** Format: uuid */
+            strain: string;
+            vials: string[];
+            /** Format: date */
+            destroyed_on: string;
+            method: components["schemas"]["DestructionMethod"];
+            /**
+             * @description The method in words: required for other. Name no person.
+             * @default
+             */
+            method_detail: string;
+            /**
+             * @description How the inactivation was verified, for example the indicator and its result. Required for a regulated strain. Name no person.
+             * @default
+             */
+            verification: string;
+            /**
+             * @description The outside firm that took the material: its name and company number.
+             * @default
+             */
+            contractor: string;
+            /** @default  */
+            handover_document: string;
+            /** @default true */
+            inactivated_in_lab: boolean;
+            /**
+             * @description The autoclave cycle or run, as the lab names it. Name no person.
+             * @default
+             */
+            run: string;
+            /** Format: uuid */
+            witness?: string | null;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        /**
+         * @description * `autoclave` - Autoclaving
+         *     * `chemical` - Chemical inactivation
+         *     * `incineration` - Incineration
+         *     * `other` - Other
+         * @enum {string}
+         */
+        DestructionMethod: "autoclave" | "chemical" | "incineration" | "other";
+        /**
+         * @description A destruction record as recorded. People are usernames, shown to the lab's members like
+         *     the member list; their first and last names (`*_name`) are kept on the record as they were
+         *     and outlast an erasure (#351); the audit trail holds only their ids (ADR 0005).
+         */
+        DestructionOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly number: string;
+            /** Format: uuid */
+            readonly strain: string;
+            /** Format: date */
+            readonly destroyed_on: string;
+            readonly method: components["schemas"]["DestructionMethod"];
+            readonly method_detail: string;
+            readonly verification: string;
+            readonly contractor: string;
+            readonly handover_document: string;
+            readonly inactivated_in_lab: boolean;
+            readonly run: string;
+            readonly reason: string;
+            readonly witness: string | null;
+            readonly permit_reference: string | null;
+            readonly recorded_by: string;
+            /** Format: date-time */
+            readonly recorded_at: string;
+            readonly confirmed_by: string | null;
+            /** Format: date-time */
+            readonly confirmed_at: string | null;
+            /** Format: date-time */
+            readonly completed_at: string | null;
+            readonly awaits_confirmation: boolean;
+            readonly status: components["schemas"]["CheckStatus"];
+            readonly error_reason: string;
+            readonly entered_in_error_by: string | null;
+            /** Format: date-time */
+            readonly entered_in_error_at: string | null;
+            readonly vials: components["schemas"]["DestructionVial"][];
+            readonly recorded_by_name: string;
+            readonly witness_name: string;
+            readonly confirmed_by_name: string;
+            readonly entered_in_error_by_name: string;
+        };
+        DestructionVial: {
+            /** Format: uuid */
+            public_id: string;
+            readonly label: string;
+        };
+        /**
+         * @description A workplace of the lab as a reference or diagnostic laboratory (#181; act 281/2002 Sb.,
+         *     § 17a(4) b)).
+         */
+        DiagnosticDesignationOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly basis: string;
+            /** Format: date */
+            readonly valid_from: string;
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+        };
+        /**
+         * @description * `restriction_missing` - restriction_missing
+         *     * `restriction_unlisted` - restriction_unlisted
+         *     * `risk_group_differs` - risk_group_differs
+         * @enum {string}
+         */
+        DisagreementEnum: "restriction_missing" | "restriction_unlisted" | "risk_group_differs";
+        /**
+         * @description One way a strain's classification disagrees with the official lists (#169).
+         *
+         *     `entry` is the entry that was read, and is null where the finding is that no entry names a
+         *     restriction the strain carries.
+         */
+        DisagreementFinding: {
+            disagreement: components["schemas"]["DisagreementEnum"];
+            restriction_kind: components["schemas"]["RestrictionKind"] | components["schemas"]["BlankEnum"];
+            entry: components["schemas"]["ListMatchOutput"] | null;
+            /** @description On a risk group that differs from the entry's: the reason in words the collection recorded for the strain's group, so the case reads as one a person accepted. */
+            accepted_because: string;
         };
         DocumentOutput: {
             /** Format: uuid */
@@ -2109,12 +4278,326 @@ export interface components {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
+        /**
+         * @description After an enrolment. On the first factor the sign-in ends here: me is the signed-in user,
+         *     and the recovery codes are shown this once.
+         */
+        EnrolledOutput: {
+            me: components["schemas"]["MeOutput"] | null;
+            recovery_codes: string[];
+        };
+        EnrolmentCodeInputRequest: {
+            code: string;
+        };
+        EnrolmentCodeIssueInputRequest: {
+            reason: string;
+            /**
+             * Format: uuid
+             * @description The membership of the person, in the lab
+             */
+            member: string;
+        };
+        /** @description The code, shown this once to the manager who hands it over (#176). */
+        EnrolmentCodeOutput: {
+            code: string;
+            username: string;
+            valid_hours: number;
+        };
+        /**
+         * @description A notice of an escape a lost vial owes (#184): to SÚJB for a VRAT, to ÚKZÚZ for a
+         *     quarantine pest; the day and reference null until a manager records them.
+         */
+        EscapeNotice: {
+            authority: components["schemas"]["Issuer"];
+            /** Format: date */
+            notified_on: string | null;
+            reference: string | null;
+        };
+        EscapeNoticeInputRequest: {
+            /** Format: date-time */
+            lost_at: string;
+            authority: components["schemas"]["Issuer"];
+            /** Format: date */
+            notified_on: string;
+            /** @description The reference the authority gave the notice, as written. Name no person. */
+            reference: string;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        FactorResetInputRequest: {
+            reason: string;
+            /**
+             * Format: uuid
+             * @description The membership of the person, in the lab
+             */
+            member: string;
+        };
+        FactorResetOutput: {
+            /** Format: uuid */
+            public_id: string;
+            /** Format: uuid */
+            member: string | null;
+            username: string;
+            proposed_by: string;
+            /** Format: date-time */
+            proposed_at: string;
+            reason: string;
+            may_confirm: boolean;
+            /** @description Only on the confirmation: the code to hand over, shown this once */
+            enrolment_code?: string | null;
+        };
+        FactorResetReasonInputRequest: {
+            reason: string;
+        };
+        FactorsOutput: {
+            security_keys: components["schemas"]["SecurityKeyOutput"][];
+            totp: boolean;
+            recovery_codes_left: number;
+            /** @description A second factor in the last minutes: removal allowed */
+            fresh: boolean;
+        };
+        /**
+         * @description * `destruction` - Destruction
+         *     * `collection` - Transfer to a collection
+         *     * `storage` - Storage
+         * @enum {string}
+         */
+        FinalUseEnum: "destruction" | "collection" | "storage";
         Finding: {
             code: string;
             severity: components["schemas"]["SeverityEnum"];
             sentence: string;
             /** Format: uuid */
             line: string | null;
+        };
+        /**
+         * @description A lab's authorisation for contained use of GMOs at a workplace (#182; act 78/2004 Sb.),
+         *     where it stands on the view's Czech day.
+         */
+        GmoAuthorisationOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly kind: components["schemas"]["GmoAuthorisationOutputKindEnum"];
+            readonly category: number;
+            readonly reference: string;
+            /** Format: date */
+            readonly filed_on: string;
+            /** Format: date */
+            readonly consent_on: string | null;
+            /** Format: date */
+            readonly effective_on: string | null;
+            /** Format: date */
+            readonly expires_on: string | null;
+            /** Format: date */
+            readonly covers_from: string;
+            /** Format: date */
+            readonly last_day: string | null;
+            readonly standing: components["schemas"]["GmoAuthorisationStanding"];
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+            readonly organisms: components["schemas"]["GmoOrganismOutput"][];
+            readonly renewals: components["schemas"]["GmoPermitRenewalOutput"][];
+            /** Format: date */
+            readonly use_ended_on: string | null;
+            /** Format: date */
+            readonly final_report_due: string | null;
+            readonly final_report: components["schemas"]["GmoFinalReportOutput"] | null;
+        };
+        /**
+         * @description * `notification` - Notification (risk categories 1 and 2)
+         *     * `permit` - Permit (risk categories 3 and 4)
+         * @enum {string}
+         */
+        GmoAuthorisationOutputKindEnum: "notification" | "permit";
+        /**
+         * @description * `waiting` - waiting
+         *     * `in_force` - in_force
+         *     * `renewal_pending` - renewal_pending
+         *     * `ran_out` - ran_out
+         *     * `ended` - ended
+         * @enum {string}
+         */
+        GmoAuthorisationStanding: "waiting" | "in_force" | "renewal_pending" | "ran_out" | "ended";
+        GmoDiaryCloseInputRequest: {
+            /** Format: date */
+            closed_on: string;
+            final_report: string;
+            assessment: string;
+        };
+        GmoDiaryCorrectInputRequest: {
+            text: string;
+            reason: string;
+            /** Format: uuid */
+            decided_by?: string | null;
+        };
+        GmoDiaryDescribeInputRequest: {
+            description: string;
+        };
+        GmoDiaryEntryInputRequest: {
+            /** Format: uuid */
+            diary: string;
+            kind: string;
+            text: string;
+            /** @default  */
+            result: string;
+            /** @default  */
+            reason: string;
+            /** Format: date */
+            occurred_on?: string | null;
+        };
+        /**
+         * @description An entry of a GMO diary (decree 209/2004 Sb., § 8 odst. 3): its day, what it records, the
+         *     material a movement moved, and the names of who wrote, decided and signed it, kept on the
+         *     entry as they were then.
+         */
+        GmoDiaryEntryOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            /** Format: uuid */
+            readonly diary: string;
+            readonly number: number;
+            readonly kind: components["schemas"]["GmoDiaryEntryOutputKindEnum"];
+            /** Format: date */
+            readonly entered_on: string;
+            readonly text: string;
+            readonly result: string;
+            readonly reason: string;
+            /** Format: date */
+            readonly occurred_on: string | null;
+            readonly strain: string | null;
+            readonly gmo: string | null;
+            readonly vials: number | null;
+            readonly received: boolean | null;
+            readonly corrects: number | null;
+            readonly decided_by_name: string;
+            readonly written_by_name: string;
+            readonly signed_by_name: string;
+            /** Format: date-time */
+            readonly signed_at: string | null;
+        };
+        /**
+         * @description * `movement` - Movement of material
+         *     * `inspection` - Inspection or check
+         *     * `incident` - Incident or accident
+         *     * `deviation` - Deviation from the description
+         *     * `data` - Primary data or note
+         *     * `correction` - Correction
+         * @enum {string}
+         */
+        GmoDiaryEntryOutputKindEnum: "movement" | "inspection" | "incident" | "deviation" | "data" | "correction";
+        GmoDiaryOpenInputRequest: {
+            /** Format: uuid */
+            authorisation: string;
+        };
+        /**
+         * @description A GMO diary: its authorisation and workplace, the description of the handling, how many
+         *     entries it holds and how many wait for a signature, and its close with the keep-until day.
+         *     People are the names kept on the record when they wrote (Mirek's decision of 2026-12-05),
+         *     shown to the people who read the diary; the audit trail holds only their ids (ADR 0005).
+         */
+        GmoDiaryOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            /** Format: uuid */
+            readonly authorisation: string;
+            readonly reference: string;
+            readonly category: number;
+            readonly workplace: string;
+            readonly workplace_location: string;
+            readonly description: string;
+            readonly described_by_name: string;
+            readonly entry_count: number;
+            readonly unsigned: number;
+            /** Format: date */
+            readonly closed_on: string | null;
+            readonly final_report: string;
+            readonly assessment: string;
+            readonly closed_by_name: string;
+            /** Format: date */
+            readonly keep_until: string | null;
+            readonly can_sign: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        GmoFinalReportInputRequest: {
+            /** Format: date */
+            sent_on: string;
+            reference: string;
+        };
+        /**
+         * @description The final report sent to the ministry (#354; act 78/2004 Sb., § 19 d)), with the name of
+         *     who recorded it as it was then (#351).
+         */
+        GmoFinalReportOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            /** Format: date */
+            readonly sent_on: string;
+            readonly reference: string;
+            readonly recorded_by_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        GmoOrganismOutput: {
+            readonly name: string;
+            readonly category: number;
+            /** Format: date */
+            readonly added_on: string;
+            readonly risk_assessment: string;
+        };
+        GmoPermitRenewalOutput: {
+            /** Format: date */
+            readonly requested_on: string;
+            /** Format: date */
+            readonly decided_on: string | null;
+            /** Format: date */
+            readonly renewed_until: string | null;
+        };
+        GrowthInputRequest: {
+            /** Format: uuid */
+            medium?: string | null;
+            /** @description Whole degrees Celsius. Alone, a single value; with the high end, a range. */
+            temperature_low_c?: number | null;
+            /** @description Whole degrees Celsius. Alone, a single value; with the high end, a range. */
+            temperature_high_c?: number | null;
+            /** @default  */
+            atmosphere: components["schemas"]["AtmosphereEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /** @description Read from a strain or a passage with source="*". */
+        GrowthOutput: {
+            readonly medium: components["schemas"]["MediumBrief"] | null;
+            readonly temperature_low_c: number | null;
+            readonly temperature_high_c: number | null;
+            readonly atmosphere: components["schemas"]["AtmosphereEnum"] | components["schemas"]["BlankEnum"];
+        };
+        /**
+         * @description The conditions a subculture or a revival used, when they are not the strain's. Left out,
+         *     the passage records the strain's own.
+         */
+        GrowthOverrideInputRequest: {
+            growth?: components["schemas"]["GrowthInputRequest"] | null;
+        };
+        /**
+         * @description A lab's notice to the public health authority for a workplace (#184), where it stands on
+         *     the view's Czech day: waiting for its 30 days, in force, or ended.
+         */
+        HealthNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly authority: string;
+            readonly reference: string;
+            /** Format: date */
+            readonly notified_on: string;
+            readonly highest_group: number;
+            /** Format: date */
+            readonly used_from: string;
+            readonly standing: components["schemas"]["RatNoticeStanding"];
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
         };
         /**
          * @description One line of a strain's history (#19): a line of Home's activity without the lab, which
@@ -2150,6 +4633,24 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        /**
+         * @description * `sujb` - SÚJB
+         *     * `ukzuz` - ÚKZÚZ
+         * @enum {string}
+         */
+        Issuer: "sujb" | "ukzuz";
+        /** @description The browser's answer to a WebAuthn ceremony, as @simplewebauthn/browser returns it. */
+        KeyEnrolInputRequest: {
+            credential: unknown;
+            /** @default  */
+            name: string;
+        };
+        /** @description One GMO of the lab's list (#182). */
+        LabGmoOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
+        };
         /** @description A lab and the caller's role in it (annotated by the selector, never one query per row). */
         LabOutput: {
             /** Format: uuid */
@@ -2158,6 +4659,39 @@ export interface components {
             readonly code: string;
             readonly my_role: components["schemas"]["Role"];
         };
+        /** @description A lab permit as staff recorded it, with where it stands on the selector's day. */
+        LabPermitOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly kind: components["schemas"]["LabPermitOutputKindEnum"];
+            readonly kind_label: string;
+            readonly issuer: components["schemas"]["Issuer"];
+            readonly issuer_label: string;
+            readonly permit_reference: string;
+            /** Format: date */
+            readonly valid_from: string;
+            /** Format: date */
+            readonly expires_on: string | null;
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+            readonly destruction_method: components["schemas"]["DestructionMethod"] | components["schemas"]["BlankEnum"];
+            readonly standing: components["schemas"]["Standing"];
+            /** Format: date */
+            readonly last_valid_day: string | null;
+            /**
+             * @description Whole days from today to the last valid day (0 on that day itself), only for a
+             *     permit in force that states one.
+             */
+            readonly days_left: number | null;
+            readonly agents: components["schemas"]["PermitAgentOutput"][];
+        };
+        /**
+         * @description * `cz_vrat` - Permit to handle highly risky agents (VRAT)
+         *     * `quarantine_pest` - Permit to hold quarantine pests
+         * @enum {string}
+         */
+        LabPermitOutputKindEnum: "cz_vrat" | "quarantine_pest";
         /**
          * @description The result of the batch's latest valid check of each kind, null when there is none
          *     (selectors.batch_list).
@@ -2188,6 +4722,8 @@ export interface components {
             readonly reserved: components["schemas"]["ReservedVial"][];
             readonly shipped: components["schemas"]["ReservedVial"][];
             readonly permits: components["schemas"]["ApprovedPermit"][];
+            readonly on_request: boolean;
+            readonly depositor_answer: components["schemas"]["DepositorAnswerOutput"] | null;
         };
         LineStrain: {
             /** Format: uuid */
@@ -2196,6 +4732,47 @@ export interface components {
             readonly taxon: string;
             readonly risk_group: number;
         };
+        /**
+         * @description One strain whose classification disagrees with the official lists (#169), with the strain
+         *     as the list shows it and every disagreement found. Nothing is stored: the answer is computed
+         *     at every read.
+         */
+        ListDisagreementOutput: {
+            strain: components["schemas"]["StrainListOutput"];
+            findings: components["schemas"]["DisagreementFinding"][];
+        };
+        /**
+         * @description One entry of an official list that matches a strain's taxon (#169).
+         *
+         *     A suggestion and nothing else: what the list says, which reading of it said so, and what it
+         *     would mean for the strain. Recording it is a write of its own, with a reason.
+         */
+        ListMatchOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly list: string;
+            readonly list_title: string;
+            readonly act: string;
+            readonly version: string;
+            /** Format: date */
+            readonly version_date: string;
+            readonly code: string;
+            readonly name: string;
+            readonly kind: components["schemas"]["ListMatchOutputKindEnum"];
+            readonly restriction_kind: components["schemas"]["RestrictionKind"] | components["schemas"]["BlankEnum"];
+            readonly suggests_act: string;
+            readonly risk_group: number | null;
+            readonly match_name: string;
+            readonly match_scope: components["schemas"]["MatchScopeEnum"] | components["schemas"]["BlankEnum"];
+            readonly through_synonym: string;
+        };
+        /**
+         * @description * `organism` - An organism
+         *     * `toxin` - A toxin or a subunit of one
+         *     * `genetic_element` - A genetic element or a modified organism
+         * @enum {string}
+         */
+        ListMatchOutputKindEnum: "organism" | "toxin" | "genetic_element";
         Location: {
             /** Format: uuid */
             box: string;
@@ -2205,13 +4782,20 @@ export interface components {
             col: number;
             label: string;
         };
+        LocationConfirmInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         LocationGrantInputRequest: {
             /** Format: uuid */
             member: string;
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
-        /** @description An open grant: who may see where the lab's regulated strains are (ADR 0009). */
+        /**
+         * @description An open grant: who may see where the lab's regulated strains are (ADR 0009). A proposal
+         *     until a second manager confirms it (#267): `confirmed_at` null, and it reveals nothing.
+         */
         LocationGrantOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -2221,6 +4805,12 @@ export interface components {
             readonly reason: string;
             /** Format: date-time */
             readonly created_at: string;
+            readonly proposed_by: string;
+            readonly confirmed_by: string | null;
+            /** Format: date-time */
+            readonly confirmed_at: string | null;
+            /** @description The caller may confirm this proposal: a manager who neither proposed nor holds it. The service checks it again. */
+            readonly may_confirm: boolean;
         };
         LocationRevokeInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
@@ -2230,6 +4820,27 @@ export interface components {
             username: string;
             password: string;
         };
+        /** @description What the password step leads to (#176): give a second factor, or enrol the first one. */
+        LoginStepOutput: {
+            step: components["schemas"]["StepEnum"];
+            methods: components["schemas"]["MethodsEnum"][];
+        };
+        LossReportInputRequest: {
+            /** Format: date-time */
+            lost_at: string;
+            /** Format: date */
+            reported_on: string;
+            /** @description The reference the police gave the report, as they wrote it. Name no person. */
+            reference: string;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        /**
+         * @description * `exact` - That name, and a synonym of it
+         *     * `genus` - Every taxon of that genus
+         * @enum {string}
+         */
+        MatchScopeEnum: "exact" | "genus";
         MeOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -2242,6 +4853,36 @@ export interface components {
              * Format: email
              */
             readonly email: string;
+        };
+        MediumBrief: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
+            readonly composition_reference: string;
+            /** Format: date-time */
+            readonly retired_at: string | null;
+        };
+        MediumInputRequest: {
+            name: string;
+            /**
+             * @description Where the recipe is written down, such as a DSMZ medium number.
+             * @default
+             */
+            composition_reference: string;
+        };
+        MediumOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
+            readonly composition_reference: string;
+            /** Format: date-time */
+            readonly retired_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        MediumRetireInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
         };
         MemberCreateInputRequest: {
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
@@ -2261,6 +4902,13 @@ export interface components {
         MemberRoleInputRequest: {
             role: components["schemas"]["Role"];
         };
+        /**
+         * @description * `security_key` - security_key
+         *     * `totp` - totp
+         *     * `recovery_code` - recovery_code
+         * @enum {string}
+         */
+        MethodsEnum: "security_key" | "totp" | "recovery_code";
         MtaBrief: {
             /** Format: uuid */
             readonly public_id: string;
@@ -2311,6 +4959,7 @@ export interface components {
             strains: number;
             batches: components["schemas"]["BatchCounts"];
             vials_available: number;
+            vials: components["schemas"]["VialCounts"] | null;
             free_positions: number;
             open_requests: number;
             requests_to_decide: number | null;
@@ -2319,6 +4968,12 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        /**
+         * @description * `authorisation_ends` - The permit's activity ends
+         *     * `last_material` - The last material of a quarantine pest was destroyed
+         * @enum {string}
+         */
+        OccasionEnum: "authorisation_ends" | "last_material";
         Overview: {
             waiting: components["schemas"]["WaitingGroup"][];
             labs: components["schemas"]["MyLab"][];
@@ -2419,6 +5074,51 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["DepositorOutput"][];
         };
+        PaginatedDestructionOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["DestructionOutput"][];
+        };
+        PaginatedGmoDiaryEntryOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["GmoDiaryEntryOutput"][];
+        };
+        PaginatedGmoDiaryOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["GmoDiaryOutput"][];
+        };
         PaginatedLabOutputList: {
             /** @example 123 */
             count: number;
@@ -2433,6 +5133,51 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["LabOutput"][];
+        };
+        PaginatedListDisagreementOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ListDisagreementOutput"][];
+        };
+        PaginatedListMatchOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["ListMatchOutput"][];
+        };
+        PaginatedMediumOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["MediumOutput"][];
         };
         PaginatedMemberOutputList: {
             /** @example 123 */
@@ -2494,6 +5239,51 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["PermitOutput"][];
         };
+        PaginatedRegisterBookOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RegisterBookOutput"][];
+        };
+        PaginatedRegisterLineOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RegisterLineOutput"][];
+        };
+        PaginatedRegisterSheetOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RegisterSheetOutput"][];
+        };
         PaginatedRequestListOutputList: {
             /** @example 123 */
             count: number;
@@ -2524,6 +5314,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["RequesterOutput"][];
         };
+        PaginatedRevealLogEntryList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["RevealLogEntry"][];
+        };
         PaginatedStrainListOutputList: {
             /** @example 123 */
             count: number;
@@ -2538,6 +5343,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["StrainListOutput"][];
+        };
+        PaginatedStrainShipmentOutputList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["StrainShipmentOutput"][];
         };
         PaginatedTaxonOutputList: {
             /** @example 123 */
@@ -2583,6 +5403,7 @@ export interface components {
             /** Format: uuid */
             readonly parent: string | null;
             readonly source_vial_label: string | null;
+            readonly growth: components["schemas"]["GrowthOutput"];
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -2596,6 +5417,18 @@ export interface components {
          * @enum {string}
          */
         Pathogenicity: "unknown" | "none_known" | "pathogenic";
+        /**
+         * @description An agent a permit covers (#170): its list entry and the most the lab may hold at one
+         *     time, as the permit states it.
+         */
+        PermitAgentOutput: {
+            readonly entry_code: string;
+            readonly entry_name: string;
+            readonly quantity: string;
+            readonly unit: components["schemas"]["QuantityUnit"];
+            readonly unit_label: string;
+            readonly counted: boolean;
+        };
         PermitEndInputRequest: {
             /** Format: date */
             ended_on: string;
@@ -2632,11 +5465,12 @@ export interface components {
          *     * `sujb_rat_notice` - Notice to SÚJB of handling risky agents (RAT)
          *     * `sujb_exception` - SÚJB decision allowing a VRAT to a non-holder
          *     * `plant_health_loa` - Letter of Authority for a quarantine pest
+         *     * `plant_health_isolation` - Authorisation of an isolation facility for quarantine pests
          *     * `gmo_contained_use` - Authorisation for contained use of GMOs
          *     * `pathogen_work_permit` - Permit to work with pathogens
          * @enum {string}
          */
-        PermitKind: "sujb_vrat" | "sujb_rat_notice" | "sujb_exception" | "plant_health_loa" | "gmo_contained_use" | "pathogen_work_permit";
+        PermitKind: "sujb_vrat" | "sujb_rat_notice" | "sujb_exception" | "plant_health_loa" | "plant_health_isolation" | "gmo_contained_use" | "pathogen_work_permit";
         PermitOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -2673,6 +5507,29 @@ export interface components {
             row: number;
             col: number;
         };
+        /** @description Several vials in no box, each to its own position of the box in the URL (#77). */
+        PlaceManyInputRequest: {
+            placements: components["schemas"]["PlacementInputRequest"][];
+        };
+        /** @description The vials placed by one call (#77), in the order asked, as the vial list shows them. */
+        PlacedVialsOutput: {
+            vials: components["schemas"]["VialOutput"][];
+        };
+        PlacementInputRequest: {
+            vial: string;
+            row: number;
+            col: number;
+        };
+        /**
+         * @description The loss a vial is in, when the police must be told of it (#159, act 281/2002 Sb.,
+         *     § 5(5)): the day it was reported and the police reference, both null until a manager records
+         *     them.
+         */
+        PoliceReport: {
+            /** Format: date */
+            reported_on: string | null;
+            reference: string | null;
+        };
         /**
          * @description A prepared shipment (#89): open while it waits for a second person, or withdrawn and
          *     kept as history. `confirm_refusal` says why the caller may not confirm it: they approved the
@@ -2700,6 +5557,9 @@ export interface components {
             /** Format: date-time */
             readonly withdrawn_at: string | null;
             readonly withdraw_reason: string;
+            /** Format: date */
+            readonly carrier_informed_on: string | null;
+            readonly carrier_information: string;
             readonly confirm_refusal: (components["schemas"]["PreparationOutputConfirmRefusalEnum"] | components["schemas"]["NullEnum"]) | null;
         };
         /**
@@ -2727,6 +5587,8 @@ export interface components {
             vial_count: number;
             /** Format: uuid */
             box?: string | null;
+            /** @default false */
+            within_permit: boolean;
         };
         /** @description The error body of every API response with status 400 and above. */
         Problem: {
@@ -2749,6 +5611,68 @@ export interface components {
          */
         PurposeEnum: "seed" | "distribution";
         /**
+         * @description * `ng` - ng
+         *     * `ug` - μg
+         *     * `mg` - mg
+         *     * `g` - g
+         *     * `ml` - ml
+         *     * `l` - l
+         *     * `ampoule` - ampule
+         *     * `cfu` - CFU
+         *     * `diagnostic_kit` - diagnostická sada
+         *     * `inoculation_loop` - inokulační klička
+         *     * `isolate` - izolát ze záchytu
+         *     * `petri_dish` - Petriho miska
+         *     * `straw` - slámka
+         *     * `gelatin_disc` - želatinový disk
+         * @enum {string}
+         */
+        QuantityUnit: "ng" | "ug" | "mg" | "g" | "ml" | "l" | "ampoule" | "cfu" | "diagnostic_kit" | "inoculation_loop" | "isolate" | "petri_dish" | "straw" | "gelatin_disc";
+        /** @description A notice ÚKZÚZ is owed (lineage.quarantine_end.EndDue). */
+        QuarantineEndDue: {
+            occasion: components["schemas"]["OccasionEnum"];
+            /** Format: uuid */
+            authorisation: string;
+            permit_reference: string;
+            readonly strain: string | null;
+            readonly strain_label: string | null;
+            /** Format: date */
+            ends_on: string;
+            /** Format: date */
+            notify_by: string;
+        };
+        QuarantineEndNoticeInputRequest: {
+            /** Format: uuid */
+            authorisation: string;
+            /** Format: uuid */
+            strain?: string | null;
+            /** Format: date */
+            notified_on: string;
+            reference: string;
+            reason: string;
+        };
+        /**
+         * @description A recorded notice to ÚKZÚZ: its permit, the strain for the last material, the day and
+         *     ÚKZÚZ's reference, and who recorded it by name as it was then (#351).
+         */
+        QuarantineEndNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly occasion: components["schemas"]["OccasionEnum"];
+            /** Format: uuid */
+            readonly authorisation: string;
+            readonly permit_reference: string;
+            /** Format: uuid */
+            readonly strain: string | null;
+            readonly strain_label: string | null;
+            /** Format: date */
+            readonly notified_on: string;
+            readonly reference: string;
+            readonly recorded_by_name: string;
+            /** Format: date-time */
+            readonly recorded_at: string;
+        };
+        /**
          * @description * `domain` - Domain
          *     * `kingdom` - Kingdom
          *     * `phylum` - Phylum
@@ -2763,6 +5687,36 @@ export interface components {
          * @enum {string}
          */
         RankEnum: "domain" | "kingdom" | "phylum" | "class" | "order" | "family" | "genus" | "species" | "subspecies" | "variety" | "form";
+        RatNoticeAgentOutput: {
+            readonly entry_code: string;
+            readonly entry_name: string;
+        };
+        /**
+         * @description A lab's notice to SÚJB of the RAT it handles at a workplace (#181), where it stands on
+         *     the view's Czech day: waiting for its 14 days, in force, or ended.
+         */
+        RatNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly workplace: string;
+            readonly reference: string;
+            /** Format: date */
+            readonly notified_on: string;
+            /** Format: date */
+            readonly handled_from: string;
+            readonly standing: components["schemas"]["RatNoticeStanding"];
+            /** Format: date */
+            readonly ended_on: string | null;
+            readonly end_reason: string;
+            readonly agents: components["schemas"]["RatNoticeAgentOutput"][];
+        };
+        /**
+         * @description * `waiting` - waiting
+         *     * `in_force` - in_force
+         *     * `ended` - ended
+         * @enum {string}
+         */
+        RatNoticeStanding: "waiting" | "in_force" | "ended";
         ReasonInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
@@ -2776,10 +5730,190 @@ export interface components {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
+        RecoveryCodesOutput: {
+            recovery_codes: string[];
+        };
+        RegisterBookCloseInputRequest: {
+            /** Format: date */
+            closed_on: string;
+            reason: string;
+        };
+        RegisterBookHandoverInputRequest: {
+            /** Format: date */
+            handed_over_on: string;
+            reference: string;
+        };
+        /**
+         * @description A designated person who signed the book's opening page: the name and permanent address
+         *     kept on the book as they were (decree 474/2002 Sb., § 5 odst. 3 a) 5; #351).
+         */
+        RegisterBookKeeperOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
+            readonly address: string;
+            /** Format: date-time */
+            readonly signed_at: string;
+        };
+        RegisterBookOpeningInputRequest: {
+            holder_name: string;
+            holder_seat: string;
+            holder_ico: string;
+            /** Format: date */
+            records_from: string;
+        };
+        /**
+         * @description A register book (#355): its opening page with the designated persons who signed it, its
+         *     list of registered agents, its close with the keep-until day and its handover to SÚJB. Names
+         *     and addresses are those kept on the book, shown to the people who read the register.
+         */
+        RegisterBookOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly book: components["schemas"]["RestrictionKind"];
+            readonly number: number;
+            readonly workplace: string;
+            readonly workplace_location: string;
+            readonly holder_name: string;
+            readonly holder_seat: string;
+            readonly holder_ico: string;
+            /** Format: date */
+            readonly records_from: string | null;
+            readonly statutory_name: string;
+            readonly statutory_address: string;
+            /** Format: date-time */
+            readonly statutory_signed_at: string | null;
+            readonly recorded_by_name: string;
+            readonly keepers: components["schemas"]["RegisterBookKeeperOutput"][];
+            readonly sheets: components["schemas"]["RegisterBookSheet"][];
+            readonly sheet_count: number;
+            readonly unsigned: number;
+            readonly opening_complete: boolean;
+            /** Format: date */
+            readonly closed_on: string | null;
+            readonly close_reason: string;
+            /** Format: date */
+            readonly last_record_on: string | null;
+            readonly closed_by_name: string;
+            /** Format: date */
+            readonly keep_until: string | null;
+            /** Format: date */
+            readonly handed_over_on: string | null;
+            readonly handover_reference: string;
+            readonly handed_over_by_name: string;
+            readonly handover_due: boolean;
+            readonly can_sign: boolean;
+            readonly signed_by_reader: boolean;
+            readonly can_sign_statutory: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /** @description A sheet on the book's list of registered agents (§ 5 odst. 3 b)). */
+        RegisterBookSheet: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly ordinal: number;
+            readonly agent_name: string;
+            readonly unit_label: string;
+            /** Format: date-time */
+            readonly closed_at: string | null;
+        };
+        RegisterBookSignInputRequest: {
+            address: string;
+        };
+        RegisterCorrectInputRequest: {
+            /** Format: decimal */
+            received?: string | null;
+            /** Format: decimal */
+            issued?: string | null;
+            note: string;
+        };
+        /**
+         * @description A line of a sheet, the columns of Annex 3. People are usernames, shown to the people who
+         *     read the register; their first and last names (`written_by_name`, `signed_by_name`) are kept
+         *     on the line as they were and outlast an erasure (#351); the audit trail holds only their ids
+         *     (ADR 0005).
+         */
+        RegisterLineOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            /** Format: uuid */
+            readonly sheet: string;
+            readonly number: number;
+            readonly kind: components["schemas"]["RegisterLineOutputKindEnum"];
+            /** Format: date */
+            readonly entered_on: string;
+            /** Format: decimal */
+            readonly received: string | null;
+            /** Format: decimal */
+            readonly issued: string | null;
+            /** Format: decimal */
+            readonly stock: string | null;
+            readonly vials: number;
+            readonly counterparty: string;
+            readonly document: string;
+            readonly note: string;
+            readonly corrects: number | null;
+            readonly written_by: string | null;
+            readonly signed_by: string | null;
+            /** Format: date-time */
+            readonly signed_at: string | null;
+            readonly written_by_name: string;
+            readonly signed_by_name: string;
+        };
+        /**
+         * @description * `opening` - Opening stock
+         *     * `receipt` - Receipt
+         *     * `issue` - Issue
+         *     * `correction` - Correction
+         * @enum {string}
+         */
+        RegisterLineOutputKindEnum: "opening" | "receipt" | "issue" | "correction";
+        RegisterOpenOutput: {
+            opened: number;
+        };
+        /**
+         * @description A sheet of the register with its head (decree 474/2002 Sb., Annex 3): workplace, agent and
+         *     its ordinal, unit; its last number, the stock its last line states (empty while a keeper has
+         *     not given a measured quantity), and the lines waiting for a signature.
+         */
+        RegisterSheetOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly book: components["schemas"]["RestrictionKind"];
+            readonly agent_key: string;
+            readonly agent_name: string;
+            readonly ordinal: number;
+            readonly unit: components["schemas"]["QuantityUnit"];
+            readonly unit_label: string;
+            readonly counted: boolean;
+            readonly workplace: string;
+            readonly workplace_location: string;
+            readonly unsigned: number;
+            readonly last_number: number | null;
+            /** Format: decimal */
+            readonly stock: string | null;
+            readonly opening_signed: boolean;
+            readonly can_sign: boolean;
+            /** Format: date-time */
+            readonly closed_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        RegisterSignInputRequest: {
+            /** Format: decimal */
+            quantity?: string | null;
+        };
         RejectInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
+        /**
+         * @description * `ministry_gmo` - ministry_gmo
+         *     * `sujb_export` - sujb_export
+         * @enum {string}
+         */
+        RequestBorderNoticeKind: "ministry_gmo" | "sujb_export";
         RequestDetailOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -2809,6 +5943,8 @@ export interface components {
             readonly findings: components["schemas"]["Finding"][];
             readonly shipment: components["schemas"]["ShipmentOutput"] | null;
             readonly preparations: components["schemas"]["PreparationOutput"][];
+            readonly border_notices: components["schemas"]["BorderNoticeOutput"][];
+            readonly border_due: components["schemas"]["BorderDue"][];
         };
         RequestInputRequest: {
             /** Format: uuid */
@@ -2900,10 +6036,15 @@ export interface components {
         };
         RestrictionAddInputRequest: {
             kind: components["schemas"]["RestrictionKind"];
+            /** @default  */
             reference: string;
+            /** Format: uuid */
+            gmo?: string | null;
             /** @default  */
             act: string;
             gmo_category?: number | null;
+            /** @default false */
+            diagnostic_culture: boolean;
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
@@ -2913,10 +6054,15 @@ export interface components {
         };
         RestrictionInputRequest: {
             kind: components["schemas"]["RestrictionKind"];
+            /** @default  */
             reference: string;
+            /** Format: uuid */
+            gmo?: string | null;
             /** @default  */
             act: string;
             gmo_category?: number | null;
+            /** @default false */
+            diagnostic_culture: boolean;
         };
         /**
          * @description * `cz_vrat` - Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1
@@ -2941,8 +6087,31 @@ export interface components {
             readonly end_reason: string;
             readonly end_proposal: components["schemas"]["EndProposalOutput"] | null;
         };
+        RevealLogEntry: {
+            /** Format: date-time */
+            occurred_at: string;
+            readonly person: components["schemas"]["RevealPerson"] | null;
+            /** Format: uuid */
+            vial: string;
+            readonly vial_label: string | null;
+            /** Format: uuid */
+            strain: string | null;
+            accession_number: string | null;
+        };
         RevealOutput: {
             location: components["schemas"]["Location"] | null;
+        };
+        /**
+         * @description The user who revealed, as the user row holds them now (ADR 0005): an erased person keeps
+         *     the tombstone username, empty names and `erased` true.
+         */
+        RevealPerson: {
+            /** Format: uuid */
+            public_id: string;
+            username: string;
+            first_name: string;
+            last_name: string;
+            erased: boolean;
         };
         /**
          * @description * `1` - 1
@@ -2952,8 +6121,71 @@ export interface components {
          * @enum {integer}
          */
         RiskGroup: 1 | 2 | 3 | 4;
+        RiskGroupConfirmInputRequest: {
+            /**
+             * Format: uuid
+             * @description The public id of the proposal the manager read.
+             */
+            proposal: string;
+        };
+        /**
+         * @description A raise, or the same group again: one person's (#174), with the basis of the new group
+         *     and, where the basis was read in annex 7 of government order 361/2007 Sb., its entry
+         *     (#169).
+         */
         RiskGroupInputRequest: {
             risk_group: components["schemas"]["RiskGroup"];
+            /** @description What the group rests on: the list entry, the catalogue or the publication. Stored for good: name no person. */
+            basis: string;
+            /**
+             * Format: uuid
+             * @description The entry of annex 7 of government order 361/2007 Sb. the basis was read in, by public id, where it was read in one. It must state the very group being recorded. The words of the basis are required either way: an agent the annex does not list is not thereby group 1.
+             */
+            basis_entry?: string | null;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        /**
+         * @description The open proposal to lower a strain's risk group (#174). It names nobody:
+         *     `confirm_refusal` says the caller proposed it and so may not confirm it (ADR 0009); null when
+         *     they may, as far as identity goes (confirming is a manager's, strains.confirm_risk_group).
+         */
+        RiskGroupProposalOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly risk_group: components["schemas"]["RiskGroup"];
+            readonly from_risk_group: components["schemas"]["RiskGroup"];
+            readonly basis: string;
+            readonly basis_entry: string | null;
+            readonly reason: string;
+            /** Format: date-time */
+            readonly proposed_at: string;
+            readonly confirm_refusal: (components["schemas"]["RiskGroupProposalOutputConfirmRefusalEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
+        /**
+         * @description * `confirm_own_risk_group` - confirm_own_risk_group
+         * @enum {string}
+         */
+        RiskGroupProposalOutputConfirmRefusalEnum: "confirm_own_risk_group";
+        /** @description A lower group: the first of two steps (#174). */
+        RiskGroupProposeInputRequest: {
+            risk_group: components["schemas"]["RiskGroup"];
+            /** @description What the group rests on: the list entry, the catalogue or the publication. Stored for good: name no person. */
+            basis: string;
+            /**
+             * Format: uuid
+             * @description The entry of annex 7 of government order 361/2007 Sb. the basis was read in, by public id, where it was read in one. It must state the very group being recorded. The words of the basis are required either way: an agent the annex does not list is not thereby group 1.
+             */
+            basis_entry?: string | null;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        RiskGroupWithdrawInputRequest: {
+            /**
+             * Format: uuid
+             * @description The public id of the proposal the manager read.
+             */
+            proposal: string;
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
@@ -3004,6 +6236,15 @@ export interface components {
             lab_code: string;
             total: number;
         };
+        SecurityKeyOutput: {
+            /** Format: uuid */
+            public_id: string;
+            name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+        };
         /**
          * @description * `block` - block
          *     * `manager` - manager
@@ -3011,8 +6252,9 @@ export interface components {
          */
         SeverityEnum: "block" | "manager";
         /**
-         * @description What the shipper decided and who answers for the package. Only the two classes this
-         *     collection ships are accepted (ADR 0009): Category A and UN 3245 are not choices.
+         * @description What the shipper decided and who answers for the package. Only the classes this
+         *     collection ships are accepted (ADR 0009): Category A is no choice, and UN 3245 only for a
+         *     request with a GMO line (#173, the service decides against the strains).
          */
         ShipInputRequest: {
             transport_class: components["schemas"]["TransportClass"];
@@ -3032,6 +6274,10 @@ export interface components {
             carrier: string;
             /** @default  */
             tracking_number: string;
+            /** Format: date */
+            carrier_informed_on?: string | null;
+            /** @default  */
+            carrier_information: string;
         };
         /** @description One document with its text as it was sent, for a caller who may view requesters. */
         ShipmentDocument: {
@@ -3113,10 +6359,34 @@ export interface components {
          * @enum {string}
          */
         SourceKindEnum: "deposit" | "passage" | "vial";
+        /**
+         * @description * `ended` - ended
+         *     * `expired` - expired
+         *     * `not_yet_valid` - not_yet_valid
+         *     * `expires_soon` - expires_soon
+         *     * `valid` - valid
+         * @enum {string}
+         */
+        Standing: "ended" | "expired" | "not_yet_valid" | "expires_soon" | "valid";
+        /**
+         * @description * `second_factor` - second_factor
+         *     * `enrol` - enrol
+         * @enum {string}
+         */
+        StepEnum: "second_factor" | "enrol";
         StrainBrief: {
             /** Format: uuid */
             readonly public_id: string;
             readonly accession_number: string | null;
+        };
+        /**
+         * @description The deposit a strain came from (#154), as its own page names it: by the name as
+         *     received. Nothing of the depositor.
+         */
+        StrainDeposit: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name_as_received: string;
         };
         StrainDetailOutput: {
             /** Format: uuid */
@@ -3134,8 +6404,17 @@ export interface components {
             readonly isolation_source: string;
             readonly country_of_origin: string;
             readonly isolation_date: string;
+            readonly former_number: string;
+            readonly growth: components["schemas"]["GrowthOutput"];
             readonly identifications: components["schemas"]["IdentificationOutput"][];
             readonly restriction_history: components["schemas"]["RestrictionOutput"][];
+            readonly regulated: boolean;
+            readonly risk_group_basis: string;
+            readonly risk_group_entry: string | null;
+            readonly risk_group_proposal: components["schemas"]["RiskGroupProposalOutput"] | null;
+            readonly deaccession: components["schemas"]["DeaccessionOutput"] | null;
+            readonly deaccession_proposal: components["schemas"]["DeaccessionProposalOutput"] | null;
+            readonly deposit: components["schemas"]["StrainDeposit"] | null;
         };
         /**
          * @description What a check of a deposit found: everything a new strain needs but its name as
@@ -3148,6 +6427,13 @@ export interface components {
             identified_on: string;
             identification_method: string;
             risk_group: components["schemas"]["RiskGroup"];
+            /** @description What the group rests on: the list entry, the catalogue or the publication. Stored for good: name no person. */
+            risk_group_basis: string;
+            /**
+             * Format: uuid
+             * @description The entry of annex 7 of government order 361/2007 Sb. the basis was read in, by public id, where it was read in one. It must state the very group being recorded. The words of the basis are required either way: an agent the annex does not list is not thereby group 1.
+             */
+            risk_group_basis_entry?: string | null;
             /** @default unknown */
             animal_pathogenicity: components["schemas"]["Pathogenicity"];
             /** @default unknown */
@@ -3160,6 +6446,18 @@ export interface components {
             isolation_date: string;
             restrictions?: components["schemas"]["RestrictionInputRequest"][];
         };
+        StrainGrowthInputRequest: {
+            /** Format: uuid */
+            medium?: string | null;
+            /** @description Whole degrees Celsius. Alone, a single value; with the high end, a range. */
+            temperature_low_c?: number | null;
+            /** @description Whole degrees Celsius. Alone, a single value; with the high end, a range. */
+            temperature_high_c?: number | null;
+            /** @default  */
+            atmosphere: components["schemas"]["AtmosphereEnum"] | components["schemas"]["BlankEnum"];
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         StrainListOutput: {
             /** Format: uuid */
             readonly public_id: string;
@@ -3169,8 +6467,23 @@ export interface components {
             readonly risk_group: components["schemas"]["RiskGroup"];
             readonly status: components["schemas"]["StrainStatus"];
             readonly restrictions: components["schemas"]["RestrictionBrief"][];
+            readonly vials_distributable: number;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        /**
+         * @description Where distributed vials of the strain went (#20): the request, the institution, when and
+         *     how many. Names no person.
+         */
+        StrainShipmentOutput: {
+            /** Format: uuid */
+            readonly request: string;
+            readonly number: string;
+            readonly institution: string;
+            readonly country: string;
+            /** Format: date-time */
+            readonly shipped_at: string;
+            readonly vials: number;
         };
         /**
          * @description * `pending` - Pending
@@ -3186,7 +6499,12 @@ export interface components {
             deposit: string | null;
             versions: components["schemas"]["TermsOutput"][];
         };
+        /**
+         * @description The conditions a subculture or a revival used, when they are not the strain's. Left out,
+         *     the passage records the strain's own.
+         */
         SubcultureInputRequest: {
+            growth?: components["schemas"]["GrowthInputRequest"] | null;
             /** Format: uuid */
             source_passage: string;
         };
@@ -3278,17 +6596,80 @@ export interface components {
             use: components["schemas"]["Use"];
             decision: components["schemas"]["Decision"];
         };
+        TotpEnrolInputRequest: {
+            code: string;
+        };
+        TotpSetupOutput: {
+            secret: string;
+            uri: string;
+        };
+        TrainingInputRequest: {
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            username: string;
+            kind: components["schemas"]["TrainingKind"];
+            /** Format: date */
+            trained_on: string;
+            topic: string;
+            trainer: string;
+        };
+        /**
+         * @description * `vrat_security` - Security of highly risky agents (VRAT)
+         *     * `gmo` - Contained use of GMOs
+         *     * `other` - Other
+         * @enum {string}
+         */
+        TrainingKind: "vrat_security" | "gmo" | "other";
+        /**
+         * @description A training a person of the lab took (#330): its kind, day, topic and trainer, who recorded
+         *     it, and `valid_until`, the last Czech day it counts (a year by the calendar). Withdrawn when
+         *     recorded in error: then it never counted. The names stay on the row through an erasure.
+         */
+        TrainingOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly username: string;
+            readonly person_name: string;
+            readonly kind: components["schemas"]["TrainingKind"];
+            /** Format: date */
+            readonly trained_on: string;
+            /** Format: date */
+            readonly valid_until: string;
+            readonly topic: string;
+            readonly trainer: string;
+            readonly recorded_by: string;
+            readonly recorded_by_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly withdrawn_at: string | null;
+            readonly withdrawn_by_name: string;
+            readonly withdraw_reason: string;
+        };
+        TrainingWithdrawInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         /**
          * @description * `not_subject` - Not subject to the dangerous goods rules (exempt)
          *     * `un3373` - UN 3373, Biological substance, Category B
+         *     * `un3245` - UN 3245, Genetically modified micro-organisms
          * @enum {string}
          */
-        TransportClass: "not_subject" | "un3373";
+        TransportClass: "not_subject" | "un3373" | "un3245";
         UnitBrief: {
             /** Format: uuid */
             readonly public_id: string;
             readonly kind: components["schemas"]["UnitKind"];
             readonly name: string;
+        };
+        /** @description What the unit and everything below it holds (selectors.unit_counts). */
+        UnitCounts: {
+            /** @description Boxes below the unit, retired ones not counted */
+            boxes: number;
+            /** @description Vials placed in the unit or below it, of every strain */
+            vials: number;
+            /** @description Positions of those boxes, or of the box itself, that hold no vial */
+            free_positions: number;
         };
         UnitCreateInputRequest: {
             name: string;
@@ -3320,6 +6701,8 @@ export interface components {
             readonly max_risk_group: (components["schemas"]["RiskGroup"] | components["schemas"]["NullEnum"]) | null;
             readonly effective_max_risk_group: components["schemas"]["RiskGroup"];
             readonly path_active: boolean;
+            readonly counts: components["schemas"]["UnitCounts"];
+            readonly workplace: components["schemas"]["Workplace"] | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -3366,6 +6749,8 @@ export interface components {
             readonly max_risk_group: (components["schemas"]["RiskGroup"] | components["schemas"]["NullEnum"]) | null;
             readonly effective_max_risk_group: components["schemas"]["RiskGroup"];
             readonly path_active: boolean;
+            readonly counts: components["schemas"]["UnitCounts"];
+            readonly workplace: components["schemas"]["Workplace"] | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -3383,6 +6768,10 @@ export interface components {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
         };
+        UnitWorkplaceInputRequest: {
+            /** Format: uuid */
+            workplace: string;
+        };
         /**
          * @description * `research_noncommercial` - Non-commercial research
          *     * `research_commercial` - Commercial research
@@ -3395,9 +6784,20 @@ export interface components {
          * @enum {string}
          */
         Use: "research_noncommercial" | "research_commercial" | "teaching" | "diagnostics" | "production" | "reference_qc" | "patent_deposit_related" | "redistribution";
+        VialCounts: {
+            available: number;
+            reserved: number;
+            consumed: number;
+            quarantined: number;
+            to_destroy: number;
+            destroyed: number;
+            lost: number;
+            distributed: number;
+            entered_in_error: number;
+        };
         /**
          * @description Context: `paths`, the box paths of the rows shown (selectors.box_paths), and
-         *     `may_reveal`, whether the reader holds the lab's location grant.
+         *     `may_reveal`, whether the reader holds the lab's location grant: vial_context.
          */
         VialOutput: {
             /** Format: uuid */
@@ -3415,6 +6815,8 @@ export interface components {
             readonly location: components["schemas"]["Location"] | null;
             readonly location_masked: boolean;
             readonly can_reveal: boolean;
+            readonly police_report: components["schemas"]["PoliceReport"] | null;
+            readonly escape_notices: components["schemas"]["EscapeNotice"][];
         };
         /**
          * @description * `available` - Available
@@ -3439,19 +6841,61 @@ export interface components {
          *     * `consumed` - Consumed
          *     * `quarantined` - Quarantined
          *     * `to_destroy` - To destroy
-         *     * `destroyed` - Destroyed
          *     * `lost` - Lost
          *     * `entered_in_error` - Entered in error
          * @enum {string}
          */
-        VialStatusInputStatusEnum: "available" | "consumed" | "quarantined" | "to_destroy" | "destroyed" | "lost" | "entered_in_error";
+        VialStatusInputStatusEnum: "available" | "consumed" | "quarantined" | "to_destroy" | "lost" | "entered_in_error";
+        VratAccessEndInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        VratAccessInputRequest: {
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            username: string;
+            /** Format: uuid */
+            workplace: string;
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
+        /**
+         * @description An entry of the lab's VRAT access list (act 281/2002 Sb., § 14a(4)): who, from when, until
+         *     when, put on and taken off by whom and why. Open while `ended_at` is null. The usernames are
+         *     read through the user rows; the names (`person_name`, `granted_by_name`, `ended_by_name`) are
+         *     kept on the entry as they were and outlast an erasure (#351).
+         */
+        VratAccessOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            /** Format: uuid */
+            readonly workplace: string | null;
+            readonly workplace_name: string | null;
+            readonly username: string;
+            readonly first_name: string;
+            readonly last_name: string;
+            /** Format: date-time */
+            readonly granted_at: string;
+            readonly granted_by: string;
+            readonly reason: string;
+            /** Format: date-time */
+            readonly ended_at: string | null;
+            readonly ended_by: string | null;
+            readonly end_reason: string;
+            readonly person_name: string;
+            readonly granted_by_name: string;
+            readonly ended_by_name: string;
+        };
         WaitingGroup: {
             kind: components["schemas"]["WaitingGroupKindEnum"];
             total: number;
             items: components["schemas"]["WaitingItem"][];
         };
         /**
-         * @description * `deposit_received` - deposit_received
+         * @description * `loss_to_report` - loss_to_report
+         *     * `escape_to_notify` - escape_to_notify
+         *     * `border_notice_owed` - border_notice_owed
+         *     * `quarantine_end_to_notify` - quarantine_end_to_notify
+         *     * `deposit_received` - deposit_received
          *     * `deposit_checking` - deposit_checking
          *     * `batch_checks_missing` - batch_checks_missing
          *     * `batch_to_release` - batch_to_release
@@ -3461,10 +6905,29 @@ export interface components {
          *     * `request_to_ship` - request_to_ship
          *     * `recipient_permit_expiring` - recipient_permit_expiring
          *     * `lab_permit_expiring` - lab_permit_expiring
+         *     * `lab_permit_agents_missing` - lab_permit_agents_missing
+         *     * `vials_under_ended_permit` - vials_under_ended_permit
+         *     * `rat_without_notice` - rat_without_notice
+         *     * `health_notice_missing` - health_notice_missing
+         *     * `gmo_without_authorisation` - gmo_without_authorisation
+         *     * `gmo_permit_expiring` - gmo_permit_expiring
+         *     * `diagnostic_culture_due` - diagnostic_culture_due
          *     * `vials_to_destroy` - vials_to_destroy
+         *     * `destruction_to_confirm` - destruction_to_confirm
+         *     * `register_to_sign` - register_to_sign
+         *     * `register_book_to_complete` - register_book_to_complete
+         *     * `register_book_to_hand_over` - register_book_to_hand_over
+         *     * `register_book_statutory_to_sign` - register_book_statutory_to_sign
+         *     * `gmo_diary_to_sign` - gmo_diary_to_sign
+         *     * `gmo_handler_without_name` - gmo_handler_without_name
+         *     * `vrat_training_runs_out` - vrat_training_runs_out
+         *     * `vrat_access_stopped` - vrat_access_stopped
+         *     * `gmo_final_report_due` - gmo_final_report_due
+         *     * `gmo_training_runs_out` - gmo_training_runs_out
+         *     * `gmo_work_stopped` - gmo_work_stopped
          * @enum {string}
          */
-        WaitingGroupKindEnum: "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "vials_to_destroy";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "border_notice_owed" | "quarantine_end_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -3478,16 +6941,29 @@ export interface components {
             /** Format: uuid */
             target_id: string | null;
             needs_manager: boolean;
+            /** Format: uuid */
+            vial: string | null;
         };
         /**
          * @description * `deposit` - deposit
          *     * `strain` - strain
          *     * `request` - request
          *     * `requesters` - requesters
+         *     * `permits` - permits
+         *     * `register` - register
+         *     * `register_book` - register_book
+         *     * `gmo_diary` - gmo_diary
          *     * `lab` - lab
          * @enum {string}
          */
-        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "lab";
+        WaitingItemTargetEnum: "deposit" | "strain" | "request" | "requesters" | "permits" | "register" | "register_book" | "gmo_diary" | "lab";
+        /** @description A workplace of the lab, where its register counts (#171). */
+        Workplace: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly name: string;
+            readonly location: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -3523,6 +6999,917 @@ export interface operations {
             };
         };
     };
+    auth_enrolment_code_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrolmentCodeInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_enrolment_codes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrolmentCodeIssueInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolmentCodeOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factor_resets_list: {
+        parameters: {
+            query: {
+                lab: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorResetOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factor_resets_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactorResetReasonInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorResetOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factor_resets_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactorResetReasonInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorResetOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factor_resets_propose_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FactorResetInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorResetOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FactorsOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_keys_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyEnrolInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolledOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_keys_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_keys_options_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CeremonyOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_recovery_codes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_totp_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpEnrolInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolledOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_totp_remove_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_factors_totp_setup_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetupOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     auth_login_create: {
         parameters: {
             query?: never;
@@ -3533,7 +7920,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LoginInputRequest"];
-                "multipart/form-data": components["schemas"]["LoginInputRequest"];
             };
         };
         responses: {
@@ -3542,7 +7928,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MeOutput"];
+                    "application/json": components["schemas"]["LoginStepOutput"];
                 };
             };
             /** @description Invalid input or credentials */
@@ -3657,6 +8043,206 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_second_factor_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_second_factor_key_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    auth_second_factor_key_options_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CeremonyOutput"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No password step and no session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CSRF, or a fresh second factor needed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The factor was not accepted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many attempts, see Retry-After */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3888,7 +8474,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CheckInputRequest"];
-                "multipart/form-data": components["schemas"]["CheckInputRequest"];
             };
         };
         responses: {
@@ -4028,7 +8613,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CheckErrorInputRequest"];
-                "multipart/form-data": components["schemas"]["CheckErrorInputRequest"];
             };
         };
         responses: {
@@ -4171,7 +8755,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PreserveInputRequest"];
-                "multipart/form-data": components["schemas"]["PreserveInputRequest"];
             };
         };
         responses: {
@@ -4302,7 +8885,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BatchDecisionInputRequest"];
-                "multipart/form-data": components["schemas"]["BatchDecisionInputRequest"];
             };
         };
         responses: {
@@ -4387,7 +8969,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BatchDecisionInputRequest"];
-                "multipart/form-data": components["schemas"]["BatchDecisionInputRequest"];
             };
         };
         responses: {
@@ -4571,6 +9152,82 @@ export interface operations {
             };
         };
     };
+    labs_boxes_place_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceManyInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacedVialsOutput"];
+                };
+            };
+            /** @description Invalid input on an entry of placements (attr placements.<i>.vial, .row, .col, or placements.<i> for the position): an unknown vial, a vial or a position twice (duplicate, position_twice), a position outside the box (outside_box), a strain above the box's cap (risk_group_above_cap); without attr, a box out of service (unit_not_active) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description On an entry of placements: position_taken; vial_not_in_collection; vial_already_placed. Without attr: vial_placed_meanwhile, or position_taken at the same moment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_depositors_list: {
         parameters: {
             query?: {
@@ -4642,7 +9299,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DepositorInputRequest"];
-                "multipart/form-data": components["schemas"]["DepositorInputRequest"];
             };
         };
         responses: {
@@ -4764,7 +9420,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DepositorInputRequest"];
-                "multipart/form-data": components["schemas"]["DepositorInputRequest"];
             };
         };
         responses: {
@@ -4906,7 +9561,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DepositReceiveInputRequest"];
-                "multipart/form-data": components["schemas"]["DepositReceiveInputRequest"];
             };
         };
         responses: {
@@ -5028,7 +9682,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StrainFactsInputRequest"];
-                "multipart/form-data": components["schemas"]["StrainFactsInputRequest"];
             };
         };
         responses: {
@@ -5041,6 +9694,91 @@ export interface operations {
                 };
             };
             /** @description Invalid input, an unknown taxon, or a risk group 4 agent (on risk_group) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description deposit_state: the deposit is no longer in the state the action starts from; terms_changed; accession_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description lab_authorisation_required: the lab holds no valid permit for a restriction's kind; reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_deposits_border_notice_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepositBorderNoticeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositDetailOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5114,7 +9852,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RejectInputRequest"];
-                "multipart/form-data": components["schemas"]["RejectInputRequest"];
             };
         };
         responses: {
@@ -5271,7 +10008,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TermsReplaceInputRequest"];
-                "multipart/form-data": components["schemas"]["TermsReplaceInputRequest"];
             };
         };
         responses: {
@@ -5344,6 +10080,668 @@ export interface operations {
             };
         };
     };
+    labs_deposits_catalogue_check_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CatalogueCheckInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueCheckOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description catalogue_refused: not a CSV UTF-8 in the template's columns, too large or empty; catalogue_changed: not the file that was checked; catalogue_has_errors: a row failed, nothing was imported */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_deposits_catalogue_import_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CatalogueImportInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueImportOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description catalogue_refused: not a CSV UTF-8 in the template's columns, too large or empty; catalogue_changed: not the file that was checked; catalogue_has_errors: a row failed, nothing was imported */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_deposits_catalogue_template_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_destructions_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                strain?: string;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDestructionOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_destructions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DestructionInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestructionOutput"];
+                };
+            };
+            /** @description Invalid input on a field: an unknown strain, vial (vials.<i>) or member, a vial twice, a date in the future or before a vial was marked to destroy, other without its description, a firm without its handover document; for a regulated strain a missing verification; for a VRAT a missing witness, one who is the recorder (witness_is_recorder) or one who was not on the lab's VRAT access list on the day (witness_without_vrat_access), material handed to a firm alive (inactivate_before_handover); for a quarantine pest no permit on the day (lab_authorisation_required) or another method than the permit declares (method_not_authorised) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vial_not_to_destroy and vial_in_destruction (on vials.<i>); destruction_not_awaiting: the record was confirmed, entered in error or needed no confirmation; destruction_outdated: the strain's restrictions changed and the record no longer holds what they ask; destruction_entered_in_error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required; authorisation_method_missing: the lab's ÚKZÚZ permit has no declared destruction method recorded */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_destructions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestructionOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_destructions_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestructionOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vial_not_to_destroy and vial_in_destruction (on vials.<i>); destruction_not_awaiting: the record was confirmed, entered in error or needed no confirmation; destruction_outdated: the strain's restrictions changed and the record no longer holds what they ask; destruction_entered_in_error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_destructions_enter_in_error_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DestructionErrorInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestructionOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vial_not_to_destroy and vial_in_destruction (on vials.<i>); destruction_not_awaiting: the record was confirmed, entered in error or needed no confirmation; destruction_outdated: the strain's restrictions changed and the record no longer holds what they ask; destruction_entered_in_error */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_diagnostic_designations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticDesignationOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_diagnostic_designations_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticDesignationOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_documents_retrieve: {
         parameters: {
             query?: never;
@@ -5362,6 +10760,1117 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_authorisations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoAuthorisationOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_authorisations_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoAuthorisationOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_authorisations_final_report_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmoFinalReportInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoAuthorisationOutput"];
+                };
+            };
+            /** @description Invalid input on a field: an empty reference, a day in the future or before the use ended, a GMO diary not closed yet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_final_report_not_due: the use has not ended; gmo_final_report_recorded: the report is recorded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description name_missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diaries_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedGmoDiaryOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diaries_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diaries_close_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmoDiaryCloseInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_diary_writer: only a member who handles the lab's vials or a register keeper writes; not_a_register_keeper: only a keeper signs, describes or closes; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_closed: the diary is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_entry_signed; invalid on kind, text, result, reason, occurred_on, decided_by, description, closed_on, final_report or assessment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diaries_describe_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmoDiaryDescribeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_diary_writer: only a member who handles the lab's vials or a register keeper writes; not_a_register_keeper: only a keeper signs, describes or closes; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_closed: the diary is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_entry_signed; invalid on kind, text, result, reason, occurred_on, decided_by, description, closed_on, final_report or assessment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diaries_open_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmoDiaryOpenInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_diary_writer: only a member who handles the lab's vials or a register keeper writes; not_a_register_keeper: only a keeper signs, describes or closes; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diary_entries_list: {
+        parameters: {
+            query?: {
+                diary?: string;
+                entered_from?: string;
+                entered_to?: string;
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                unsigned?: boolean;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedGmoDiaryEntryOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diary_entries_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmoDiaryEntryInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryEntryOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_diary_writer: only a member who handles the lab's vials or a register keeper writes; not_a_register_keeper: only a keeper signs, describes or closes; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_closed: the diary is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_entry_signed; invalid on kind, text, result, reason, occurred_on, decided_by, description, closed_on, final_report or assessment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diary_entries_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryEntryOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diary_entries_correct_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmoDiaryCorrectInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryEntryOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_diary_writer: only a member who handles the lab's vials or a register keeper writes; not_a_register_keeper: only a keeper signs, describes or closes; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_closed: the diary is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_entry_signed; invalid on kind, text, result, reason, occurred_on, decided_by, description, closed_on, final_report or assessment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmo_diary_entries_sign_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmoDiaryEntryOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_diary_writer: only a member who handles the lab's vials or a register keeper writes; not_a_register_keeper: only a keeper signs, describes or closes; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description gmo_diary_entry_signed; invalid on kind, text, result, reason, occurred_on, decided_by, description, closed_on, final_report or assessment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmos_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabGmoOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_gmos_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabGmoOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_health_notices_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthNoticeOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_health_notices_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthNoticeOutput"];
                 };
             };
             401: {
@@ -5463,7 +11972,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LocationGrantInputRequest"];
-                "multipart/form-data": components["schemas"]["LocationGrantInputRequest"];
             };
         };
         responses: {
@@ -5581,6 +12089,90 @@ export interface operations {
             };
         };
     };
+    labs_location_grants_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationConfirmInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocationGrantOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description grant_confirmed: confirmed already, or grant_revoked: revoked already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A reason is required (reason_required), or the caller proposed the grant (confirm_own_proposal) or holds it (confirm_own_grant) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_location_grants_revoke_create: {
         parameters: {
             query?: never;
@@ -5594,7 +12186,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LocationRevokeInputRequest"];
-                "multipart/form-data": components["schemas"]["LocationRevokeInputRequest"];
             };
         };
         responses: {
@@ -5639,6 +12230,336 @@ export interface operations {
             };
             /** @description grant_revoked: revoked already */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_media_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedMediumOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_media_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediumInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediumOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_media_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediumOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_media_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediumInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediumOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description medium_retired: a retired medium changes no more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_media_retire_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediumRetireInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediumOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5735,7 +12656,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MemberCreateInputRequest"];
-                "multipart/form-data": components["schemas"]["MemberCreateInputRequest"];
             };
         };
         responses: {
@@ -5857,7 +12777,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MemberRoleInputRequest"];
-                "multipart/form-data": components["schemas"]["MemberRoleInputRequest"];
             };
         };
         responses: {
@@ -6004,7 +12923,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["PatchedMemberRoleInputRequest"];
-                "multipart/form-data": components["schemas"]["PatchedMemberRoleInputRequest"];
             };
         };
         responses: {
@@ -6138,7 +13056,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MtaTemplateInputRequest"];
-                "multipart/form-data": components["schemas"]["MtaTemplateInputRequest"];
             };
         };
         responses: {
@@ -6327,7 +13244,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SubcultureInputRequest"];
-                "multipart/form-data": components["schemas"]["SubcultureInputRequest"];
             };
         };
         responses: {
@@ -6409,6 +13325,463 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PassageOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_permits_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabPermitOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_permits_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabPermitOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndNoticeOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndNoticeOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_due_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndDue"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_record_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineEndNoticeInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndNoticeOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description quarantine_end_not_due: nothing is owed for this permit or strain; quarantine_end_notified: recorded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid on authorisation, strain, notified_on, reference or reason; name_missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_rat_notices_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatNoticeOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_rat_notices_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatNoticeOutput"];
                 };
             };
             401: {
@@ -6527,7 +13900,7 @@ export interface operations {
                     "application/json": components["schemas"]["PermitOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6636,8 +14009,8 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PermitEndInputRequest"];
                 "multipart/form-data": components["schemas"]["PermitEndInputRequest"];
+                "application/json": components["schemas"]["PermitEndInputRequest"];
             };
         };
         responses: {
@@ -6649,7 +14022,7 @@ export interface operations {
                     "application/json": components["schemas"]["PermitOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6682,7 +14055,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6693,6 +14066,1085 @@ export interface operations {
             };
             /** @description reason_required */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegisterBookOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_close_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookCloseInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_export_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_handover_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookHandoverInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_opening_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookOpeningInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_sign_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookSignInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookKeeperOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_books_statutory_sign_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterBookSignInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterBookOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_statutory_representative: only a statutory representative of the lab signs for its statutory body; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_closed: the book is closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description register_book_signed; register_book_statutory_signed; register_book_handed_over; name_missing; invalid on holder_name, holder_seat, holder_ico, records_from, address, closed_on, reason, handed_over_on or reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_lines_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                sheet?: string;
+                unsigned?: boolean;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegisterLineOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_lines_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterLineOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_lines_correct_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterCorrectInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterLineOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description line_signed; earlier_line_unsigned; invalid on quantity, received, issued or note: a quantity given in a counted unit or missing in a measured one, more than three decimal places, an issue above the stock, a correction without its note */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_lines_sign_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegisterSignInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterLineOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description line_signed; earlier_line_unsigned; invalid on quantity, received, issued or note: a quantity given in a counted unit or missing in a measured one, more than three decimal places, an issue above the stock, a correction without its note */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRegisterSheetOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterSheetOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_export_retrieve: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_register_sheets_open_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterOpenOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description not_a_register_keeper: only a keeper of the lab signs, corrects or opens; step_up_required: confirm with your second factor first */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6781,7 +15233,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RequesterInputRequest"];
-                "multipart/form-data": components["schemas"]["RequesterInputRequest"];
             };
         };
         responses: {
@@ -6793,7 +15244,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequesterOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6903,7 +15354,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RequesterInputRequest"];
-                "multipart/form-data": components["schemas"]["RequesterInputRequest"];
             };
         };
         responses: {
@@ -6915,7 +15365,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequesterOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6948,7 +15398,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7048,7 +15498,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RequestInputRequest"];
-                "multipart/form-data": components["schemas"]["RequestInputRequest"];
             };
         };
         responses: {
@@ -7060,7 +15509,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7093,7 +15542,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7199,7 +15648,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7232,7 +15681,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7264,7 +15713,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["ApproveInputRequest"];
-                "multipart/form-data": components["schemas"]["ApproveInputRequest"];
             };
         };
         responses: {
@@ -7276,7 +15724,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7309,7 +15757,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7319,6 +15767,177 @@ export interface operations {
                 };
             };
             /** @description request_blocked: a finding of the policy blocks the approval (the detail lists them); reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_requests_approve_again_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestDetailOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description manager_approval_required: only a manager approves again */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description wrong_state: the request is not approved; nothing_to_approve_again: every finding was decided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_requests_border_notice_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BorderNoticeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestDetailOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7350,7 +15969,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonInputRequest"];
-                "multipart/form-data": components["schemas"]["ReasonInputRequest"];
             };
         };
         responses: {
@@ -7362,7 +15980,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7395,7 +16013,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7436,7 +16054,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ConfirmInputRequest"];
-                "multipart/form-data": components["schemas"]["ConfirmInputRequest"];
             };
         };
         responses: {
@@ -7448,7 +16065,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7482,7 +16099,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7491,7 +16108,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description shipment_blocked: a gate of the policy blocks the shipment on the ship day (the detail lists them); second_person_required: a regulated line is prepared and confirmed by a second person; ship_in_one_step: no line is regulated, so nothing is prepared */
+            /** @description shipment_blocked: a gate of the policy blocks the shipment on the ship day (the detail lists them); approve_again: a finding that asks for a manager arose after the approval; second_person_required: a regulated line is prepared and confirmed by a second person; ship_in_one_step: no line is regulated, so nothing is prepared */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7510,7 +16127,7 @@ export interface operations {
             };
         };
     };
-    labs_requests_prepare_shipment_create: {
+    labs_requests_depositor_answers_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -7522,12 +16139,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ShipInputRequest"];
-                "multipart/form-data": components["schemas"]["ShipInputRequest"];
+                "multipart/form-data": components["schemas"]["DepositorAnswerInputRequest"];
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7535,7 +16151,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7568,7 +16184,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7577,7 +16193,83 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description shipment_blocked: a gate of the policy blocks the shipment on the ship day (the detail lists them); second_person_required: a regulated line is prepared and confirmed by a second person; ship_in_one_step: no line is regulated, so nothing is prepared */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_requests_prepare_shipment_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestDetailOutput"];
+                };
+            };
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description shipment_blocked: a gate of the policy blocks the shipment on the ship day (the detail lists them); approve_again: a finding that asks for a manager arose after the approval; second_person_required: a regulated line is prepared and confirmed by a second person; ship_in_one_step: no line is regulated, so nothing is prepared */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7609,7 +16301,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonInputRequest"];
-                "multipart/form-data": components["schemas"]["ReasonInputRequest"];
             };
         };
         responses: {
@@ -7621,7 +16312,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7654,7 +16345,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7695,7 +16386,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ShipInputRequest"];
-                "multipart/form-data": components["schemas"]["ShipInputRequest"];
             };
         };
         responses: {
@@ -7707,7 +16397,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7740,7 +16430,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7749,8 +16439,62 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description shipment_blocked: a gate of the policy blocks the shipment on the ship day (the detail lists them); second_person_required: a regulated line is prepared and confirmed by a second person; ship_in_one_step: no line is regulated, so nothing is prepared */
+            /** @description shipment_blocked: a gate of the policy blocks the shipment on the ship day (the detail lists them); approve_again: a finding that asks for a manager arose after the approval; second_person_required: a regulated line is prepared and confirmed by a second person; ship_in_one_step: no line is regulated, so nothing is prepared */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_requests_vials_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VialOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7781,7 +16525,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReasonInputRequest"];
-                "multipart/form-data": components["schemas"]["ReasonInputRequest"];
             };
         };
         responses: {
@@ -7793,7 +16536,7 @@ export interface operations {
                     "application/json": components["schemas"]["RequestDetailOutput"];
                 };
             };
-            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
+            /** @description Invalid input, named by its field: an unknown requester, strain or MTA version, a strain without terms (no_terms), a line whose terms do not leave the use on request (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a shipment field (not_exempt: a pathogen is not exempt as non-pathogenic) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7826,7 +16569,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
+            /** @description request_state: the request is no longer in the state the action starts from; acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials; vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared shipment is open than the one confirmed; preparation_exists */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8027,7 +16770,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UnitCreateInputRequest"];
-                "multipart/form-data": components["schemas"]["UnitCreateInputRequest"];
             };
         };
         responses: {
@@ -8149,7 +16891,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UnitFieldsInputRequest"];
-                "multipart/form-data": components["schemas"]["UnitFieldsInputRequest"];
             };
         };
         responses: {
@@ -8226,7 +16967,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UnitMoveInputRequest"];
-                "multipart/form-data": components["schemas"]["UnitMoveInputRequest"];
             };
         };
         responses: {
@@ -8303,7 +17043,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UnitStatusInputRequest"];
-                "multipart/form-data": components["schemas"]["UnitStatusInputRequest"];
             };
         };
         responses: {
@@ -8376,9 +17115,397 @@ export interface operations {
             };
         };
     };
+    labs_storage_units_workplace_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitWorkplaceInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitDetailOutput"];
+                };
+            };
+            /** @description Invalid input on a field: a parent that may not hold the unit, is inactive or is the unit itself or below it, a name, slot or barcode taken, a box type on a unit that is no box, or a box whose positions are occupied */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The unit is retired and changes no more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_storage_units_workplaces_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workplace"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_strains_list: {
         parameters: {
             query?: {
+                /**
+                 * @description * `AD` - AD
+                 *     * `AE` - AE
+                 *     * `AF` - AF
+                 *     * `AG` - AG
+                 *     * `AI` - AI
+                 *     * `AL` - AL
+                 *     * `AM` - AM
+                 *     * `AO` - AO
+                 *     * `AQ` - AQ
+                 *     * `AR` - AR
+                 *     * `AS` - AS
+                 *     * `AT` - AT
+                 *     * `AU` - AU
+                 *     * `AW` - AW
+                 *     * `AX` - AX
+                 *     * `AZ` - AZ
+                 *     * `BA` - BA
+                 *     * `BB` - BB
+                 *     * `BD` - BD
+                 *     * `BE` - BE
+                 *     * `BF` - BF
+                 *     * `BG` - BG
+                 *     * `BH` - BH
+                 *     * `BI` - BI
+                 *     * `BJ` - BJ
+                 *     * `BL` - BL
+                 *     * `BM` - BM
+                 *     * `BN` - BN
+                 *     * `BO` - BO
+                 *     * `BQ` - BQ
+                 *     * `BR` - BR
+                 *     * `BS` - BS
+                 *     * `BT` - BT
+                 *     * `BV` - BV
+                 *     * `BW` - BW
+                 *     * `BY` - BY
+                 *     * `BZ` - BZ
+                 *     * `CA` - CA
+                 *     * `CC` - CC
+                 *     * `CD` - CD
+                 *     * `CF` - CF
+                 *     * `CG` - CG
+                 *     * `CH` - CH
+                 *     * `CI` - CI
+                 *     * `CK` - CK
+                 *     * `CL` - CL
+                 *     * `CM` - CM
+                 *     * `CN` - CN
+                 *     * `CO` - CO
+                 *     * `CR` - CR
+                 *     * `CU` - CU
+                 *     * `CV` - CV
+                 *     * `CW` - CW
+                 *     * `CX` - CX
+                 *     * `CY` - CY
+                 *     * `CZ` - CZ
+                 *     * `DE` - DE
+                 *     * `DJ` - DJ
+                 *     * `DK` - DK
+                 *     * `DM` - DM
+                 *     * `DO` - DO
+                 *     * `DZ` - DZ
+                 *     * `EC` - EC
+                 *     * `EE` - EE
+                 *     * `EG` - EG
+                 *     * `EH` - EH
+                 *     * `ER` - ER
+                 *     * `ES` - ES
+                 *     * `ET` - ET
+                 *     * `FI` - FI
+                 *     * `FJ` - FJ
+                 *     * `FK` - FK
+                 *     * `FM` - FM
+                 *     * `FO` - FO
+                 *     * `FR` - FR
+                 *     * `GA` - GA
+                 *     * `GB` - GB
+                 *     * `GD` - GD
+                 *     * `GE` - GE
+                 *     * `GF` - GF
+                 *     * `GG` - GG
+                 *     * `GH` - GH
+                 *     * `GI` - GI
+                 *     * `GL` - GL
+                 *     * `GM` - GM
+                 *     * `GN` - GN
+                 *     * `GP` - GP
+                 *     * `GQ` - GQ
+                 *     * `GR` - GR
+                 *     * `GS` - GS
+                 *     * `GT` - GT
+                 *     * `GU` - GU
+                 *     * `GW` - GW
+                 *     * `GY` - GY
+                 *     * `HK` - HK
+                 *     * `HM` - HM
+                 *     * `HN` - HN
+                 *     * `HR` - HR
+                 *     * `HT` - HT
+                 *     * `HU` - HU
+                 *     * `ID` - ID
+                 *     * `IE` - IE
+                 *     * `IL` - IL
+                 *     * `IM` - IM
+                 *     * `IN` - IN
+                 *     * `IO` - IO
+                 *     * `IQ` - IQ
+                 *     * `IR` - IR
+                 *     * `IS` - IS
+                 *     * `IT` - IT
+                 *     * `JE` - JE
+                 *     * `JM` - JM
+                 *     * `JO` - JO
+                 *     * `JP` - JP
+                 *     * `KE` - KE
+                 *     * `KG` - KG
+                 *     * `KH` - KH
+                 *     * `KI` - KI
+                 *     * `KM` - KM
+                 *     * `KN` - KN
+                 *     * `KP` - KP
+                 *     * `KR` - KR
+                 *     * `KW` - KW
+                 *     * `KY` - KY
+                 *     * `KZ` - KZ
+                 *     * `LA` - LA
+                 *     * `LB` - LB
+                 *     * `LC` - LC
+                 *     * `LI` - LI
+                 *     * `LK` - LK
+                 *     * `LR` - LR
+                 *     * `LS` - LS
+                 *     * `LT` - LT
+                 *     * `LU` - LU
+                 *     * `LV` - LV
+                 *     * `LY` - LY
+                 *     * `MA` - MA
+                 *     * `MC` - MC
+                 *     * `MD` - MD
+                 *     * `ME` - ME
+                 *     * `MF` - MF
+                 *     * `MG` - MG
+                 *     * `MH` - MH
+                 *     * `MK` - MK
+                 *     * `ML` - ML
+                 *     * `MM` - MM
+                 *     * `MN` - MN
+                 *     * `MO` - MO
+                 *     * `MP` - MP
+                 *     * `MQ` - MQ
+                 *     * `MR` - MR
+                 *     * `MS` - MS
+                 *     * `MT` - MT
+                 *     * `MU` - MU
+                 *     * `MV` - MV
+                 *     * `MW` - MW
+                 *     * `MX` - MX
+                 *     * `MY` - MY
+                 *     * `MZ` - MZ
+                 *     * `NA` - NA
+                 *     * `NC` - NC
+                 *     * `NE` - NE
+                 *     * `NF` - NF
+                 *     * `NG` - NG
+                 *     * `NI` - NI
+                 *     * `NL` - NL
+                 *     * `NO` - NO
+                 *     * `NP` - NP
+                 *     * `NR` - NR
+                 *     * `NU` - NU
+                 *     * `NZ` - NZ
+                 *     * `OM` - OM
+                 *     * `PA` - PA
+                 *     * `PE` - PE
+                 *     * `PF` - PF
+                 *     * `PG` - PG
+                 *     * `PH` - PH
+                 *     * `PK` - PK
+                 *     * `PL` - PL
+                 *     * `PM` - PM
+                 *     * `PN` - PN
+                 *     * `PR` - PR
+                 *     * `PS` - PS
+                 *     * `PT` - PT
+                 *     * `PW` - PW
+                 *     * `PY` - PY
+                 *     * `QA` - QA
+                 *     * `RE` - RE
+                 *     * `RO` - RO
+                 *     * `RS` - RS
+                 *     * `RU` - RU
+                 *     * `RW` - RW
+                 *     * `SA` - SA
+                 *     * `SB` - SB
+                 *     * `SC` - SC
+                 *     * `SD` - SD
+                 *     * `SE` - SE
+                 *     * `SG` - SG
+                 *     * `SH` - SH
+                 *     * `SI` - SI
+                 *     * `SJ` - SJ
+                 *     * `SK` - SK
+                 *     * `SL` - SL
+                 *     * `SM` - SM
+                 *     * `SN` - SN
+                 *     * `SO` - SO
+                 *     * `SR` - SR
+                 *     * `SS` - SS
+                 *     * `ST` - ST
+                 *     * `SV` - SV
+                 *     * `SX` - SX
+                 *     * `SY` - SY
+                 *     * `SZ` - SZ
+                 *     * `TC` - TC
+                 *     * `TD` - TD
+                 *     * `TF` - TF
+                 *     * `TG` - TG
+                 *     * `TH` - TH
+                 *     * `TJ` - TJ
+                 *     * `TK` - TK
+                 *     * `TL` - TL
+                 *     * `TM` - TM
+                 *     * `TN` - TN
+                 *     * `TO` - TO
+                 *     * `TR` - TR
+                 *     * `TT` - TT
+                 *     * `TV` - TV
+                 *     * `TW` - TW
+                 *     * `TZ` - TZ
+                 *     * `UA` - UA
+                 *     * `UG` - UG
+                 *     * `UM` - UM
+                 *     * `US` - US
+                 *     * `UY` - UY
+                 *     * `UZ` - UZ
+                 *     * `VA` - VA
+                 *     * `VC` - VC
+                 *     * `VE` - VE
+                 *     * `VG` - VG
+                 *     * `VI` - VI
+                 *     * `VN` - VN
+                 *     * `VU` - VU
+                 *     * `WF` - WF
+                 *     * `WS` - WS
+                 *     * `YE` - YE
+                 *     * `YT` - YT
+                 *     * `ZA` - ZA
+                 *     * `ZM` - ZM
+                 *     * `ZW` - ZW
+                 */
+                country?: "AD" | "AE" | "AF" | "AG" | "AI" | "AL" | "AM" | "AO" | "AQ" | "AR" | "AS" | "AT" | "AU" | "AW" | "AX" | "AZ" | "BA" | "BB" | "BD" | "BE" | "BF" | "BG" | "BH" | "BI" | "BJ" | "BL" | "BM" | "BN" | "BO" | "BQ" | "BR" | "BS" | "BT" | "BV" | "BW" | "BY" | "BZ" | "CA" | "CC" | "CD" | "CF" | "CG" | "CH" | "CI" | "CK" | "CL" | "CM" | "CN" | "CO" | "CR" | "CU" | "CV" | "CW" | "CX" | "CY" | "CZ" | "DE" | "DJ" | "DK" | "DM" | "DO" | "DZ" | "EC" | "EE" | "EG" | "EH" | "ER" | "ES" | "ET" | "FI" | "FJ" | "FK" | "FM" | "FO" | "FR" | "GA" | "GB" | "GD" | "GE" | "GF" | "GG" | "GH" | "GI" | "GL" | "GM" | "GN" | "GP" | "GQ" | "GR" | "GS" | "GT" | "GU" | "GW" | "GY" | "HK" | "HM" | "HN" | "HR" | "HT" | "HU" | "ID" | "IE" | "IL" | "IM" | "IN" | "IO" | "IQ" | "IR" | "IS" | "IT" | "JE" | "JM" | "JO" | "JP" | "KE" | "KG" | "KH" | "KI" | "KM" | "KN" | "KP" | "KR" | "KW" | "KY" | "KZ" | "LA" | "LB" | "LC" | "LI" | "LK" | "LR" | "LS" | "LT" | "LU" | "LV" | "LY" | "MA" | "MC" | "MD" | "ME" | "MF" | "MG" | "MH" | "MK" | "ML" | "MM" | "MN" | "MO" | "MP" | "MQ" | "MR" | "MS" | "MT" | "MU" | "MV" | "MW" | "MX" | "MY" | "MZ" | "NA" | "NC" | "NE" | "NF" | "NG" | "NI" | "NL" | "NO" | "NP" | "NR" | "NU" | "NZ" | "OM" | "PA" | "PE" | "PF" | "PG" | "PH" | "PK" | "PL" | "PM" | "PN" | "PR" | "PS" | "PT" | "PW" | "PY" | "QA" | "RE" | "RO" | "RS" | "RU" | "RW" | "SA" | "SB" | "SC" | "SD" | "SE" | "SG" | "SH" | "SI" | "SJ" | "SK" | "SL" | "SM" | "SN" | "SO" | "SR" | "SS" | "ST" | "SV" | "SX" | "SY" | "SZ" | "TC" | "TD" | "TF" | "TG" | "TH" | "TJ" | "TK" | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI" | "VN" | "VU" | "WF" | "WS" | "YE" | "YT" | "ZA" | "ZM" | "ZW";
+                depositor?: string;
+                /**
+                 * @description * `true` - true
+                 *     * `false` - false
+                 */
+                distributable?: "false" | "true";
+                isolation_source?: string;
                 /** @description Number of results to return per page. */
                 limit?: number;
                 /** @description The initial index from which to return the results. */
@@ -8512,6 +17639,412 @@ export interface operations {
             };
         };
     };
+    labs_strains_deaccession_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeaccessionInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            /** @description Invalid input; final_use_required: a quarantine pest states its final use; final_use_not_applicable: only a quarantine pest does (both on final_use) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description strain_deaccessioned: it left already; deaccession_proposed: a proposal waits; request_awaits_confirmation: a shipment of the strain waits for its second person */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required; second_person_required: the strain is regulated, propose it; deaccession_in_one_step: the strain is not regulated, deaccession it in one step */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_deaccession_proposal_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeaccessionInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            /** @description Invalid input; final_use_required: a quarantine pest states its final use; final_use_not_applicable: only a quarantine pest does (both on final_use) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description strain_deaccessioned: it left already; deaccession_proposed: a proposal waits; request_awaits_confirmation: a shipment of the strain waits for its second person */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required; second_person_required: the strain is regulated, propose it; deaccession_in_one_step: the strain is not regulated, deaccession it in one step */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_deaccession_proposal_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeaccessionConfirmInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description permission_denied: confirming is a manager's; confirm_own_deaccession: the caller proposed it, a different manager confirms */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description strain_deaccessioned; deaccession_not_proposed: no proposal is open; deaccession_proposal_changed: another proposal is open than the one named; deaccession_proposal_outdated: the restrictions changed since; request_awaits_confirmation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_deaccession_proposal_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeaccessionWithdrawInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description strain_deaccessioned; deaccession_not_proposed: no proposal is open; deaccession_proposal_changed: another proposal is open than the one named; deaccession_proposal_outdated: the restrictions changed since; request_awaits_confirmation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description lab_authorisation_required: the lab holds no valid permit for a restriction's kind; reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_growth_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrainGrowthInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            /** @description Invalid input, an unknown taxon, a risk group 4 agent, a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), or a raise of more than one step (risk_group_step_too_big), on risk_group */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description lab_authorisation_required: the lab holds no valid permit for a restriction's kind; reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_strains_history_retrieve: {
         parameters: {
             query?: {
@@ -8570,6 +18103,348 @@ export interface operations {
             };
         };
     };
+    labs_strains_list_matches_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description * `AD` - AD
+                 *     * `AE` - AE
+                 *     * `AF` - AF
+                 *     * `AG` - AG
+                 *     * `AI` - AI
+                 *     * `AL` - AL
+                 *     * `AM` - AM
+                 *     * `AO` - AO
+                 *     * `AQ` - AQ
+                 *     * `AR` - AR
+                 *     * `AS` - AS
+                 *     * `AT` - AT
+                 *     * `AU` - AU
+                 *     * `AW` - AW
+                 *     * `AX` - AX
+                 *     * `AZ` - AZ
+                 *     * `BA` - BA
+                 *     * `BB` - BB
+                 *     * `BD` - BD
+                 *     * `BE` - BE
+                 *     * `BF` - BF
+                 *     * `BG` - BG
+                 *     * `BH` - BH
+                 *     * `BI` - BI
+                 *     * `BJ` - BJ
+                 *     * `BL` - BL
+                 *     * `BM` - BM
+                 *     * `BN` - BN
+                 *     * `BO` - BO
+                 *     * `BQ` - BQ
+                 *     * `BR` - BR
+                 *     * `BS` - BS
+                 *     * `BT` - BT
+                 *     * `BV` - BV
+                 *     * `BW` - BW
+                 *     * `BY` - BY
+                 *     * `BZ` - BZ
+                 *     * `CA` - CA
+                 *     * `CC` - CC
+                 *     * `CD` - CD
+                 *     * `CF` - CF
+                 *     * `CG` - CG
+                 *     * `CH` - CH
+                 *     * `CI` - CI
+                 *     * `CK` - CK
+                 *     * `CL` - CL
+                 *     * `CM` - CM
+                 *     * `CN` - CN
+                 *     * `CO` - CO
+                 *     * `CR` - CR
+                 *     * `CU` - CU
+                 *     * `CV` - CV
+                 *     * `CW` - CW
+                 *     * `CX` - CX
+                 *     * `CY` - CY
+                 *     * `CZ` - CZ
+                 *     * `DE` - DE
+                 *     * `DJ` - DJ
+                 *     * `DK` - DK
+                 *     * `DM` - DM
+                 *     * `DO` - DO
+                 *     * `DZ` - DZ
+                 *     * `EC` - EC
+                 *     * `EE` - EE
+                 *     * `EG` - EG
+                 *     * `EH` - EH
+                 *     * `ER` - ER
+                 *     * `ES` - ES
+                 *     * `ET` - ET
+                 *     * `FI` - FI
+                 *     * `FJ` - FJ
+                 *     * `FK` - FK
+                 *     * `FM` - FM
+                 *     * `FO` - FO
+                 *     * `FR` - FR
+                 *     * `GA` - GA
+                 *     * `GB` - GB
+                 *     * `GD` - GD
+                 *     * `GE` - GE
+                 *     * `GF` - GF
+                 *     * `GG` - GG
+                 *     * `GH` - GH
+                 *     * `GI` - GI
+                 *     * `GL` - GL
+                 *     * `GM` - GM
+                 *     * `GN` - GN
+                 *     * `GP` - GP
+                 *     * `GQ` - GQ
+                 *     * `GR` - GR
+                 *     * `GS` - GS
+                 *     * `GT` - GT
+                 *     * `GU` - GU
+                 *     * `GW` - GW
+                 *     * `GY` - GY
+                 *     * `HK` - HK
+                 *     * `HM` - HM
+                 *     * `HN` - HN
+                 *     * `HR` - HR
+                 *     * `HT` - HT
+                 *     * `HU` - HU
+                 *     * `ID` - ID
+                 *     * `IE` - IE
+                 *     * `IL` - IL
+                 *     * `IM` - IM
+                 *     * `IN` - IN
+                 *     * `IO` - IO
+                 *     * `IQ` - IQ
+                 *     * `IR` - IR
+                 *     * `IS` - IS
+                 *     * `IT` - IT
+                 *     * `JE` - JE
+                 *     * `JM` - JM
+                 *     * `JO` - JO
+                 *     * `JP` - JP
+                 *     * `KE` - KE
+                 *     * `KG` - KG
+                 *     * `KH` - KH
+                 *     * `KI` - KI
+                 *     * `KM` - KM
+                 *     * `KN` - KN
+                 *     * `KP` - KP
+                 *     * `KR` - KR
+                 *     * `KW` - KW
+                 *     * `KY` - KY
+                 *     * `KZ` - KZ
+                 *     * `LA` - LA
+                 *     * `LB` - LB
+                 *     * `LC` - LC
+                 *     * `LI` - LI
+                 *     * `LK` - LK
+                 *     * `LR` - LR
+                 *     * `LS` - LS
+                 *     * `LT` - LT
+                 *     * `LU` - LU
+                 *     * `LV` - LV
+                 *     * `LY` - LY
+                 *     * `MA` - MA
+                 *     * `MC` - MC
+                 *     * `MD` - MD
+                 *     * `ME` - ME
+                 *     * `MF` - MF
+                 *     * `MG` - MG
+                 *     * `MH` - MH
+                 *     * `MK` - MK
+                 *     * `ML` - ML
+                 *     * `MM` - MM
+                 *     * `MN` - MN
+                 *     * `MO` - MO
+                 *     * `MP` - MP
+                 *     * `MQ` - MQ
+                 *     * `MR` - MR
+                 *     * `MS` - MS
+                 *     * `MT` - MT
+                 *     * `MU` - MU
+                 *     * `MV` - MV
+                 *     * `MW` - MW
+                 *     * `MX` - MX
+                 *     * `MY` - MY
+                 *     * `MZ` - MZ
+                 *     * `NA` - NA
+                 *     * `NC` - NC
+                 *     * `NE` - NE
+                 *     * `NF` - NF
+                 *     * `NG` - NG
+                 *     * `NI` - NI
+                 *     * `NL` - NL
+                 *     * `NO` - NO
+                 *     * `NP` - NP
+                 *     * `NR` - NR
+                 *     * `NU` - NU
+                 *     * `NZ` - NZ
+                 *     * `OM` - OM
+                 *     * `PA` - PA
+                 *     * `PE` - PE
+                 *     * `PF` - PF
+                 *     * `PG` - PG
+                 *     * `PH` - PH
+                 *     * `PK` - PK
+                 *     * `PL` - PL
+                 *     * `PM` - PM
+                 *     * `PN` - PN
+                 *     * `PR` - PR
+                 *     * `PS` - PS
+                 *     * `PT` - PT
+                 *     * `PW` - PW
+                 *     * `PY` - PY
+                 *     * `QA` - QA
+                 *     * `RE` - RE
+                 *     * `RO` - RO
+                 *     * `RS` - RS
+                 *     * `RU` - RU
+                 *     * `RW` - RW
+                 *     * `SA` - SA
+                 *     * `SB` - SB
+                 *     * `SC` - SC
+                 *     * `SD` - SD
+                 *     * `SE` - SE
+                 *     * `SG` - SG
+                 *     * `SH` - SH
+                 *     * `SI` - SI
+                 *     * `SJ` - SJ
+                 *     * `SK` - SK
+                 *     * `SL` - SL
+                 *     * `SM` - SM
+                 *     * `SN` - SN
+                 *     * `SO` - SO
+                 *     * `SR` - SR
+                 *     * `SS` - SS
+                 *     * `ST` - ST
+                 *     * `SV` - SV
+                 *     * `SX` - SX
+                 *     * `SY` - SY
+                 *     * `SZ` - SZ
+                 *     * `TC` - TC
+                 *     * `TD` - TD
+                 *     * `TF` - TF
+                 *     * `TG` - TG
+                 *     * `TH` - TH
+                 *     * `TJ` - TJ
+                 *     * `TK` - TK
+                 *     * `TL` - TL
+                 *     * `TM` - TM
+                 *     * `TN` - TN
+                 *     * `TO` - TO
+                 *     * `TR` - TR
+                 *     * `TT` - TT
+                 *     * `TV` - TV
+                 *     * `TW` - TW
+                 *     * `TZ` - TZ
+                 *     * `UA` - UA
+                 *     * `UG` - UG
+                 *     * `UM` - UM
+                 *     * `US` - US
+                 *     * `UY` - UY
+                 *     * `UZ` - UZ
+                 *     * `VA` - VA
+                 *     * `VC` - VC
+                 *     * `VE` - VE
+                 *     * `VG` - VG
+                 *     * `VI` - VI
+                 *     * `VN` - VN
+                 *     * `VU` - VU
+                 *     * `WF` - WF
+                 *     * `WS` - WS
+                 *     * `YE` - YE
+                 *     * `YT` - YT
+                 *     * `ZA` - ZA
+                 *     * `ZM` - ZM
+                 *     * `ZW` - ZW
+                 */
+                country?: "AD" | "AE" | "AF" | "AG" | "AI" | "AL" | "AM" | "AO" | "AQ" | "AR" | "AS" | "AT" | "AU" | "AW" | "AX" | "AZ" | "BA" | "BB" | "BD" | "BE" | "BF" | "BG" | "BH" | "BI" | "BJ" | "BL" | "BM" | "BN" | "BO" | "BQ" | "BR" | "BS" | "BT" | "BV" | "BW" | "BY" | "BZ" | "CA" | "CC" | "CD" | "CF" | "CG" | "CH" | "CI" | "CK" | "CL" | "CM" | "CN" | "CO" | "CR" | "CU" | "CV" | "CW" | "CX" | "CY" | "CZ" | "DE" | "DJ" | "DK" | "DM" | "DO" | "DZ" | "EC" | "EE" | "EG" | "EH" | "ER" | "ES" | "ET" | "FI" | "FJ" | "FK" | "FM" | "FO" | "FR" | "GA" | "GB" | "GD" | "GE" | "GF" | "GG" | "GH" | "GI" | "GL" | "GM" | "GN" | "GP" | "GQ" | "GR" | "GS" | "GT" | "GU" | "GW" | "GY" | "HK" | "HM" | "HN" | "HR" | "HT" | "HU" | "ID" | "IE" | "IL" | "IM" | "IN" | "IO" | "IQ" | "IR" | "IS" | "IT" | "JE" | "JM" | "JO" | "JP" | "KE" | "KG" | "KH" | "KI" | "KM" | "KN" | "KP" | "KR" | "KW" | "KY" | "KZ" | "LA" | "LB" | "LC" | "LI" | "LK" | "LR" | "LS" | "LT" | "LU" | "LV" | "LY" | "MA" | "MC" | "MD" | "ME" | "MF" | "MG" | "MH" | "MK" | "ML" | "MM" | "MN" | "MO" | "MP" | "MQ" | "MR" | "MS" | "MT" | "MU" | "MV" | "MW" | "MX" | "MY" | "MZ" | "NA" | "NC" | "NE" | "NF" | "NG" | "NI" | "NL" | "NO" | "NP" | "NR" | "NU" | "NZ" | "OM" | "PA" | "PE" | "PF" | "PG" | "PH" | "PK" | "PL" | "PM" | "PN" | "PR" | "PS" | "PT" | "PW" | "PY" | "QA" | "RE" | "RO" | "RS" | "RU" | "RW" | "SA" | "SB" | "SC" | "SD" | "SE" | "SG" | "SH" | "SI" | "SJ" | "SK" | "SL" | "SM" | "SN" | "SO" | "SR" | "SS" | "ST" | "SV" | "SX" | "SY" | "SZ" | "TC" | "TD" | "TF" | "TG" | "TH" | "TJ" | "TK" | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI" | "VN" | "VU" | "WF" | "WS" | "YE" | "YT" | "ZA" | "ZM" | "ZW";
+                depositor?: string;
+                /**
+                 * @description * `true` - true
+                 *     * `false` - false
+                 */
+                distributable?: "false" | "true";
+                isolation_source?: string;
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                /**
+                 * @description * `cz_vrat` - Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1
+                 *     * `cz_rat` - Risky agent (RAT), decree 474/2002 Sb., Annex 2
+                 *     * `dual_use` - Dual-use item, Regulation (EU) 2021/821, Annex I
+                 *     * `quarantine_pest` - Union quarantine pest, Regulation (EU) 2019/2072, Annex II
+                 *     * `gmo` - Genetically modified organism in contained use, act 78/2004 Sb.
+                 */
+                restriction?: "cz_rat" | "cz_vrat" | "dual_use" | "gmo" | "quarantine_pest";
+                /**
+                 * @description * `1` - 1
+                 *     * `2` - 2
+                 *     * `3` - 3
+                 *     * `4` - 4
+                 */
+                risk_group?: 1 | 2 | 3 | 4;
+                search?: string;
+                /**
+                 * @description * `pending` - Pending
+                 *     * `active` - Active
+                 *     * `restricted` - Restricted
+                 *     * `deaccessioned` - Deaccessioned
+                 */
+                status?: "active" | "deaccessioned" | "pending" | "restricted";
+                taxon?: string;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedListMatchOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_strains_reclassify_create: {
         parameters: {
             query?: never;
@@ -8583,7 +18458,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReclassifyInputRequest"];
-                "multipart/form-data": components["schemas"]["ReclassifyInputRequest"];
             };
         };
         responses: {
@@ -8595,7 +18469,7 @@ export interface operations {
                     "application/json": components["schemas"]["StrainDetailOutput"];
                 };
             };
-            /** @description Invalid input, an unknown taxon, a risk group 4 agent, or a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), on risk_group */
+            /** @description Invalid input, an unknown taxon, a risk group 4 agent, a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), or a raise of more than one step (risk_group_step_too_big), on risk_group */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8660,7 +18534,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RestrictionAddInputRequest"];
-                "multipart/form-data": components["schemas"]["RestrictionAddInputRequest"];
             };
         };
         responses: {
@@ -8672,7 +18545,7 @@ export interface operations {
                     "application/json": components["schemas"]["StrainDetailOutput"];
                 };
             };
-            /** @description Invalid input, an unknown taxon, a risk group 4 agent, or a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), on risk_group */
+            /** @description Invalid input, an unknown taxon, a risk group 4 agent, a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), or a raise of more than one step (risk_group_step_too_big), on risk_group */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8738,7 +18611,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EndProposeInputRequest"];
-                "multipart/form-data": components["schemas"]["EndProposeInputRequest"];
             };
         };
         responses: {
@@ -8824,7 +18696,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EndConfirmInputRequest"];
-                "multipart/form-data": components["schemas"]["EndConfirmInputRequest"];
             };
         };
         responses: {
@@ -8902,7 +18773,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EndWithdrawInputRequest"];
-                "multipart/form-data": components["schemas"]["EndWithdrawInputRequest"];
             };
         };
         responses: {
@@ -8987,7 +18857,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RiskGroupInputRequest"];
-                "multipart/form-data": components["schemas"]["RiskGroupInputRequest"];
             };
         };
         responses: {
@@ -8999,7 +18868,7 @@ export interface operations {
                     "application/json": components["schemas"]["StrainDetailOutput"];
                 };
             };
-            /** @description Invalid input, an unknown taxon, a risk group 4 agent, or a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), on risk_group */
+            /** @description Invalid input, an unknown taxon, a risk group 4 agent, a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), or a raise of more than one step (risk_group_step_too_big), on risk_group */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9032,8 +18901,595 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description reason_required; basis_required: the change names what the group rests on; risk_group_second_person_required: a lower group is proposed, not set; risk_group_not_lower: this is not a lower group, change it in one step */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_risk_group_proposal_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskGroupProposeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            /** @description Invalid input, an unknown taxon, a risk group 4 agent, a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), or a raise of more than one step (risk_group_step_too_big), on risk_group */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description strain_deaccessioned; risk_group_proposed: a proposal waits */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required; basis_required: the change names what the group rests on; risk_group_second_person_required: a lower group is proposed, not set; risk_group_not_lower: this is not a lower group, change it in one step */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_risk_group_proposal_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskGroupConfirmInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            /** @description Invalid input, an unknown taxon, a risk group 4 agent, a group above the cap of a box holding the strain's vials (risk_group_above_box_cap), or a raise of more than one step (risk_group_step_too_big), on risk_group */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description permission_denied: confirming is a manager's; confirm_own_risk_group: the caller proposed it, a different manager confirms */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description strain_deaccessioned; risk_group_not_proposed: no proposal is open; risk_group_proposal_changed: another proposal is open than the one named; risk_group_proposal_outdated: the strain's group changed since the proposal */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_risk_group_proposal_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskGroupWithdrawInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrainDetailOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description strain_deaccessioned; risk_group_not_proposed: no proposal is open; risk_group_proposal_changed: another proposal is open than the one named; risk_group_proposal_outdated: the strain's group changed since the proposal */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description lab_authorisation_required: the lab holds no valid permit for a restriction's kind; reason_required */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_strains_shipments_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description * `AD` - AD
+                 *     * `AE` - AE
+                 *     * `AF` - AF
+                 *     * `AG` - AG
+                 *     * `AI` - AI
+                 *     * `AL` - AL
+                 *     * `AM` - AM
+                 *     * `AO` - AO
+                 *     * `AQ` - AQ
+                 *     * `AR` - AR
+                 *     * `AS` - AS
+                 *     * `AT` - AT
+                 *     * `AU` - AU
+                 *     * `AW` - AW
+                 *     * `AX` - AX
+                 *     * `AZ` - AZ
+                 *     * `BA` - BA
+                 *     * `BB` - BB
+                 *     * `BD` - BD
+                 *     * `BE` - BE
+                 *     * `BF` - BF
+                 *     * `BG` - BG
+                 *     * `BH` - BH
+                 *     * `BI` - BI
+                 *     * `BJ` - BJ
+                 *     * `BL` - BL
+                 *     * `BM` - BM
+                 *     * `BN` - BN
+                 *     * `BO` - BO
+                 *     * `BQ` - BQ
+                 *     * `BR` - BR
+                 *     * `BS` - BS
+                 *     * `BT` - BT
+                 *     * `BV` - BV
+                 *     * `BW` - BW
+                 *     * `BY` - BY
+                 *     * `BZ` - BZ
+                 *     * `CA` - CA
+                 *     * `CC` - CC
+                 *     * `CD` - CD
+                 *     * `CF` - CF
+                 *     * `CG` - CG
+                 *     * `CH` - CH
+                 *     * `CI` - CI
+                 *     * `CK` - CK
+                 *     * `CL` - CL
+                 *     * `CM` - CM
+                 *     * `CN` - CN
+                 *     * `CO` - CO
+                 *     * `CR` - CR
+                 *     * `CU` - CU
+                 *     * `CV` - CV
+                 *     * `CW` - CW
+                 *     * `CX` - CX
+                 *     * `CY` - CY
+                 *     * `CZ` - CZ
+                 *     * `DE` - DE
+                 *     * `DJ` - DJ
+                 *     * `DK` - DK
+                 *     * `DM` - DM
+                 *     * `DO` - DO
+                 *     * `DZ` - DZ
+                 *     * `EC` - EC
+                 *     * `EE` - EE
+                 *     * `EG` - EG
+                 *     * `EH` - EH
+                 *     * `ER` - ER
+                 *     * `ES` - ES
+                 *     * `ET` - ET
+                 *     * `FI` - FI
+                 *     * `FJ` - FJ
+                 *     * `FK` - FK
+                 *     * `FM` - FM
+                 *     * `FO` - FO
+                 *     * `FR` - FR
+                 *     * `GA` - GA
+                 *     * `GB` - GB
+                 *     * `GD` - GD
+                 *     * `GE` - GE
+                 *     * `GF` - GF
+                 *     * `GG` - GG
+                 *     * `GH` - GH
+                 *     * `GI` - GI
+                 *     * `GL` - GL
+                 *     * `GM` - GM
+                 *     * `GN` - GN
+                 *     * `GP` - GP
+                 *     * `GQ` - GQ
+                 *     * `GR` - GR
+                 *     * `GS` - GS
+                 *     * `GT` - GT
+                 *     * `GU` - GU
+                 *     * `GW` - GW
+                 *     * `GY` - GY
+                 *     * `HK` - HK
+                 *     * `HM` - HM
+                 *     * `HN` - HN
+                 *     * `HR` - HR
+                 *     * `HT` - HT
+                 *     * `HU` - HU
+                 *     * `ID` - ID
+                 *     * `IE` - IE
+                 *     * `IL` - IL
+                 *     * `IM` - IM
+                 *     * `IN` - IN
+                 *     * `IO` - IO
+                 *     * `IQ` - IQ
+                 *     * `IR` - IR
+                 *     * `IS` - IS
+                 *     * `IT` - IT
+                 *     * `JE` - JE
+                 *     * `JM` - JM
+                 *     * `JO` - JO
+                 *     * `JP` - JP
+                 *     * `KE` - KE
+                 *     * `KG` - KG
+                 *     * `KH` - KH
+                 *     * `KI` - KI
+                 *     * `KM` - KM
+                 *     * `KN` - KN
+                 *     * `KP` - KP
+                 *     * `KR` - KR
+                 *     * `KW` - KW
+                 *     * `KY` - KY
+                 *     * `KZ` - KZ
+                 *     * `LA` - LA
+                 *     * `LB` - LB
+                 *     * `LC` - LC
+                 *     * `LI` - LI
+                 *     * `LK` - LK
+                 *     * `LR` - LR
+                 *     * `LS` - LS
+                 *     * `LT` - LT
+                 *     * `LU` - LU
+                 *     * `LV` - LV
+                 *     * `LY` - LY
+                 *     * `MA` - MA
+                 *     * `MC` - MC
+                 *     * `MD` - MD
+                 *     * `ME` - ME
+                 *     * `MF` - MF
+                 *     * `MG` - MG
+                 *     * `MH` - MH
+                 *     * `MK` - MK
+                 *     * `ML` - ML
+                 *     * `MM` - MM
+                 *     * `MN` - MN
+                 *     * `MO` - MO
+                 *     * `MP` - MP
+                 *     * `MQ` - MQ
+                 *     * `MR` - MR
+                 *     * `MS` - MS
+                 *     * `MT` - MT
+                 *     * `MU` - MU
+                 *     * `MV` - MV
+                 *     * `MW` - MW
+                 *     * `MX` - MX
+                 *     * `MY` - MY
+                 *     * `MZ` - MZ
+                 *     * `NA` - NA
+                 *     * `NC` - NC
+                 *     * `NE` - NE
+                 *     * `NF` - NF
+                 *     * `NG` - NG
+                 *     * `NI` - NI
+                 *     * `NL` - NL
+                 *     * `NO` - NO
+                 *     * `NP` - NP
+                 *     * `NR` - NR
+                 *     * `NU` - NU
+                 *     * `NZ` - NZ
+                 *     * `OM` - OM
+                 *     * `PA` - PA
+                 *     * `PE` - PE
+                 *     * `PF` - PF
+                 *     * `PG` - PG
+                 *     * `PH` - PH
+                 *     * `PK` - PK
+                 *     * `PL` - PL
+                 *     * `PM` - PM
+                 *     * `PN` - PN
+                 *     * `PR` - PR
+                 *     * `PS` - PS
+                 *     * `PT` - PT
+                 *     * `PW` - PW
+                 *     * `PY` - PY
+                 *     * `QA` - QA
+                 *     * `RE` - RE
+                 *     * `RO` - RO
+                 *     * `RS` - RS
+                 *     * `RU` - RU
+                 *     * `RW` - RW
+                 *     * `SA` - SA
+                 *     * `SB` - SB
+                 *     * `SC` - SC
+                 *     * `SD` - SD
+                 *     * `SE` - SE
+                 *     * `SG` - SG
+                 *     * `SH` - SH
+                 *     * `SI` - SI
+                 *     * `SJ` - SJ
+                 *     * `SK` - SK
+                 *     * `SL` - SL
+                 *     * `SM` - SM
+                 *     * `SN` - SN
+                 *     * `SO` - SO
+                 *     * `SR` - SR
+                 *     * `SS` - SS
+                 *     * `ST` - ST
+                 *     * `SV` - SV
+                 *     * `SX` - SX
+                 *     * `SY` - SY
+                 *     * `SZ` - SZ
+                 *     * `TC` - TC
+                 *     * `TD` - TD
+                 *     * `TF` - TF
+                 *     * `TG` - TG
+                 *     * `TH` - TH
+                 *     * `TJ` - TJ
+                 *     * `TK` - TK
+                 *     * `TL` - TL
+                 *     * `TM` - TM
+                 *     * `TN` - TN
+                 *     * `TO` - TO
+                 *     * `TR` - TR
+                 *     * `TT` - TT
+                 *     * `TV` - TV
+                 *     * `TW` - TW
+                 *     * `TZ` - TZ
+                 *     * `UA` - UA
+                 *     * `UG` - UG
+                 *     * `UM` - UM
+                 *     * `US` - US
+                 *     * `UY` - UY
+                 *     * `UZ` - UZ
+                 *     * `VA` - VA
+                 *     * `VC` - VC
+                 *     * `VE` - VE
+                 *     * `VG` - VG
+                 *     * `VI` - VI
+                 *     * `VN` - VN
+                 *     * `VU` - VU
+                 *     * `WF` - WF
+                 *     * `WS` - WS
+                 *     * `YE` - YE
+                 *     * `YT` - YT
+                 *     * `ZA` - ZA
+                 *     * `ZM` - ZM
+                 *     * `ZW` - ZW
+                 */
+                country?: "AD" | "AE" | "AF" | "AG" | "AI" | "AL" | "AM" | "AO" | "AQ" | "AR" | "AS" | "AT" | "AU" | "AW" | "AX" | "AZ" | "BA" | "BB" | "BD" | "BE" | "BF" | "BG" | "BH" | "BI" | "BJ" | "BL" | "BM" | "BN" | "BO" | "BQ" | "BR" | "BS" | "BT" | "BV" | "BW" | "BY" | "BZ" | "CA" | "CC" | "CD" | "CF" | "CG" | "CH" | "CI" | "CK" | "CL" | "CM" | "CN" | "CO" | "CR" | "CU" | "CV" | "CW" | "CX" | "CY" | "CZ" | "DE" | "DJ" | "DK" | "DM" | "DO" | "DZ" | "EC" | "EE" | "EG" | "EH" | "ER" | "ES" | "ET" | "FI" | "FJ" | "FK" | "FM" | "FO" | "FR" | "GA" | "GB" | "GD" | "GE" | "GF" | "GG" | "GH" | "GI" | "GL" | "GM" | "GN" | "GP" | "GQ" | "GR" | "GS" | "GT" | "GU" | "GW" | "GY" | "HK" | "HM" | "HN" | "HR" | "HT" | "HU" | "ID" | "IE" | "IL" | "IM" | "IN" | "IO" | "IQ" | "IR" | "IS" | "IT" | "JE" | "JM" | "JO" | "JP" | "KE" | "KG" | "KH" | "KI" | "KM" | "KN" | "KP" | "KR" | "KW" | "KY" | "KZ" | "LA" | "LB" | "LC" | "LI" | "LK" | "LR" | "LS" | "LT" | "LU" | "LV" | "LY" | "MA" | "MC" | "MD" | "ME" | "MF" | "MG" | "MH" | "MK" | "ML" | "MM" | "MN" | "MO" | "MP" | "MQ" | "MR" | "MS" | "MT" | "MU" | "MV" | "MW" | "MX" | "MY" | "MZ" | "NA" | "NC" | "NE" | "NF" | "NG" | "NI" | "NL" | "NO" | "NP" | "NR" | "NU" | "NZ" | "OM" | "PA" | "PE" | "PF" | "PG" | "PH" | "PK" | "PL" | "PM" | "PN" | "PR" | "PS" | "PT" | "PW" | "PY" | "QA" | "RE" | "RO" | "RS" | "RU" | "RW" | "SA" | "SB" | "SC" | "SD" | "SE" | "SG" | "SH" | "SI" | "SJ" | "SK" | "SL" | "SM" | "SN" | "SO" | "SR" | "SS" | "ST" | "SV" | "SX" | "SY" | "SZ" | "TC" | "TD" | "TF" | "TG" | "TH" | "TJ" | "TK" | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI" | "VN" | "VU" | "WF" | "WS" | "YE" | "YT" | "ZA" | "ZM" | "ZW";
+                depositor?: string;
+                /**
+                 * @description * `true` - true
+                 *     * `false` - false
+                 */
+                distributable?: "false" | "true";
+                isolation_source?: string;
+                /** @description At most 200 */
+                limit?: number;
+                offset?: number;
+                /**
+                 * @description * `cz_vrat` - Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1
+                 *     * `cz_rat` - Risky agent (RAT), decree 474/2002 Sb., Annex 2
+                 *     * `dual_use` - Dual-use item, Regulation (EU) 2021/821, Annex I
+                 *     * `quarantine_pest` - Union quarantine pest, Regulation (EU) 2019/2072, Annex II
+                 *     * `gmo` - Genetically modified organism in contained use, act 78/2004 Sb.
+                 */
+                restriction?: "cz_rat" | "cz_vrat" | "dual_use" | "gmo" | "quarantine_pest";
+                /**
+                 * @description * `1` - 1
+                 *     * `2` - 2
+                 *     * `3` - 3
+                 *     * `4` - 4
+                 */
+                risk_group?: 1 | 2 | 3 | 4;
+                search?: string;
+                /**
+                 * @description * `pending` - Pending
+                 *     * `active` - Active
+                 *     * `restricted` - Restricted
+                 *     * `deaccessioned` - Deaccessioned
+                 */
+                status?: "active" | "deaccessioned" | "pending" | "restricted";
+                taxon?: string;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStrainShipmentOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9105,6 +19561,612 @@ export interface operations {
             };
         };
     };
+    labs_strains_list_disagreements_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description * `AD` - AD
+                 *     * `AE` - AE
+                 *     * `AF` - AF
+                 *     * `AG` - AG
+                 *     * `AI` - AI
+                 *     * `AL` - AL
+                 *     * `AM` - AM
+                 *     * `AO` - AO
+                 *     * `AQ` - AQ
+                 *     * `AR` - AR
+                 *     * `AS` - AS
+                 *     * `AT` - AT
+                 *     * `AU` - AU
+                 *     * `AW` - AW
+                 *     * `AX` - AX
+                 *     * `AZ` - AZ
+                 *     * `BA` - BA
+                 *     * `BB` - BB
+                 *     * `BD` - BD
+                 *     * `BE` - BE
+                 *     * `BF` - BF
+                 *     * `BG` - BG
+                 *     * `BH` - BH
+                 *     * `BI` - BI
+                 *     * `BJ` - BJ
+                 *     * `BL` - BL
+                 *     * `BM` - BM
+                 *     * `BN` - BN
+                 *     * `BO` - BO
+                 *     * `BQ` - BQ
+                 *     * `BR` - BR
+                 *     * `BS` - BS
+                 *     * `BT` - BT
+                 *     * `BV` - BV
+                 *     * `BW` - BW
+                 *     * `BY` - BY
+                 *     * `BZ` - BZ
+                 *     * `CA` - CA
+                 *     * `CC` - CC
+                 *     * `CD` - CD
+                 *     * `CF` - CF
+                 *     * `CG` - CG
+                 *     * `CH` - CH
+                 *     * `CI` - CI
+                 *     * `CK` - CK
+                 *     * `CL` - CL
+                 *     * `CM` - CM
+                 *     * `CN` - CN
+                 *     * `CO` - CO
+                 *     * `CR` - CR
+                 *     * `CU` - CU
+                 *     * `CV` - CV
+                 *     * `CW` - CW
+                 *     * `CX` - CX
+                 *     * `CY` - CY
+                 *     * `CZ` - CZ
+                 *     * `DE` - DE
+                 *     * `DJ` - DJ
+                 *     * `DK` - DK
+                 *     * `DM` - DM
+                 *     * `DO` - DO
+                 *     * `DZ` - DZ
+                 *     * `EC` - EC
+                 *     * `EE` - EE
+                 *     * `EG` - EG
+                 *     * `EH` - EH
+                 *     * `ER` - ER
+                 *     * `ES` - ES
+                 *     * `ET` - ET
+                 *     * `FI` - FI
+                 *     * `FJ` - FJ
+                 *     * `FK` - FK
+                 *     * `FM` - FM
+                 *     * `FO` - FO
+                 *     * `FR` - FR
+                 *     * `GA` - GA
+                 *     * `GB` - GB
+                 *     * `GD` - GD
+                 *     * `GE` - GE
+                 *     * `GF` - GF
+                 *     * `GG` - GG
+                 *     * `GH` - GH
+                 *     * `GI` - GI
+                 *     * `GL` - GL
+                 *     * `GM` - GM
+                 *     * `GN` - GN
+                 *     * `GP` - GP
+                 *     * `GQ` - GQ
+                 *     * `GR` - GR
+                 *     * `GS` - GS
+                 *     * `GT` - GT
+                 *     * `GU` - GU
+                 *     * `GW` - GW
+                 *     * `GY` - GY
+                 *     * `HK` - HK
+                 *     * `HM` - HM
+                 *     * `HN` - HN
+                 *     * `HR` - HR
+                 *     * `HT` - HT
+                 *     * `HU` - HU
+                 *     * `ID` - ID
+                 *     * `IE` - IE
+                 *     * `IL` - IL
+                 *     * `IM` - IM
+                 *     * `IN` - IN
+                 *     * `IO` - IO
+                 *     * `IQ` - IQ
+                 *     * `IR` - IR
+                 *     * `IS` - IS
+                 *     * `IT` - IT
+                 *     * `JE` - JE
+                 *     * `JM` - JM
+                 *     * `JO` - JO
+                 *     * `JP` - JP
+                 *     * `KE` - KE
+                 *     * `KG` - KG
+                 *     * `KH` - KH
+                 *     * `KI` - KI
+                 *     * `KM` - KM
+                 *     * `KN` - KN
+                 *     * `KP` - KP
+                 *     * `KR` - KR
+                 *     * `KW` - KW
+                 *     * `KY` - KY
+                 *     * `KZ` - KZ
+                 *     * `LA` - LA
+                 *     * `LB` - LB
+                 *     * `LC` - LC
+                 *     * `LI` - LI
+                 *     * `LK` - LK
+                 *     * `LR` - LR
+                 *     * `LS` - LS
+                 *     * `LT` - LT
+                 *     * `LU` - LU
+                 *     * `LV` - LV
+                 *     * `LY` - LY
+                 *     * `MA` - MA
+                 *     * `MC` - MC
+                 *     * `MD` - MD
+                 *     * `ME` - ME
+                 *     * `MF` - MF
+                 *     * `MG` - MG
+                 *     * `MH` - MH
+                 *     * `MK` - MK
+                 *     * `ML` - ML
+                 *     * `MM` - MM
+                 *     * `MN` - MN
+                 *     * `MO` - MO
+                 *     * `MP` - MP
+                 *     * `MQ` - MQ
+                 *     * `MR` - MR
+                 *     * `MS` - MS
+                 *     * `MT` - MT
+                 *     * `MU` - MU
+                 *     * `MV` - MV
+                 *     * `MW` - MW
+                 *     * `MX` - MX
+                 *     * `MY` - MY
+                 *     * `MZ` - MZ
+                 *     * `NA` - NA
+                 *     * `NC` - NC
+                 *     * `NE` - NE
+                 *     * `NF` - NF
+                 *     * `NG` - NG
+                 *     * `NI` - NI
+                 *     * `NL` - NL
+                 *     * `NO` - NO
+                 *     * `NP` - NP
+                 *     * `NR` - NR
+                 *     * `NU` - NU
+                 *     * `NZ` - NZ
+                 *     * `OM` - OM
+                 *     * `PA` - PA
+                 *     * `PE` - PE
+                 *     * `PF` - PF
+                 *     * `PG` - PG
+                 *     * `PH` - PH
+                 *     * `PK` - PK
+                 *     * `PL` - PL
+                 *     * `PM` - PM
+                 *     * `PN` - PN
+                 *     * `PR` - PR
+                 *     * `PS` - PS
+                 *     * `PT` - PT
+                 *     * `PW` - PW
+                 *     * `PY` - PY
+                 *     * `QA` - QA
+                 *     * `RE` - RE
+                 *     * `RO` - RO
+                 *     * `RS` - RS
+                 *     * `RU` - RU
+                 *     * `RW` - RW
+                 *     * `SA` - SA
+                 *     * `SB` - SB
+                 *     * `SC` - SC
+                 *     * `SD` - SD
+                 *     * `SE` - SE
+                 *     * `SG` - SG
+                 *     * `SH` - SH
+                 *     * `SI` - SI
+                 *     * `SJ` - SJ
+                 *     * `SK` - SK
+                 *     * `SL` - SL
+                 *     * `SM` - SM
+                 *     * `SN` - SN
+                 *     * `SO` - SO
+                 *     * `SR` - SR
+                 *     * `SS` - SS
+                 *     * `ST` - ST
+                 *     * `SV` - SV
+                 *     * `SX` - SX
+                 *     * `SY` - SY
+                 *     * `SZ` - SZ
+                 *     * `TC` - TC
+                 *     * `TD` - TD
+                 *     * `TF` - TF
+                 *     * `TG` - TG
+                 *     * `TH` - TH
+                 *     * `TJ` - TJ
+                 *     * `TK` - TK
+                 *     * `TL` - TL
+                 *     * `TM` - TM
+                 *     * `TN` - TN
+                 *     * `TO` - TO
+                 *     * `TR` - TR
+                 *     * `TT` - TT
+                 *     * `TV` - TV
+                 *     * `TW` - TW
+                 *     * `TZ` - TZ
+                 *     * `UA` - UA
+                 *     * `UG` - UG
+                 *     * `UM` - UM
+                 *     * `US` - US
+                 *     * `UY` - UY
+                 *     * `UZ` - UZ
+                 *     * `VA` - VA
+                 *     * `VC` - VC
+                 *     * `VE` - VE
+                 *     * `VG` - VG
+                 *     * `VI` - VI
+                 *     * `VN` - VN
+                 *     * `VU` - VU
+                 *     * `WF` - WF
+                 *     * `WS` - WS
+                 *     * `YE` - YE
+                 *     * `YT` - YT
+                 *     * `ZA` - ZA
+                 *     * `ZM` - ZM
+                 *     * `ZW` - ZW
+                 */
+                country?: "AD" | "AE" | "AF" | "AG" | "AI" | "AL" | "AM" | "AO" | "AQ" | "AR" | "AS" | "AT" | "AU" | "AW" | "AX" | "AZ" | "BA" | "BB" | "BD" | "BE" | "BF" | "BG" | "BH" | "BI" | "BJ" | "BL" | "BM" | "BN" | "BO" | "BQ" | "BR" | "BS" | "BT" | "BV" | "BW" | "BY" | "BZ" | "CA" | "CC" | "CD" | "CF" | "CG" | "CH" | "CI" | "CK" | "CL" | "CM" | "CN" | "CO" | "CR" | "CU" | "CV" | "CW" | "CX" | "CY" | "CZ" | "DE" | "DJ" | "DK" | "DM" | "DO" | "DZ" | "EC" | "EE" | "EG" | "EH" | "ER" | "ES" | "ET" | "FI" | "FJ" | "FK" | "FM" | "FO" | "FR" | "GA" | "GB" | "GD" | "GE" | "GF" | "GG" | "GH" | "GI" | "GL" | "GM" | "GN" | "GP" | "GQ" | "GR" | "GS" | "GT" | "GU" | "GW" | "GY" | "HK" | "HM" | "HN" | "HR" | "HT" | "HU" | "ID" | "IE" | "IL" | "IM" | "IN" | "IO" | "IQ" | "IR" | "IS" | "IT" | "JE" | "JM" | "JO" | "JP" | "KE" | "KG" | "KH" | "KI" | "KM" | "KN" | "KP" | "KR" | "KW" | "KY" | "KZ" | "LA" | "LB" | "LC" | "LI" | "LK" | "LR" | "LS" | "LT" | "LU" | "LV" | "LY" | "MA" | "MC" | "MD" | "ME" | "MF" | "MG" | "MH" | "MK" | "ML" | "MM" | "MN" | "MO" | "MP" | "MQ" | "MR" | "MS" | "MT" | "MU" | "MV" | "MW" | "MX" | "MY" | "MZ" | "NA" | "NC" | "NE" | "NF" | "NG" | "NI" | "NL" | "NO" | "NP" | "NR" | "NU" | "NZ" | "OM" | "PA" | "PE" | "PF" | "PG" | "PH" | "PK" | "PL" | "PM" | "PN" | "PR" | "PS" | "PT" | "PW" | "PY" | "QA" | "RE" | "RO" | "RS" | "RU" | "RW" | "SA" | "SB" | "SC" | "SD" | "SE" | "SG" | "SH" | "SI" | "SJ" | "SK" | "SL" | "SM" | "SN" | "SO" | "SR" | "SS" | "ST" | "SV" | "SX" | "SY" | "SZ" | "TC" | "TD" | "TF" | "TG" | "TH" | "TJ" | "TK" | "TL" | "TM" | "TN" | "TO" | "TR" | "TT" | "TV" | "TW" | "TZ" | "UA" | "UG" | "UM" | "US" | "UY" | "UZ" | "VA" | "VC" | "VE" | "VG" | "VI" | "VN" | "VU" | "WF" | "WS" | "YE" | "YT" | "ZA" | "ZM" | "ZW";
+                depositor?: string;
+                /**
+                 * @description * `true` - true
+                 *     * `false` - false
+                 */
+                distributable?: "false" | "true";
+                isolation_source?: string;
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                /**
+                 * @description * `cz_vrat` - Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1
+                 *     * `cz_rat` - Risky agent (RAT), decree 474/2002 Sb., Annex 2
+                 *     * `dual_use` - Dual-use item, Regulation (EU) 2021/821, Annex I
+                 *     * `quarantine_pest` - Union quarantine pest, Regulation (EU) 2019/2072, Annex II
+                 *     * `gmo` - Genetically modified organism in contained use, act 78/2004 Sb.
+                 */
+                restriction?: "cz_rat" | "cz_vrat" | "dual_use" | "gmo" | "quarantine_pest";
+                /**
+                 * @description * `1` - 1
+                 *     * `2` - 2
+                 *     * `3` - 3
+                 *     * `4` - 4
+                 */
+                risk_group?: 1 | 2 | 3 | 4;
+                search?: string;
+                /**
+                 * @description * `pending` - Pending
+                 *     * `active` - Active
+                 *     * `restricted` - Restricted
+                 *     * `deaccessioned` - Deaccessioned
+                 */
+                status?: "active" | "deaccessioned" | "pending" | "restricted";
+                taxon?: string;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedListDisagreementOutputList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_trainings_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_trainings_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingOutput"];
+                };
+            };
+            /** @description An unknown user or one who is not a member (invalid_user), or a field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description training_required: no VRAT security training from the last year (#330); name_missing; a reason missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_trainings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_trainings_withdraw_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingWithdrawInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description training_withdrawn: withdrawn already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_vials_list: {
         parameters: {
             query?: {
@@ -9114,6 +20176,18 @@ export interface operations {
                 limit?: number;
                 /** @description The initial index from which to return the results. */
                 offset?: number;
+                /**
+                 * @description * `available` - Available
+                 *     * `reserved` - Reserved
+                 *     * `consumed` - Consumed
+                 *     * `quarantined` - Quarantined
+                 *     * `to_destroy` - To destroy
+                 *     * `destroyed` - Destroyed
+                 *     * `lost` - Lost
+                 *     * `distributed` - Distributed
+                 *     * `entered_in_error` - Entered in error
+                 */
+                status?: "available" | "consumed" | "destroyed" | "distributed" | "entered_in_error" | "lost" | "quarantined" | "reserved" | "to_destroy";
                 strain?: string;
                 vial?: string;
             };
@@ -9234,7 +20308,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BarcodeInputRequest"];
-                "multipart/form-data": components["schemas"]["BarcodeInputRequest"];
             };
         };
         responses: {
@@ -9289,6 +20362,176 @@ export interface operations {
             };
         };
     };
+    labs_vials_escape_notice_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscapeNoticeInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VialOutput"];
+                };
+            };
+            /** @description Invalid input on a field: a reference left empty, a day in the future or before the loss */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vial_not_lost: the vial was found; loss_changed: found and lost again since it was read; escape_not_due: its strain was not of this authority's kind when it was lost; escape_notified: this notice is recorded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_vials_loss_report_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LossReportInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VialOutput"];
+                };
+            };
+            /** @description Invalid input on a field: a reference left empty, a day in the future or before the loss */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vial_not_lost: the vial was found; loss_changed: found and lost again since it was read; loss_not_reportable: its strain was not a VRAT or RAT when it was lost; loss_reported: this loss's report is recorded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_vials_place_create: {
         parameters: {
             query?: never;
@@ -9302,7 +20545,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PlaceInputRequest"];
-                "multipart/form-data": components["schemas"]["PlaceInputRequest"];
             };
         };
         responses: {
@@ -9439,7 +20681,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GrowthOverrideInputRequest"];
+            };
+        };
         responses: {
             201: {
                 headers: {
@@ -9514,7 +20760,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VialStatusInputRequest"];
-                "multipart/form-data": components["schemas"]["VialStatusInputRequest"];
             };
         };
         responses: {
@@ -9526,7 +20771,7 @@ export interface operations {
                     "application/json": components["schemas"]["VialOutput"];
                 };
             };
-            /** @description Invalid input on a field: an unknown passage or box, a box that may not take the strain (not_a_box, unit_not_active, risk_group_above_cap), a full box (box_full), a position outside the box (outside_box), a date in the future, a state that cannot follow */
+            /** @description Invalid input on a field. On the status: transition_not_allowed, a state that cannot follow; vial_has_history, entered in error after a change; strain_material_destroyed, the strain was deaccessioned with its material destroyed and its vials go only to destruction. A vial is destroyed only through a destruction record (#160) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9578,6 +20823,274 @@ export interface operations {
             };
         };
     };
+    labs_vrat_access_list: {
+        parameters: {
+            query?: {
+                /** @description The list of one workplace (#329). */
+                workplace?: string;
+            };
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VratAccessOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_vrat_access_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VratAccessInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VratAccessOutput"];
+                };
+            };
+            /** @description An unknown or inactive user, or one who is not a member (invalid_user), on the workplace's list already (already_on_list), or a workplace of another lab (invalid_workplace) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description training_required: no VRAT security training from the last year (#330); name_missing; a reason missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_vrat_access_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VratAccessOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_vrat_access_end_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VratAccessEndInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vrat_access_ended: ended already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description reason_required */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_retrieve: {
         parameters: {
             query?: never;
@@ -9595,6 +21108,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_reveals_list: {
+        parameters: {
+            query?: {
+                /** @description At most 200 */
+                limit?: number;
+                offset?: number;
+                /** @description The public id of a user */
+                person?: string;
+                /** @description From this Czech day on */
+                since?: string;
+                /** @description Up to this Czech day, included */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRevealLogEntryList"];
                 };
             };
             401: {

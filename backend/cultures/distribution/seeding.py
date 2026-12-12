@@ -45,6 +45,24 @@ SEED_SHIPMENT = services.ShipmentInput(
     carrier="Example Courier (invented example)",
     tracking_number="DEV0000001CZ",
 )
+# A request with a pathogen in it cannot be exempt as non-pathogenic: it travels as UN 3373.
+SEED_SHIPMENT_CATEGORY_B = services.ShipmentInput(
+    transport_class=TransportClass.UN3373,
+    classification_basis=ClassificationBasis.PROFESSIONAL_JUDGEMENT,
+    basis_note="A group 2 agent, so the shipper does not claim the exemption (invented example).",
+    packing_instruction=PackingInstruction.P650,
+    responsible=services.ContactInput("Invented Responsible Person", phone="+420 555 000 111"),
+    carrier="Example Courier (invented example)",
+    tracking_number="DEV0000002CZ",
+)
+
+
+def _package_for(made: DistributionRequest) -> services.ShipmentInput:
+    pathogen = any(
+        line.strain.risk_group >= 2  # noqa: PLR2004
+        for line in made.lines.select_related("strain")
+    )
+    return SEED_SHIPMENT_CATEGORY_B if pathogen else SEED_SHIPMENT
 
 
 @dataclass(frozen=True)
@@ -60,6 +78,9 @@ class SeedPermit:
     sendings_allowed: int | None = None
     gmo_category: int | None = None
     risk_group: int | None = None
+    # A Letter of Authority's endorsement by the member state of origin (R-DIST-15).
+    endorsement_reference: str = ""
+    endorsed_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -130,11 +151,61 @@ def requester(access: Access, lab: Lab, data: SeedRequester) -> Requester:
                 quantity_allowed=permit.quantity_allowed,
                 sendings_allowed=permit.sendings_allowed,
                 gmo_category=permit.gmo_category,
+                endorsement_reference=permit.endorsement_reference,
+                endorsed_on=permit.endorsed_on,
                 risk_group=permit.risk_group,
                 document=services.DocumentInput(INVENTED_PDF),
             ),
         )
     return found
+
+
+def _seeded_request(lab: Lab, data: SeedRequest) -> DistributionRequest | None:
+    """The request this seed entry already made, found by its end use. A renewing entry looks
+    only for an approved one, so a cancelled run is made again."""
+    same = DistributionRequest.objects.filter(lab=lab, end_use=data.end_use)
+    if data.renew:
+        same = same.filter(status=RequestStatus.APPROVED)
+    return same.order_by("-pk").first()
+
+
+def _accept_mtas(access: Access, made: DistributionRequest) -> None:
+    """One acceptance per MTA version the request's lines are pinned to."""
+    for mta_id in sorted({line.mta_id for line in made.lines.all() if line.mta_id}):
+        services.acceptance_record(
+            access=access,
+            request=made,
+            data=services.AcceptanceInput(
+                mta_id=mta_id,
+                signer=services.ContactInput("Invented Signatory", "signatory@example.org"),
+                signer_role=SignerRole.HEAD_OF_INSTITUTION,
+                authorised_signatory=True,
+                accepted_on=date(2026, 10, 2),
+                document=services.DocumentInput(INVENTED_PDF),
+            ),
+        )
+
+
+def _ship(
+    access: Access,
+    made: DistributionRequest,
+    *,
+    shipper: Access | None,
+    confirmer: Access | None,
+) -> DistributionRequest:
+    """Ships the request: in one step, or prepared by the shipper and confirmed by the second
+    person when the entry names a confirmer."""
+    if confirmer is None:
+        return services.request_ship(
+            access=shipper or access, request=made, data=_package_for(made)
+        )
+    made = services.request_prepare_shipment(
+        access=shipper or access, request=made, data=_package_for(made)
+    )
+    prepared = made.preparations.get(withdrawn_at__isnull=True)
+    return services.request_confirm_shipment(
+        access=confirmer, request=made, preparation=prepared.public_id
+    )
 
 
 def request(
@@ -146,10 +217,7 @@ def request(
     shipper: Access | None = None,
     confirmer: Access | None = None,
 ) -> DistributionRequest:
-    same = DistributionRequest.objects.filter(lab=lab, end_use=data.end_use)
-    if data.renew:
-        same = same.filter(status=RequestStatus.APPROVED)
-    found = same.order_by("-pk").first()
+    found = _seeded_request(lab, data)
     if found is not None:
         return found
     made = services.request_submit(
@@ -164,29 +232,9 @@ def request(
         ),
     )
     if data.accept:
-        for mta_id in sorted({line.mta_id for line in made.lines.all() if line.mta_id}):
-            services.acceptance_record(
-                access=access,
-                request=made,
-                data=services.AcceptanceInput(
-                    mta_id=mta_id,
-                    signer=services.ContactInput("Invented Signatory", "signatory@example.org"),
-                    signer_role=SignerRole.HEAD_OF_INSTITUTION,
-                    authorised_signatory=True,
-                    accepted_on=date(2026, 10, 2),
-                    document=services.DocumentInput(INVENTED_PDF),
-                ),
-            )
+        _accept_mtas(access, made)
     if data.approve:
         made = services.request_approve(access=approver or access, request=made, reason=data.reason)
-    if data.ship and confirmer is None:
-        made = services.request_ship(access=shipper or access, request=made, data=SEED_SHIPMENT)
-    elif data.ship and confirmer is not None:
-        made = services.request_prepare_shipment(
-            access=shipper or access, request=made, data=SEED_SHIPMENT
-        )
-        prepared = made.preparations.get(withdrawn_at__isnull=True)
-        made = services.request_confirm_shipment(
-            access=confirmer, request=made, preparation=prepared.public_id
-        )
+    if data.ship:
+        made = _ship(access, made, shipper=shipper, confirmer=confirmer)
     return made

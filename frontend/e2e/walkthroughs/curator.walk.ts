@@ -1,5 +1,27 @@
 import { expect, test } from '@playwright/test'
-import { RUN, Walk, acceptedStrain, api, batch, batchOf, freezerWithBoxes, labId, openLab, openTab, openWaiting, openUnit, strainAction, passAll, receivedDeposit, release, searchStrain, setupAs, supplyStrain } from './walk.js'
+import {
+  RISK_GROUP_BASIS,
+  RUN,
+  Walk,
+  acceptedStrain,
+  api,
+  batch,
+  batchOf,
+  freezerWithBoxes,
+  labId,
+  openLab,
+  openStrains,
+  openTab,
+  openWaiting,
+  openUnit,
+  strainAction,
+  passAll,
+  receivedDeposit,
+  release,
+  searchStrain,
+  setupAs,
+  supplyStrain,
+} from './walk.js'
 
 // A curator of Bacteriology (seed_dev): intake, identification, storage and the strain's record.
 const LAB = 'Bacteriology'
@@ -14,6 +36,8 @@ test('C1 receive a deposit and record its terms', async ({ browser }, info) => {
   const form = w.page.getByRole('form', { name: 'Receive a deposit' })
   await w.type(form.getByRole('combobox', { name: 'Depositor' }), 'Vzor')
   await w.click(w.page.getByRole('option', { name: /Jana Vzorová/ }))
+  // #172: where it was sent from, required.
+  await w.choose(form.getByRole('combobox', { name: 'Sent from' }), 'Czechia')
   await w.type(form.getByRole('textbox', { name: 'Name as received' }), name)
   await w.type(form.getByRole('textbox', { name: 'Passages stated by the depositor' }), '2')
   const uses = form.getByRole('group', { name: 'Uses' }).getByRole('combobox')
@@ -45,6 +69,8 @@ test('C2 check a deposit and accept it as a strain', async ({ browser }, info) =
   await w.click(w.page.getByRole('option', { name: /^Bacillus subtilis/ }))
   await w.type(form.getByRole('textbox', { name: 'Identification method' }), '16S rRNA gene sequence')
   await w.choose(form.getByRole('combobox', { name: 'Risk group' }), '1')
+  // #169: the accession says what the group rests on, as every later change of it does.
+  await w.type(form.getByRole('textbox', { name: 'Risk group basis' }), RISK_GROUP_BASIS)
   await w.type(form.getByRole('textbox', { name: 'Isolation source' }), 'Garden soil')
   await w.click(form.getByRole('button', { name: 'Accept and add the strain' }))
   const strain = w.page.getByRole('link', { name: /^BAC \d+$/ })
@@ -52,6 +78,7 @@ test('C2 check a deposit and accept it as a strain', async ({ browser }, info) =
   await w.click(strain)
   await expect(w.page.getByRole('heading', { level: 1, name: /^BAC \d+$/ })).toBeVisible()
   w.note('The check itself (purity plate, identity) is a button press, and its results have no place but the identification method text', '#17')
+  w.note('The basis of the risk group is required here: the annex of 361/2007 Sb. says an agent it does not list is not thereby group 1', '#169')
   await w.done()
 })
 
@@ -66,7 +93,9 @@ test('C3 see what waits for me today', async ({ browser }, info) => {
     await w.read(waiting.getByRole('region', { name: new RegExp(`^${group} \\(\\d+\\)$`) }))
   }
   await w.shot('home-waiting')
-  w.note('Everything waits in one list on Home, but in groups by kind, not by what is most urgent: a manager-only request and an expiring permit sit in their own groups')
+  w.note(
+    'Everything waits in one list on Home, but in groups by kind, not by what is most urgent: a manager-only request and an expiring permit sit in their own groups',
+  )
   await w.done()
 })
 
@@ -93,29 +122,35 @@ test('C4 reclassify a strain after a new identification', async ({ browser }, in
 test('C5 find the strains that came from one depositor', async ({ browser }, info) => {
   const w = await Walk.as(browser, info, 'bac-curator', curator('C5', 'Find the strains that came from one depositor'))
   await w.start()
-  await openLab(w, LAB)
-  await w.click(w.page.getByRole('navigation', { name: 'Lab sections' }).getByRole('link', { name: 'Deposits' }))
-  await w.choose(w.page.getByRole('combobox', { name: 'Status' }), 'Accepted')
-  await w.type(w.page.getByRole('searchbox', { name: 'Name, depositor or number' }), 'Vzorová')
-  await w.press('Enter')
-  await expect(w.page.getByRole('table', { name: 'Deposits' }).getByRole('link', { name: /^BAC \d+$/ }).first()).toBeVisible()
-  w.look(2)
-  w.note('Only through the deposit list: the strain list has no depositor filter and the strain page does not name its deposit')
+  await openStrains(w, LAB)
+  // The strain list's depositor filter (#84), then a strain's link to its deposit (#154).
+  const filters = w.page.getByRole('form', { name: 'Filter strains' })
+  await w.type(filters.getByRole('combobox', { name: 'Depositor' }), 'Vzor')
+  await w.click(w.page.getByRole('option', { name: /Jana Vzorová/ }))
+  // seed_dev: DEP-1 of Jana Vzorová was accepted as a Bacillus subtilis 168 strain in Bacteriology.
+  const row = w.page.getByRole('table', { name: 'Strains' }).getByRole('row', { name: /Bacillus subtilis 168 DEP-1/ })
+  w.look()
+  await w.click(row.getByRole('link', { name: /^BAC \d+$/ }))
+  const deposit = w.page.getByRole('link', { name: 'Deposit Bacillus subtilis 168 DEP-1', exact: true })
+  w.look()
+  await w.click(deposit)
+  await expect(w.page.getByRole('heading', { level: 1, name: 'Deposit Bacillus subtilis 168 DEP-1' })).toBeVisible()
   await w.done()
 })
 
 test('C6 see what happened to a strain: its risk group and restriction changes', async ({ browser }, info) => {
   const w = await Walk.as(browser, info, 'bac-curator', curator('C6', 'See what happened to a strain (risk group, restrictions)'))
   await w.start()
-  // seed_dev: BAC 27 is the Mockia vulgaris strain with the reassessment in its history. BAC 30 is a later deposit of the same taxon.
-  await searchStrain(w, 'BAC 27')
+  // seed_dev: BAC 16 is the E. coli lab stock with the reassessment in its history.
+  await searchStrain(w, 'BAC 16')
   await openTab(w, 'History')
-  // seed_dev: the risk group went from 2 to 1 with a reason, and a restriction ended.
+  // seed_dev: the risk group went from 2 to 1 by two people (#174), and a restriction ended.
   const history = w.page.getByRole('list', { name: 'History, newest first' })
-  await expect(history.getByRole('listitem').filter({ hasText: 'changed the risk group of BAC 27' })).toHaveCount(1)
+  await expect(history.getByRole('listitem').filter({ hasText: 'changed the risk group of BAC 16' })).toHaveCount(1)
+  await expect(history.getByRole('listitem').filter({ hasText: 'proposed to lower the risk group of BAC 16' })).toHaveCount(1)
   await w.read(history)
   await w.shot('strain-history')
-  w.note('The line says the risk group changed, not from what to what or why: the reason stays in the audit trail', '#19')
+  w.note('The line says the risk group changed, not from what to what or why: the reason and the basis stay in the audit trail', '#19')
   await w.done()
 })
 
@@ -136,9 +171,15 @@ test('C7 move the racks out of a failing freezer and put it out of service', asy
   await w.click(w.page.getByRole('navigation', { name: 'Lab sections' }).getByRole('link', { name: 'Storage' }))
   await openUnit(w, [new RegExp(`^${failing}, freezer`)])
   await expect(w.page.getByRole('heading', { level: 1, name: failing })).toBeVisible()
-  w.look()
+  // What the failure hits (#80): the freezer's boxes, vials and free positions, and each rack's.
+  await w.read(w.page.locator('dd').filter({ hasText: /^1 box, 3 vials, 78 free positions$/ }))
+  const rack = w.page.getByRole('table', { name: `What ${failing} holds` }).getByRole('row', { name: /Rack 1/ })
+  await w.read(rack)
+  await expect(rack.getByRole('cell')).toHaveText(['1', 'Rack 1', 'Rack', '', '1', '3', '78', 'Active'])
   await w.shot('freezer-page')
-  w.note('The freezer page lists its racks but not how many vials or which strains it holds, so the impact of the failure is unknown')
+  w.note(
+    "The freezer page counts the boxes, vials and free positions, its own and each rack's, but not which strains the vials are of: that is on the grid of each box",
+  )
   await w.click(w.page.getByRole('table', { name: `What ${failing} holds` }).getByRole('link', { name: 'Rack 1' }))
   await w.click(w.page.getByRole('button', { name: 'Move' }))
   const move = w.page.getByRole('dialog', { name: 'Move Rack 1' })
@@ -192,19 +233,36 @@ test('C8 release a batch after its checks', async ({ browser }, info) => {
 
 test('C9 answer a request: may the strain go out for commercial research, then send it', async ({ browser }, info) => {
   // seed_dev holds the request: Example Institute of Microbiology asks for BAC 29 (soil isolate
-  // DEP-1) for commercial research, which the depositor's terms allow only on request.
+  // DEP-1) for commercial research, which the depositor's terms allow only on request. The
+  // depositor answered by e-mail (#144): the curator records the yes with the e-mail, and the
+  // approval is open. The walk stops there: approving would reserve vials of BAC 29 and change the
+  // stock that V4 counts on the same seed. Sending is the technician's task (T9).
   const w = await Walk.as(browser, info, 'bac-curator', curator('C9', 'Answer a request for commercial research and send vials'))
   await w.start()
   await openLab(w, LAB)
   await w.click(w.page.getByRole('navigation', { name: 'Lab sections' }).getByRole('link', { name: 'Requests' }))
-  const row = w.page.getByRole('table', { name: 'Requests' }).getByRole('row', { name: /Commercial research/ }).first()
+  const row = w.page
+    .getByRole('table', { name: 'Requests' })
+    .getByRole('row', { name: /Commercial research/ })
+    .first()
   await w.read(row)
   await w.click(row.getByRole('link').first())
-  const manager = w.page.getByRole('list', { name: 'Needs a manager’s approval' })
-  await expect(manager).toContainText('only on request to the depositor')
-  await w.read(manager)
-  await expect(w.page.getByText('A manager approves this request.')).toBeVisible()
-  w.impossible('The curator may only reject it or wait: the use is on request to the depositor, so a manager approves, and nothing records the depositor\'s answer but the reason. Sending is part B', '#18')
+  const blocks = w.page.getByRole('list', { name: 'Blocks the approval' })
+  await expect(blocks).toContainText('only on request to the depositor')
+  await w.read(blocks)
+  await w.click(w.page.getByRole('button', { name: 'Record the depositor’s yes' }))
+  const dialog = w.page.getByRole('dialog', { name: 'Record the depositor’s yes' })
+  await w.type(dialog.getByRole('textbox', { name: 'Note' }), 'The depositor agreed by e-mail to enzyme screening for this company.')
+  const chooser = w.page.waitForEvent('filechooser')
+  await w.click(dialog.getByLabel('Depositor’s letter or e-mail'))
+  await (await chooser).setFiles({ name: 'depositor-answer.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% walkthrough\n') })
+  await w.click(dialog.getByRole('button', { name: 'Record the yes' }))
+  await expect(w.page.getByRole('list', { name: 'Depositor’s answers' })).toContainText('the depositor agreed to commercial research')
+  await expect(w.page.getByText('Nothing stands in the way: a curator may approve it.')).toBeVisible()
+  await expect(w.page.getByRole('button', { name: 'Approve and reserve the vials' })).toBeVisible()
+  await w.shot('answered')
+  w.note('The e-mail is chosen in the file picker of the system, a step a person also needs to find the file (counted as one click)')
+  w.note('Approving and sending are the next steps (the technician task is T9), so the walk stops before the approval, which is open')
   await w.done()
 })
 
@@ -257,11 +315,51 @@ test('C11 record a request that came by e-mail, with the signed MTA', async ({ b
 })
 
 test('C10 deaccession a strain that no longer grows', async ({ browser }, info) => {
+  // A strain of this run with no restriction: one person may deaccession it (#20).
+  const name = `Bacillus subtilis dead ${RUN}`
+  const setup = await setupAs(browser, 'bac-curator')
+  await acceptedStrain(setup.page, await labId(setup.page, LAB), name, 'Bacillus subtilis')
+  await setup.close()
+
   const w = await Walk.as(browser, info, 'bac-curator', curator('C10', 'Deaccession a strain that no longer grows'))
   await w.start()
-  await searchStrain(w, 'BAC 14')
+  await searchStrain(w, name, new RegExp(`^BAC \\d+, BAC, Active\\. .*${name}`))
+  await strainAction(w, 'Deaccession')
+  const dialog = w.page.getByRole('alertdialog', { name: /^Deaccession BAC \d+\?$/ })
+  await w.choose(dialog.getByRole('combobox', { name: 'Cause' }), 'No longer grows')
+  await w.type(dialog.getByRole('textbox', { name: 'Reason' }), 'No growth after three revivals on two media.')
+  await w.click(dialog.getByRole('button', { name: 'Deaccession', exact: true }))
+  await expect(w.page.getByRole('list', { name: 'Biosafety and status' }).getByText('Deaccessioned')).toBeVisible()
+  await w.done()
+})
+
+test('C12 propose a lower risk group after reading the annex', async ({ browser }, info) => {
+  // A strain of this run raised to group 2 by one person: lowering it again takes two (#174).
+  const name = `Bacillus subtilis group ${RUN}`
+  const setup = await setupAs(browser, 'bac-curator')
+  const lab = await labId(setup.page, LAB)
+  const made = await acceptedStrain(setup.page, lab, name, 'Bacillus subtilis')
+  await api(setup.page, lab, `strains/${made.id}/risk-group/`, {
+    risk_group: 2,
+    basis: 'NV 361/2007 Sb., Příloha 7, část A, tabulka č. 1 (invented example).',
+    reason: 'Reassessed at intake (invented example).',
+  })
+  await setup.close()
+
+  const w = await Walk.as(browser, info, 'bac-curator', curator('C12', 'Propose a lower risk group after reading the annex'))
+  await w.start()
+  await searchStrain(w, name, new RegExp(`^BAC \\d+, BAC, Active\\. .*${name}`))
+  await strainAction(w, 'Change risk group')
+  const dialog = w.page.getByRole('dialog', { name: /^Change the risk group of BAC/ })
+  await w.choose(dialog.getByRole('combobox', { name: 'Risk group' }), '1')
   w.look()
-  await expect(w.page.getByRole('button', { name: /Deaccession/ })).toHaveCount(0)
-  w.impossible('No deaccession: the strain list filters by "Deaccessioned" but no screen sets it', '#20')
+  await w.type(dialog.getByRole('textbox', { name: 'Basis' }), 'NV 361/2007 Sb., Příloha 7: the agent is in none of the groups 2 to 4.')
+  await w.type(dialog.getByRole('textbox', { name: 'Reason' }), 'Reassessed against the annex in force.')
+  await w.click(dialog.getByRole('button', { name: 'Propose the lower group' }))
+  const proposed = w.page.getByRole('region', { name: 'Proposed risk group' })
+  await expect(proposed).toContainText('You proposed it: a different manager confirms.')
+  await expect(w.page.getByRole('list', { name: 'Biosafety and status' }).getByText('Risk group 2')).toBeVisible()
+  await w.read(proposed)
+  w.note('The dialog is the same one as for a raise: the button and the text change once a lower group is chosen', '#174')
   await w.done()
 })

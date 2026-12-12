@@ -162,6 +162,10 @@ class Deposit(PublicModel):
     depositor = models.ForeignKey(Depositor, on_delete=models.PROTECT, related_name="deposits")
     status = models.CharField(max_length=20, choices=DepositStatus.choices)
     received_on = models.DateField()
+    # The country the material was sent from (ISO 3166-1 alpha-2), empty when not recorded
+    # (#172): a VRAT or RAT deposit sent from abroad crossed the border on its received_on, and
+    # SÚJB is told within 5 days (act 281/2002 Sb., § 14(5), § 17b(1)).
+    sent_from = models.CharField(max_length=2, blank=True, default="", db_default="")
     condition = models.CharField(max_length=20, choices=Condition.choices)
     # Free text about the material, naming no person.
     condition_note = models.TextField(blank=True)
@@ -186,6 +190,10 @@ class Deposit(PublicModel):
             models.CheckConstraint(
                 condition=Q(name_as_received__regex=TRIMMED),
                 name="deposits_deposit_name_as_received_trimmed",
+            ),
+            models.CheckConstraint(
+                condition=Q(sent_from="") | Q(sent_from__in=sorted(COUNTRY_CODES)),
+                name="deposits_deposit_sent_from_iso_3166",
             ),
             models.CheckConstraint(
                 condition=Q(condition=Condition.INTACT)

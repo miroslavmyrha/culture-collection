@@ -17,12 +17,14 @@ from cultures.biosafety.policy import PERMIT_TIME_ZONE
 from cultures.deposits.models import AbsScope, Use
 from cultures.distribution import documents, services
 from cultures.distribution.models import (
+    ClassificationBasis,
     DistributionRequest,
     PermitKind,
     Requester,
     Shipment,
     ShipmentDocument,
     ShipmentDocumentKind,
+    TransportClass,
 )
 from cultures.labs.access import access_for
 from cultures.labs.models import Lab
@@ -30,7 +32,7 @@ from cultures.lineage.models import Vial
 from cultures.strains import services as strains
 from cultures.strains.models import Strain, StrainRestriction
 from cultures.strains.services import RestrictionInput
-from cultures.strains.tests.conftest import DUAL_USE, QUARANTINE, VRAT, end_restriction
+from cultures.strains.tests.conftest import DUAL_USE, GMO, QUARANTINE, VRAT, end_restriction
 from cultures.taxonomy.models import Rank, Taxon
 from cultures.taxonomy.tests.conftest import make_taxon
 from cultures.users.models import User
@@ -54,7 +56,7 @@ from .test_services import events_since, last_pk
 pytestmark = pytest.mark.django_db
 
 K = ShipmentDocumentKind
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 1")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
 IRCC = "ABSCH-IRCC-XX-000000-1 (invented example)"
 RESPONSIBLE = "Jan Odpovědný"
 
@@ -93,11 +95,11 @@ def in_scope(**changes: Any) -> dict[str, Any]:
 def one_step(as_curator: AuditContext, curator: User, lab: Lab, requester: Requester) -> Any:
     """A request for the strains, approved and shipped in one step by the curator."""
 
-    def make(*strains: Strain, quantity: int = 2) -> DistributionRequest:
+    def make(*strains: Strain, quantity: int = 2, **package: Any) -> DistributionRequest:
         request = submit(curator, lab, requester, [(s, quantity) for s in strains])
         accept_mtas(curator, request)
         approve(curator, request)
-        return ship(curator, request)
+        return ship(curator, request, **package)
 
     return make
 
@@ -115,11 +117,11 @@ def two_step(
     """A regulated request: approved by the approver with a reason, prepared by the manager,
     confirmed by the curator."""
 
-    def make(*strains: Strain, quantity: int = 1) -> DistributionRequest:
+    def make(*strains: Strain, quantity: int = 1, **package: Any) -> DistributionRequest:
         request = submit(curator, lab, requester, [(s, quantity) for s in strains])
         accept_mtas(curator, request)
         approve(approver, request, "The recipient holds what the lists ask for.")
-        prepare(manager, request)
+        prepare(manager, request, **package)
         return confirm(curator, request)
 
     return make
@@ -188,6 +190,7 @@ def test_the_confirmation_writes_the_documents_with_the_confirmed_facts(
     assert f"Shipment: {Shipment.objects.get(request=request).public_id}" in text
 
 
+@pytest.mark.rule("R-SHIP-05")
 def test_only_a_dual_use_line_carries_the_notice_of_art_11_9(
     supply: Supply, two_step: Any, mockia: Taxon, exempli: Taxon
 ) -> None:
@@ -206,6 +209,7 @@ def test_only_a_dual_use_line_carries_the_notice_of_art_11_9(
     assert documents.DUAL_USE_NOTICE not in plain_block
 
 
+@pytest.mark.rule("R-SHIP-05")
 def test_the_dual_use_notice_is_the_sentence_of_the_regulation() -> None:
     """Regulation (EU) 2021/821, Art. 11(9): documents "shall indicate clearly that those items
     are subject to controls if exported from the customs territory of the Union"."""
@@ -215,6 +219,7 @@ def test_the_dual_use_notice_is_the_sentence_of_the_regulation() -> None:
     )
 
 
+@pytest.mark.rule("R-SHIP-05")
 def test_an_ended_dual_use_restriction_prints_no_notice(
     supply: Supply, one_step: Any, curator: User, manager: User, mockia: Taxon
 ) -> None:
@@ -228,10 +233,12 @@ def test_an_ended_dual_use_restriction_prints_no_notice(
     assert documents.DUAL_USE_NOTICE not in note(request)
 
 
+@pytest.mark.rule("R-SHIP-06")
 def test_a_quarantine_pest_line_says_its_letter_of_authority_travels_with_it(
     supply: Supply, two_step: Any, mockia: Taxon, curator: User, requester: Requester
 ) -> None:
     strain = supply(mockia, restrictions=[QUARANTINE], vials=6)
+    add_permit(curator, requester, PermitKind.PLANT_HEALTH_ISOLATION)
     letter = add_permit(curator, requester, PermitKind.PLANT_HEALTH_LOA)
     request = two_step(strain)
     assert (
@@ -239,6 +246,68 @@ def test_a_quarantine_pest_line_says_its_letter_of_authority_travels_with_it(
         " travels with the package (Regulation (EU) 2019/829, Art. 6(1))."
     ) in note(request).splitlines()
     assert documents.DUAL_USE_NOTICE not in note(request)
+
+
+@pytest.mark.rule("R-SHIP-09")
+def test_only_a_gmo_line_carries_the_words_of_section_11_1(
+    *,
+    supply: Supply,
+    two_step: Any,
+    mockia: Taxon,
+    exempli: Taxon,
+    curator: User,
+    requester: Requester,
+) -> None:
+    plain = supply(exempli, vials=6)
+    gmo = supply(mockia, restrictions=[GMO], vials=6)
+    add_permit(curator, requester, PermitKind.GMO_CONTAINED_USE)
+    request = two_step(
+        plain,
+        gmo,
+        transport_class=TransportClass.UN3245,
+        classification_basis=ClassificationBasis.GMO_NOT_INFECTIOUS,
+    )
+    text = note(request)
+    assert text.count(documents.GMO_NOTICE) == 1
+    blocks = text.split("\n\n")
+    [gmo_block] = [b for b in blocks if f"Strain {gmo.accession_number}," in b]
+    [plain_block] = [b for b in blocks if f"Strain {plain.accession_number}," in b]
+    assert (
+        f"   {documents.GMO_NOTICE} Category 1 of contained use, E. coli K-12 pUC19 (test GMO)."
+    ) in gmo_block.splitlines()
+    assert documents.GMO_NOTICE not in plain_block
+
+
+@pytest.mark.rule("R-SHIP-09")
+def test_the_gmo_notice_holds_the_words_of_the_act() -> None:
+    """Act 78/2004 Sb., § 11(1) asks for the words „Geneticky modifikovaný organismus“ on the
+    label or in the accompanying document, so the note opens with them."""
+    assert documents.GMO_NOTICE.startswith("Geneticky modifikovaný organismus")
+    assert documents.GMO_NOTICE == (
+        "Geneticky modifikovaný organismus (genetically modified organism; act 78/2004 Sb.,"
+        " § 11(1))."
+    )
+
+
+@pytest.mark.rule("R-SHIP-09")
+def test_an_ended_gmo_restriction_prints_no_notice(
+    *,
+    supply: Supply,
+    one_step: Any,
+    curator: User,
+    manager: User,
+    mockia: Taxon,
+    requester: Requester,
+) -> None:
+    """Only an active restriction regulates (strains.selectors.regulating_restrictions)."""
+    strain = supply(mockia, restrictions=[GMO], vials=6)
+    add_permit(curator, requester, PermitKind.GMO_CONTAINED_USE)
+    restriction = StrainRestriction.objects.get(strain=strain)
+    end_restriction(
+        restriction, proposer=curator, confirmer=manager, reason="The notification was withdrawn."
+    )
+    request = one_step(strain)
+    assert documents.GMO_NOTICE not in note(request)
 
 
 def test_an_abs_sheet_only_for_a_line_whose_pinned_terms_are_in_scope(
@@ -278,6 +347,7 @@ def test_an_abs_sheet_without_a_certificate_passes_the_list_under_b(
     assert any(line.startswith("Art. 4(3)(b): no internationally recognised") for line in sheet)
 
 
+@pytest.mark.rule("R-SHIP-07")
 def test_a_register_entry_and_handover_protocol_for_a_vrat_line(
     *,
     supply: Supply,
@@ -297,7 +367,7 @@ def test_a_register_entry_and_handover_protocol_for_a_vrat_line(
     entry = docs(request)[1].text.splitlines()
     for expected in (
         "REGISTER ENTRY AND HANDOVER PROTOCOL",
-        "List: Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1, Příloha 1, bod 2",
+        "List: Highly risky agent (VRAT), decree 474/2002 Sb., Annex 1, annex-1 I.II 2",
         documents.REGISTER_NOTE,
         f"Date: {shipment.shipped_at.astimezone(PERMIT_TIME_ZONE).date().isoformat()}",
         f"Agent: Mockia vulgaris (strain {strain.accession_number})",
@@ -338,6 +408,7 @@ def test_every_kind_names_the_request_by_the_number_people_read(
         assert numbers == expected, kind
 
 
+@pytest.mark.rule("R-SHIP-07")
 def test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none(
     *,
     supply: Supply,
@@ -352,7 +423,7 @@ def test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none(
     add_permit(curator, requester, PermitKind.SUJB_RAT_NOTICE)
     request = two_step(rat, dual)
     assert kinds(request) == [(K.DELIVERY_NOTE, None), (K.REGISTER_ENTRY, rat.accession_number)]
-    assert "List: Risky agent (RAT), decree 474/2002 Sb., Annex 2, Příloha 2, bod 1" in (
+    assert "List: Risky agent (RAT), decree 474/2002 Sb., Annex 2, annex-2 I.II 1" in (
         docs(request)[1].text.splitlines()
     )
 
@@ -372,6 +443,7 @@ def test_an_unknown_company_number_is_said(
 # Kept as sent.
 
 
+@pytest.mark.rule("R-SHIP-08")
 def test_the_stored_text_stays_after_the_strain_is_renamed_and_its_restriction_ends(
     *,
     supply: Supply,
@@ -447,6 +519,7 @@ def sql(statement: str, params: list[Any]) -> None:
         cursor.execute(statement, params)
 
 
+@pytest.mark.rule("R-SHIP-08")
 def test_a_document_is_never_changed_or_deleted(supply: Supply, one_step: Any) -> None:
     request = one_step(supply(vials=6))
     [document] = docs(request)
@@ -477,6 +550,7 @@ def insert(shipment: Shipment, **changes: Any) -> None:
         ShipmentDocument.objects.create(**values)
 
 
+@pytest.mark.rule("R-SHIP-08")
 def test_a_document_whose_sha256_is_not_of_its_text_is_refused(
     supply: Supply, one_step: Any
 ) -> None:
@@ -524,6 +598,7 @@ def test_a_document_is_written_in_the_lab_of_its_shipment(
         insert(shipment, lab_id=other_lab.pk, text="ANOTHER NOTE\n")
 
 
+@pytest.mark.rule("R-SHIP-07")
 def test_at_commit_a_shipment_without_its_documents_is_refused(
     *,
     supply: Supply,
@@ -616,6 +691,7 @@ def test_a_register_entry_says_when_the_company_number_is_not_known(
     assert "Company number (IČO): not known" in entry
 
 
+@pytest.mark.rule("R-SHIP-07")
 def test_a_register_entry_without_a_known_seat_says_so_and_never_prints_the_delivery_address(
     *,
     supply: Supply,

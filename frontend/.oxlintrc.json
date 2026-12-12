@@ -27,6 +27,7 @@
     "react/no-unstable-nested-components": "error",
     "react/error-boundaries": "error",
     "typescript/no-explicit-any": "error",
+    "typescript/no-deprecated": "error",
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": [
       "error",
@@ -65,7 +66,7 @@
       {
         "object": "window",
         "property": "open",
-        "message": "Use openExternal() from lib/safe.ts (noopener)."
+        "message": "Use a link with target=\"_blank\": an anchor implies noopener."
       }
     ],
     "no-restricted-imports": [
@@ -74,7 +75,7 @@
         "paths": [
           {
             "name": "dompurify",
-            "message": "Render HTML only through components/SafeHtml.tsx (lib/sanitize.ts)."
+            "message": "No HTML is rendered from data, and the CSP allows no Trusted Types policy (#238)."
           }
         ],
         "patterns": [
@@ -102,7 +103,7 @@
             "paths": [
               {
                 "name": "dompurify",
-                "message": "Render HTML only through components/SafeHtml.tsx (lib/sanitize.ts)."
+                "message": "No HTML is rendered from data, and the CSP allows no Trusted Types policy (#238)."
               }
             ],
             "patterns": [
@@ -140,6 +141,54 @@
     },
     {
       "files": [
+        "src/features/*/*.ts",
+        "src/features/*/*.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "dompurify",
+                "message": "No HTML is rendered from data, and the CSP allows no Trusted Types policy (#238)."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@/app/**",
+                  "@/pages/**",
+                  "@/routes/**"
+                ],
+                "message": "Features never import the app shell, pages or routes: they import features."
+              },
+              {
+                "group": [
+                  "@/features/**"
+                ],
+                "message": "No feature-to-feature imports. Inside a feature use relative paths; shared code goes to lib/ or components/."
+              },
+              {
+                "group": [
+                  "../**"
+                ],
+                "message": "A file at the root of a feature has nothing above it but other features: import with ./ inside the feature, never ../."
+              },
+              {
+                "group": [
+                  "@mui/**",
+                  "@emotion/**"
+                ],
+                "message": "Import UI components from @/components/ui. Only components/ui and app/ (theme, emotion cache) import MUI and emotion."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "src/lib/**",
         "src/components/**",
         "src/hooks/**"
@@ -151,7 +200,7 @@
             "paths": [
               {
                 "name": "dompurify",
-                "message": "Render HTML only through components/SafeHtml.tsx (lib/sanitize.ts)."
+                "message": "No HTML is rendered from data, and the CSP allows no Trusted Types policy (#238)."
               }
             ],
             "patterns": [
@@ -187,7 +236,7 @@
             "paths": [
               {
                 "name": "dompurify",
-                "message": "Render HTML only through components/SafeHtml.tsx (lib/sanitize.ts)."
+                "message": "No HTML is rendered from data, and the CSP allows no Trusted Types policy (#238)."
               }
             ],
             "patterns": [
@@ -216,7 +265,7 @@
             "paths": [
               {
                 "name": "dompurify",
-                "message": "Render HTML only through components/SafeHtml.tsx (lib/sanitize.ts)."
+                "message": "No HTML is rendered from data, and the CSP allows no Trusted Types policy (#238)."
               }
             ]
           }
@@ -234,7 +283,7 @@
             "paths": [
               {
                 "name": "dompurify",
-                "message": "Render HTML only through components/SafeHtml.tsx (lib/sanitize.ts)."
+                "message": "No HTML is rendered from data, and the CSP allows no Trusted Types policy (#238)."
               }
             ],
             "patterns": [
@@ -255,45 +304,6 @@
             ]
           }
         ]
-      }
-    },
-    {
-      "files": [
-        "src/lib/sanitize.ts"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@/app/**",
-                  "@/pages/**",
-                  "@/routes/**",
-                  "@/features/**"
-                ],
-                "message": "Shared code (lib, components, hooks) never imports the app, pages, routes or features."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "src/components/SafeHtml.tsx"
-      ],
-      "rules": {
-        "react/no-danger": "off"
-      }
-    },
-    {
-      "files": [
-        "src/lib/safe.ts"
-      ],
-      "rules": {
-        "no-restricted-properties": "off"
       }
     },
     {

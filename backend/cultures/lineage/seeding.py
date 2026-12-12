@@ -7,15 +7,20 @@ as listed gets no more. A release is made only for a batch still pending its che
 found by its path when its batch is made.
 """
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from cultures.labs.access import Access
+from cultures.biosafety.models import GmoAuthorisation
+from cultures.growth import seeding as seed_growth
+from cultures.labs.access import Access, access_for
 from cultures.labs.models import Lab
 from cultures.storage.seeding import unit_at
 from cultures.strains.models import Strain
+from cultures.users import services as user_services
+from cultures.users.models import User
 
 from . import services
 from .models import (
@@ -27,9 +32,11 @@ from .models import (
     CheckResult,
     CheckStage,
     CheckUnit,
+    GmoDiary,
     Method,
     Passage,
     Purpose,
+    StatutoryRepresentative,
     Vial,
 )
 
@@ -50,6 +57,9 @@ class SeedBatch:
     cryoprotectant: str = ""
     passage: int = 0  # grown by subculture from the one before when the strain lacks it
     box: Sequence[str] = field(default_factory=tuple)  # the box's path of names; empty: unplaced
+    # The conditions the batch's passage is grown under when it is made here: the strain's when
+    # none. A passage found keeps its own.
+    growth: seed_growth.SeedGrowth | None = None
 
 
 @dataclass(frozen=True)
@@ -66,17 +76,27 @@ class SeedCheck:
     note: str = ""
 
 
-def passage(access: Access, strain: Strain, number: int) -> Passage:
-    """The strain's passage with this number, grown by subculture from the one before."""
+def passage(
+    access: Access,
+    strain: Strain,
+    number: int,
+    growth: seed_growth.SeedGrowth | None = None,
+) -> Passage:
+    """The strain's passage with this number, grown by subculture from the one before, under
+    `growth` or the strain's conditions. Passages made on the way take the strain's."""
     found = Passage.objects.filter(strain=strain, number=number).order_by("pk").first()
     if found is not None:
         return found
     parent = passage(access, strain, number - 1)
-    return services.passage_subculture(access=access, parent=parent)
+    return services.passage_subculture(
+        access=access,
+        parent=parent,
+        growth=seed_growth.growth(strain.lab, growth) if growth is not None else None,
+    )
 
 
 def _preserve(access: Access, strain: Strain, data: SeedBatch) -> Batch:
-    grown = passage(access, strain, data.passage)
+    grown = passage(access, strain, data.passage, data.growth)
     return services.batch_preserve(
         access=access,
         passage=grown,
@@ -158,3 +178,48 @@ def released_batch(
             ),
         )
     services.batch_release(access=curator, batch=batch, reason=reason)
+
+
+def gmo_diary(
+    authorisation: GmoAuthorisation, *, keeper: User, writer: User, description: str
+) -> GmoDiary:
+    """The diary of a GMO authorisation (#183), opened once, its handling described and one
+    signed inspection entry, through the services and their events. The keeper and the writer
+    get invented names first: the diary keeps the names of who writes and signs."""
+    keeper = named(keeper, "Klára", "Příkladná")
+    writer = keeper if writer.pk == keeper.pk else named(writer, "Tomáš", "Vzorový")
+    diary = services.gmo_diary_open(access=access_for(writer), authorisation=authorisation)
+    if not diary.description:
+        diary = services.gmo_diary_describe(
+            access=access_for(keeper), diary=diary, description=description, factor_at=time.time()
+        )
+    if not diary.entries.filter(kind="inspection").exists():
+        entry = services.gmo_diary_entry_write(
+            access=access_for(writer),
+            diary=diary,
+            entry=services.ManualEntry(
+                kind="inspection",
+                text="Check of the contained space and its seals (invented example).",
+                result="Sealed and clean.",
+            ),
+        )
+        services.gmo_diary_entry_sign(access=access_for(keeper), entry=entry, factor_at=time.time())
+    return diary
+
+
+def statutory(lab: Lab, user: User, *, by: User, reason: str) -> None:
+    """The member represents the lab's statutory body for the register books (#355); an open
+    designation is kept."""
+    if not StatutoryRepresentative.objects.filter(
+        lab=lab, user=user, ended_at__isnull=True
+    ).exists():
+        services.statutory_designate(lab=lab, user=user, by=by, reason=reason)
+
+
+def named(user: User, first: str, last: str) -> User:
+    """The user with a first and last name, invented ones set when none is recorded."""
+    if user.first_name and user.last_name:
+        return user
+    return user_services.user_update(
+        user=user, changes={"first_name": f"{first} (invented)", "last_name": last}
+    )
