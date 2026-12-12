@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- The keyboard walk e2e no longer fails when a run crosses midnight: it takes the seeded training's withdraw button on any day (#386).
 - A record past the period the law keeps it (the register book ten years, the GMO diary five, destruction records and VRAT access entries ten) is never deleted: an administrator anonymises its names and addresses with a reason and an event, and the guards let only that through. Every erasure also goes to a list outside the database backup, and a restore replays it (#356).
 - The name fills of #351 and the book fill of #355 migrate on a database with rows and record their events: they failed on pending trigger events, and audit_reconcile would have reported their row changes (#365).
 - The GMO final report: Home reminds managers when contained use under an authorisation ended, due 60 days after, and a manager records the day it was sent; nobody moves a GMO or writes its diary without a GMO training of the last year, and Home warns 30 days before one runs out (#354).

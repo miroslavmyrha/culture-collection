@@ -470,7 +470,8 @@ test.describe('keyboard walk through every page', () => {
       'button:Put on the list',
       // The trainings (#330): the signed-in user holds the GMO training seed_e2e gives (#354),
       // so its withdrawal (recorded on the Czech day of the seed), then the form.
-      `button:Withdraw the training of e2e-user on ${new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' })}`,
+      // The seed's day, which is not today when the run crosses midnight (#386).
+      expect.stringMatching(/^button:Withdraw the training of e2e-user on \d{4}-\d{2}-\d{2}$/),
       'input:',
       'select:Security of highly risky agents (VRAT)Contained use of GMOsOther',
       'input:', // trained on: day, month and year, then the picker
