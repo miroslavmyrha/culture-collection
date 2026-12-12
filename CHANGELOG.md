@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- Dependency updates in a second batch: the frontend minor and patch group (TanStack Query and Router, react-hook-form, Playwright 1.65, Vite 8.4, Vitest coverage, MSW, oxlint, Prettier 3.10.2 and others; axe stays 4.13.0 for #377), uv 0.13.13 and Node 26.14.0 images. Dependabot offers no Python minor or pre-release for the backend image and groups image patches (#383).
 - The keyboard walk e2e no longer fails when a run crosses midnight: it takes the seeded training's withdraw button on any day (#386).
 - A record past the period the law keeps it (the register book ten years, the GMO diary five, destruction records and VRAT access entries ten) is never deleted: an administrator anonymises its names and addresses with a reason and an event, and the guards let only that through. Every erasure also goes to a list outside the database backup, and a restore replays it (#356).
 - Home asks the managers to tell ÚKZÚZ of the end of the quarantine activity a month before a quarantine pest permit ends (from 45 days before, unless another permit carries it on) and when the last material of a quarantine pest strain is destroyed; the permits page records the notice once, with ÚKZÚZ's reference and the recorder's name; ends and destructions before the deployment raise nothing, and the dev seed's MYC permit no longer leaves a day without one (#162).

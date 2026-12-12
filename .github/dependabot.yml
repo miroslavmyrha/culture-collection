@@ -8,10 +8,16 @@ updates:
     schedule:
       interval: weekly
     labels: ["type: chore", "area: ops"]
-    # Postgres majors need a data upgrade in production: offered again with #370.
+    # Postgres majors need a data upgrade in production: offered again with #370. A new Python
+    # minor is a deliberate upgrade, and Dependabot offered an alpha as one (#379, #383): patches only.
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      backend-images-patch:
+        update-types: ["patch"]
   - package-ecosystem: docker
     directory: /frontend
     target-branch: develop
@@ -22,6 +28,9 @@ updates:
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
+    groups:
+      frontend-images-patch:
+        update-types: ["patch"]
   - package-ecosystem: docker-compose
     directory: /deploy
     target-branch: develop
