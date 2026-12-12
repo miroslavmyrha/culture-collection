@@ -59,6 +59,7 @@ export function PackageFacts({ package: s, people }: { package: Shipment | Prepa
   ]
   if (s.responsible_name !== null) rows.push(['Responsible person', responsibleText(s.responsible_name, s.responsible_phone)])
   rows.push(['Carrier', s.carrier], ['Tracking number', s.tracking_number || 'None'])
+  if ('carrier_informed_on' in s && s.carrier_informed_on) rows.push(['Carrier informed', `on ${day(s.carrier_informed_on)}: ${s.carrier_information}`])
   return <Facts rows={rows} />
 }
 

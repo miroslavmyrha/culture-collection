@@ -24,6 +24,8 @@ from cultures.deposits.models import MtaTemplate, Use
 from cultures.distribution import selectors
 from cultures.distribution.models import (
     MAX_VIALS_PER_LINE,
+    BorderNotice,
+    BorderNoticeKind,
     ClassificationBasis,
     Coolant,
     DepositorAnswer,
@@ -46,6 +48,7 @@ from cultures.distribution.models import (
     TransportClass,
 )
 from cultures.distribution.policy import Severity
+from cultures.distribution.services import border
 from cultures.labs.access import access_of
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm
@@ -447,6 +450,8 @@ class PreparationOutputSerializer(PackageOutputSerializer):
             "withdrawn_by",
             "withdrawn_at",
             "withdraw_reason",
+            "carrier_informed_on",
+            "carrier_information",
             "confirm_refusal",
         )
         read_only_fields = fields
@@ -533,6 +538,45 @@ class FindingSerializer(serializers.Serializer[None]):
     line = serializers.UUIDField(allow_null=True)
 
 
+class BorderNoticeOutputSerializer(serializers.ModelSerializer[BorderNotice]):
+    """A recorded notice of a border crossing (#172): the recorder by the name kept on it."""
+
+    kind = serializers.ChoiceField(choices=BorderNoticeKind.choices, read_only=True)
+
+    class Meta:
+        model = BorderNotice
+        fields = (
+            "public_id",
+            "kind",
+            "notified_on",
+            "reference",
+            "content",
+            "last_day",
+            "late",
+            "recorded_by_name",
+            "recorded_at",
+        )
+        read_only_fields = fields
+
+
+class BorderDueSerializer(serializers.Serializer[None]):
+    """A notice of a border crossing owed now (#172): to the ministry before a GMO leaves (no
+    last day: the shipment waits for it), or to SÚJB by `last_day`, the 5th day after a VRAT or
+    RAT left or entered."""
+
+    kind = serializers.ChoiceField(choices=BorderNoticeKind.choices)
+    last_day = serializers.DateField(allow_null=True)
+
+
+class BorderNoticeInputSerializer(serializers.Serializer[None]):
+    kind = serializers.ChoiceField(
+        choices=[BorderNoticeKind.MINISTRY_GMO, BorderNoticeKind.SUJB_EXPORT]
+    )
+    notified_on = serializers.DateField()
+    reference = serializers.CharField(max_length=100)
+    content = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+
+
 class RequestDetailOutputSerializer(RequestListOutputSerializer):
     lines = LineOutputSerializer(source="line_list", many=True, read_only=True)
     acceptances = AcceptanceOutputSerializer(source="acceptance_list", many=True, read_only=True)
@@ -547,6 +591,10 @@ class RequestDetailOutputSerializer(RequestListOutputSerializer):
     shipment = serializers.SerializerMethodField()
     # Newest first: the open one while the request awaits confirmation, then the withdrawn ones.
     preparations = PreparationOutputSerializer(source="preparation_list", many=True, read_only=True)
+    border_notices = BorderNoticeOutputSerializer(
+        source="border_notice_list", many=True, read_only=True
+    )
+    border_due = serializers.SerializerMethodField()
 
     class Meta(RequestListOutputSerializer.Meta):
         fields = (
@@ -564,8 +612,15 @@ class RequestDetailOutputSerializer(RequestListOutputSerializer):
             "findings",
             "shipment",
             "preparations",
+            "border_notices",
+            "border_due",
         )
         read_only_fields = fields
+
+    @extend_schema_field(BorderDueSerializer(many=True))
+    def get_border_due(self, request: DistributionRequest) -> list[dict[str, Any]]:
+        """The notices of crossing the border owed now (#172), from distribution.services.border."""
+        return border.request_due(request)
 
     @extend_schema_field(ShipmentOutputSerializer(allow_null=True))
     def get_shipment(self, request: DistributionRequest) -> dict[str, Any] | None:
@@ -637,6 +692,11 @@ class ShipInputSerializer(serializers.Serializer[None]):
     carrier = serializers.CharField(max_length=200)
     tracking_number = serializers.CharField(
         max_length=100, required=False, allow_blank=True, default=""
+    )
+    # #172: for a VRAT, when the carrier was informed and how that is documented (§ 13 i)).
+    carrier_informed_on = serializers.DateField(required=False, allow_null=True, default=None)
+    carrier_information = serializers.CharField(
+        max_length=2000, required=False, allow_blank=True, default=""
     )
 
 

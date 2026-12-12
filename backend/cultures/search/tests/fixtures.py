@@ -46,6 +46,7 @@ def intake(
                 received_on=date(2026, 10, 1),
                 condition=Condition.INTACT,
                 name_as_received=name,
+                sent_from="CZ",
                 terms=terms(),
             ),
         )

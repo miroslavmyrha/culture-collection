@@ -1320,6 +1320,7 @@ def test_records_are_numbered_per_lab_and_from_one_each_year(
                 received_on=date(2026, 10, 1),
                 condition=Condition.INTACT,
                 name_as_received="Testella exempli B1",
+                sent_from="CZ",
                 terms=terms(),
             ),
         )

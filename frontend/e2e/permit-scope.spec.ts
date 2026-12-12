@@ -69,6 +69,7 @@ test('a VRAT strain whose agent the lab permit does not cover is refused at acce
       received_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
       condition: 'intact',
       name_as_received: asReceived,
+      sent_from: 'CZ',
       terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
     }
     const created: { public_id: string } = await (await fetch(`/api/v1/labs/${lab}/deposits/`, { method: 'POST', headers, body: JSON.stringify(body) })).json()

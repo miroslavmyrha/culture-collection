@@ -209,8 +209,12 @@ export function makeDeposit(overrides: Partial<Deposit> = {}): Deposit {
     depositor_passages: null,
     decided_at: null,
     rejection_reason: '',
+    sent_from: '',
     terms,
     terms_history: [terms],
+    border_notices: [],
+    border_due: null,
+    gmo_import_open: false,
     ...overrides,
   }
 }
@@ -548,6 +552,8 @@ export function makeRequest(overrides: Partial<RequestDetail> = {}): RequestDeta
     findings: [],
     shipment: null,
     preparations: [],
+    border_notices: [],
+    border_due: [],
     ...overrides,
   }
 }
@@ -612,6 +618,8 @@ export function makePreparation(overrides: Partial<Preparation> = {}): Preparati
     withdrawn_by: null,
     withdrawn_at: null,
     withdraw_reason: '',
+    carrier_informed_on: null,
+    carrier_information: '',
     confirm_refusal: null,
     ...overrides,
   }

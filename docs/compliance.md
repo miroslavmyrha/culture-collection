@@ -775,7 +775,80 @@ and the rules and duties it decides are changed in the same commit.
 - How: the lab's managers see each lost vial and authority on Home; the vial row lists the
   notices owed with their day and reference once recorded.
 
+#### R-BORDER-01 A GMO leaves for another state only after its notice to the ministry, made at the latest 5 days before
+
+- Kind: law
+- Source: act 78/2004 Sb., § 25(5)
+- Quote: „Osoba, která hodlá dovézt nebo vyvézt geneticky modifikované organismy podle odstavce 3 nebo 4, je povinna ministerstvu nejpozději 5 dnů před uskutečněním dovozu nebo vývozu poskytnout informaci o druhu a množství geneticky modifikovaných organismů, které budou dovezeny nebo vyvezeny, a o předpokládaném vstupním nebo výstupním místě…“
+- English: whoever intends to import or export GMOs tells the ministry, at the latest 5 days
+  before, the kind and quantity of the GMOs and the expected entry or exit point.
+- Code: `backend/cultures/distribution/services/border.py::check_gmo_notice`, `backend/cultures/distribution/services/border.py::request_border_notice`, `backend/cultures/distribution/services/two_person.py::request_confirm_shipment`
+- Tests: `backend/cultures/distribution/tests/test_border_notices.py::test_a_gmo_leaves_only_5_days_after_its_notice_to_the_ministry`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_notice_5_days_before_lets_the_gmo_leave`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_gmo_staying_in_the_czech_republic_needs_no_notice`, `backend/cultures/distribution/tests/test_border_notices.py::test_the_notice_to_the_ministry_says_what_and_is_owed_only_for_a_gmo_abroad`
+- How: every recipient outside the Czech Republic counts, EU states included (Mirek's decision
+  of 2026-12-08, Q-MZP-3). A GMO request bound abroad is confirmed (dispatched) only when its
+  notice to the ministry is recorded (day, reference, what it said) and today is at least the
+  5th day after it, counted by the administrative code (`policy.period_end`): a notice made on
+  1 December lets the GMO leave from 6 December. The notice is recorded before the shipment and
+  never after (the trigger of distribution 0022). A GMO staying in the country owes nothing.
+- Limits: the import of a GMO in a deposit is R-BORDER-04; the app does not send the notice.
+
+#### R-BORDER-02 SÚJB is told within 5 days after a VRAT or RAT left or entered the Czech Republic
+
+- Kind: law
+- Source: act 281/2002 Sb., § 14(5), § 17b(1)
+- Quote: „Držitel povolení je povinen oznámit Úřadu vstup vysoce rizikových biologických agens nebo toxinů na území České republiky nebo jejich opuštění území České republiky do 5 dnů ode dne uskutečnění.“ and „Právnická nebo fyzická osoba, která nakládá s rizikovým biologickým agens nebo toxinem, oznámí Úřadu vstup rizikového biologického agens nebo toxinu na území České republiky nebo jeho opuštění území České republiky do 5 dnů ode dne uskutečnění.“
+- English: the holder tells the Office within 5 days of a VRAT or a RAT entering or leaving the
+  Czech Republic.
+- Code: `backend/cultures/distribution/services/border.py::exports_owed`, `backend/cultures/distribution/services/border.py::imports_owed`, `backend/cultures/distribution/services/border.py::deposit_border_notice`, `backend/cultures/overview/selectors.py::_border_notices_owed`
+- Tests: `backend/cultures/distribution/tests/test_border_notices.py::test_a_rat_shipped_abroad_owes_its_notice_to_sujb_and_home_shows_it`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_late_notice_to_sujb_is_recorded_and_marked_late`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_notice_to_sujb_is_not_dated_before_the_shipment_and_is_owed_only_once_shipped`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_rat_shipped_within_the_czech_republic_owes_nothing`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_rat_deposited_from_abroad_owes_its_notice_to_sujb`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_deposit_from_home_or_of_unrecorded_origin_owes_nothing`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_notice_to_sujb_of_a_deposit_is_owed_only_after_it_came_and_not_dated_before`, `backend/cultures/deposits/tests/test_api.py::test_a_receipt_without_its_country_is_refused_with_the_fields_words`
+- How: every foreign recipient or sender counts, EU states included (Mirek's decision of
+  2026-12-08, Q-SUJB-6). The crossing is the shipment's Czech day, or a deposit's received_on
+  when the deposit records the country it was sent from (`Deposit.sent_from`); a VRAT or RAT
+  restriction in force then makes the notice owed. The last day is the 5th day after the
+  crossing (`policy.period_end`). Home lists what is owed with its last day until a manager
+  records the day and the reference; a notice after the last day is recorded and marked late,
+  never refused. One notice per request or deposit (a unique index), never changed or deleted
+  (the trigger of distribution 0022).
+- Limits: every new deposit records the country it was sent from (decision of 2026-12-09); one
+  received before #172 or imported from the former catalogue may hold none and owes nothing; the
+  app does not send the notice.
+
+#### R-BORDER-03 The carrier of a VRAT is informed of the goods and their safe handling, and that is documented
+
+- Kind: law
+- Source: act 281/2002 Sb., § 13 i)
+- Quote: „informovat dopravce vysoce rizikového biologického agens nebo toxinu o povaze zboží, které mu bylo svěřeno, a o bezpečném způsobu nakládání s ním a toto informování dokumentovat,“
+- English: inform the carrier of a highly risky agent of the nature of the goods and their safe
+  handling, and document it.
+- Code: `backend/cultures/distribution/services/border.py::check_carrier_input`, `backend/cultures/distribution/services/border.py::check_carrier_informed`, `backend/cultures/distribution/services/two_person.py::request_prepare_shipment`
+- Tests: `backend/cultures/distribution/tests/test_border_notices.py::test_a_vrat_shipment_records_how_its_carrier_was_informed`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_vrat_preparation_without_carrier_information_is_not_confirmed`
+- How: the preparation of a shipment with a VRAT line records the Czech day the carrier was
+  informed and how that is documented (`ShipmentPreparation.carrier_informed_on`,
+  `carrier_information`, both or neither by a check constraint); its confirmation is refused
+  when the preparation holds none (one prepared before #172 is withdrawn and prepared again).
+  Every VRAT shipment, inside the country too.
+- Limits: the documentation itself (a signed sheet) is kept outside the app.
+
 ### GMO authorisations for contained use
+
+#### R-BORDER-04 A GMO deposited from abroad is accepted only after its notice to the ministry, late ones marked
+
+- Kind: law
+- Source: act 78/2004 Sb., § 25(5)
+- Quote: „Osoba, která hodlá dovézt nebo vyvézt geneticky modifikované organismy podle odstavce 3 nebo 4, je povinna ministerstvu nejpozději 5 dnů před uskutečněním dovozu nebo vývozu poskytnout informaci o druhu a množství geneticky modifikovaných organismů, které budou dovezeny nebo vyvezeny, a o předpokládaném vstupním nebo výstupním místě…“
+- English: whoever intends to import GMOs tells the ministry, at the latest 5 days before, the
+  kind and quantity of the GMOs and the expected entry point.
+- Code: `backend/cultures/distribution/services/border.py::check_gmo_import_notice`, `backend/cultures/distribution/services/border.py::deposit_border_notice`, `backend/cultures/deposits/services.py::deposit_accept`
+- Tests: `backend/cultures/distribution/tests/test_border_notices.py::test_a_gmo_from_abroad_is_not_accepted_before_its_notice_to_the_ministry`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_notice_fewer_than_5_days_before_the_receipt_is_recorded_late`, `backend/cultures/distribution/tests/test_border_notices.py::test_a_gmo_from_home_needs_no_notice_and_a_decided_deposit_takes_none`
+- How: Mirek's decision of 2026-12-09: a deposit sent from another country is an import. The
+  app learns that the material is a GMO when the deposit is accepted with a GMO restriction, so
+  the acceptance is refused until the notice to the ministry is recorded on the deposit (day,
+  reference, what it said: the GMOs, their quantity and the entry point). The notice is in time
+  when its 5th day after it (`policy.period_end`) is at most the received day: received on
+  6 December, made by 1 December. One made later is recorded and marked late, not refused. It is
+  recorded while the deposit is undecided (the trigger of distribution 0022), once.
+- Limits: Home lists nothing for it, since nothing marks a deposit as a GMO before its
+  acceptance; the page of an undecided deposit from abroad offers the record.
 
 #### R-GMO-01 A GMO is used only under an authorisation that names it, of its category or higher
 
@@ -1932,34 +2005,6 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
   quantity held at any moment, is still to be written.
 - Issue: #160 (part 2, the export), #171
 
-### D-07 SÚJB is notified when a VRAT or RAT enters or leaves the Czech Republic
-
-- Source: act 281/2002 Sb., § 14(5), § 17b(1)
-- Quote: „Držitel povolení je povinen oznámit Úřadu vstup vysoce rizikových biologických agens nebo toxinů na území České republiky nebo jejich opuštění území České republiky do 5 dnů ode dne uskutečnění.“
-- English: the permit holder notifies the Office of highly risky agents or toxins entering or
-  leaving the Czech Republic within 5 days of the day it happened (§ 17b(1) the same for RAT).
-- Today: not recorded. Shipments to every EU state are allowed (R-DIST-01), and a deposit from
-  abroad is an entry. Whether SÚJB counts a transfer to another member state is Q-SUJB-6.
-- Issue: #172
-
-### D-08 The VRAT holder informs the carrier and documents it
-
-- Source: act 281/2002 Sb., § 13 i)
-- Quote: „informovat dopravce vysoce rizikového biologického agens nebo toxinu o povaze zboží, které mu bylo svěřeno, a o bezpečném způsobu nakládání s ním a toto informování dokumentovat,“
-- English: inform the carrier of the nature of the goods entrusted to it and of their safe
-  handling, and document that.
-- Today: not recorded.
-- Issue: #172
-
-### D-11 The ministry is told 5 days before a GMO is imported or exported
-
-- Source: act 78/2004 Sb., § 25(5)
-- Quote: „Osoba, která hodlá dovézt nebo vyvézt geneticky modifikované organismy podle odstavce 3 nebo 4, je povinna ministerstvu nejpozději 5 dnů před uskutečněním dovozu nebo vývozu poskytnout informaci o druhu a množství geneticky modifikovaných organismů…“
-- English: whoever intends to import or export GMOs informs the ministry of their kind and
-  quantity at least 5 days before.
-- Today: not recorded. Whether it reaches transfers inside the EU is not verified.
-- Issue: #172
-
 ### D-12 GMO documentation per workplace and a yearly overview by 15 February
 
 - Source: act 78/2004 Sb., § 19 b), c); decree 209/2004 Sb., § 8(3) (the operating diary)
@@ -2042,8 +2087,9 @@ reference, and change what it decides.
   vials the lab holds, one vial one piece, and is a quantity in a mass, a volume or CFU the
   lab's to keep within? Waits: nothing in the app; it counts vials against pieces and asks a
   person to confirm the rest (R-PERMIT-09, decision of 2026-11-30).
-- Q-SUJB-6 Does the notice of § 14(5) and § 17b(1) reach a RAT sent to another member state of
-  the EU, as for a VRAT? Waits: D-07 (#172).
+- Q-SUJB-6 Does the notice of § 14(5) and § 17b(1) reach a VRAT or RAT sent to or from another
+  member state of the EU? Waits: nothing in the app; it asks the notice for every foreign
+  recipient and sender (R-BORDER-02, decision of 2026-12-08).
 
 ### MŽP
 
@@ -2054,6 +2100,10 @@ reference, and change what it decides.
   § 16a(3)) as the administrative code does (act 500/2004 Sb., § 40(1) a)): the 45 days from the
   day after filing, the use from the day after the 45th (filed on 1 October: from 16 November)?
   Waits: nothing in the app; it counts so (R-GMO-03, decision of 2026-12-03), for confirmation.
+- Q-MZP-3 Does § 25(5) of act 78/2004 Sb. reach a GMO sent to or from another member state of
+  the EU, or only one crossing the Union's border? Waits: nothing in the app; it asks the notice
+  for every recipient and sender abroad (R-BORDER-01, R-BORDER-04, decisions of 2026-12-08 and
+  2026-12-09).
 - Q-MZP-2 Is an operating diary kept in the app, each entry signed by a register keeper with a
   second factor and printed with names, the diary „jméno a podpis osoby" of decree 209/2004
   Sb., § 8(3) f) and (6) asks? Waits: nothing in the app; it writes and signs the entries

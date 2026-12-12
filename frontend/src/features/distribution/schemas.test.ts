@@ -72,6 +72,8 @@ const shipment = (overrides: Record<string, unknown> = {}) => ({
   responsible_phone: '+420 555 000 111',
   carrier: 'Example Courier',
   tracking_number: '',
+  carrier_informed_on: '',
+  carrier_information: '',
   ...overrides,
 })
 const shipIssues = (value: unknown) => {

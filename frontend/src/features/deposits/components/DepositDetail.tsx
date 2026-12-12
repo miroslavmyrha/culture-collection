@@ -7,6 +7,7 @@ import { Decision } from './DepositDecision'
 import { RejectDialog, ReplaceTermsDialog } from './DepositDialogs'
 import { DepositUnavailable, ReceiptFacts, Section, TermsFacts, TermsHistory } from './DepositParts'
 import { useDialogSlot } from '@/lib/dialog'
+import { BorderImportSection } from './BorderImport'
 
 type Props = {
   labId: string
@@ -76,6 +77,8 @@ export function DepositDetail({ labId, depositId, canManage, renderAccept }: Pro
       <Section title="Check and decision">
         <Decision deposit={d} labId={labId} canManage={canManage} renderAccept={renderAccept} onReject={show('reject')} />
       </Section>
+
+      <BorderImportSection labId={labId} deposit={d} canManage={canManage} />
 
       <DepositDialogHost open={open} labId={labId} deposit={d} onClose={close} onExited={exited} />
     </>

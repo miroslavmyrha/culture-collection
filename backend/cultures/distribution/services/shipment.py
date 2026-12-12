@@ -143,6 +143,8 @@ def _checked_shipment(data: ShipmentInput) -> ShipmentInput:
         coolant=data.coolant,
         coolant_kg=coolant_kg,
         tracking_number=normalised(data.tracking_number),
+        carrier_informed_on=data.carrier_informed_on,
+        carrier_information=data.carrier_information.strip(),
     )
 
 

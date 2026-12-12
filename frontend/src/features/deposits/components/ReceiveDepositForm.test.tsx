@@ -36,6 +36,7 @@ async function pickDepositor(user: UserEvent) {
 
 async function fillRequired(user: UserEvent, decision = 'permit') {
   await pickDepositor(user)
+  await user.selectOptions(select('Sent from'), 'CZ')
   await user.type(field('Name as received'), 'Testella exempli K3')
   for (const use of uses()) await user.selectOptions(use, decision)
   await user.selectOptions(select('ABS scope'), 'not_in_scope')
@@ -91,6 +92,7 @@ describe('ReceiveDepositForm', () => {
       condition_note: 'cracked ampoule',
       name_as_received: 'Testella exempli K3',
       depositor_passages: 3,
+      sent_from: 'CZ',
       terms: {
         mta: std.public_id,
         abs_scope: 'in_scope',
@@ -143,6 +145,9 @@ describe('ReceiveDepositForm', () => {
     expect(select('Depositor')).toHaveAccessibleDescription(/Choose the depositor$/)
     expect(uses()[0]).toHaveAccessibleDescription('Choose a decision')
     expect(select('ABS scope')).toHaveAccessibleDescription(/Choose the scope$/)
+    // #172: no country preset either, the Czech Republic is chosen like any other.
+    expect(select('Sent from')).toHaveValue('')
+    expect(select('Sent from')).toHaveAccessibleDescription(/Choose the country it was sent from$/)
     expect(calls).toHaveLength(0)
   })
 

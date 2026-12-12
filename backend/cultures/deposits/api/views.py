@@ -20,6 +20,7 @@ from cultures.core.parsers import LimitedJSONParser
 from cultures.deposits import catalogue, selectors, services
 from cultures.deposits.filters import DepositFilter, DepositorFilter
 from cultures.deposits.models import AbsScope, Condition, Decision, Deposit, Depositor, Use
+from cultures.distribution.services import border
 from cultures.labs import selectors as labs
 from cultures.labs.access import access_of
 from cultures.labs.models import Lab
@@ -33,6 +34,7 @@ from .serializers import (
     CatalogueCheckOutputSerializer,
     CatalogueImportInputSerializer,
     CatalogueImportOutputSerializer,
+    DepositBorderNoticeInputSerializer,
     DepositDetailOutputSerializer,
     DepositListOutputSerializer,
     DepositorInputSerializer,
@@ -228,6 +230,7 @@ class DepositViewSet(LabNested):
         "start_check": Perm.MANAGE_DEPOSITS,
         "accept": Perm.MANAGE_DEPOSITS,
         "reject": Perm.MANAGE_DEPOSITS,
+        "border_notice": Perm.MANAGE_DEPOSITS,
         "catalogue_template": Perm.IMPORT_CATALOGUE,
         "catalogue_check": Perm.IMPORT_CATALOGUE,
         "catalogue_import": Perm.IMPORT_CATALOGUE,
@@ -268,6 +271,7 @@ class DepositViewSet(LabNested):
                 condition_note=values["condition_note"],
                 name_as_received=values["name_as_received"],
                 depositor_passages=values["depositor_passages"],
+                sent_from=values["sent_from"],
                 terms=_terms(values["terms"]),
             ),
         )
@@ -401,6 +405,29 @@ class DepositViewSet(LabNested):
             CatalogueImportOutputSerializer({"strains": created}).data,
             status=status.HTTP_201_CREATED,
         )
+
+    @extend_schema(
+        request=DepositBorderNoticeInputSerializer,
+        responses={
+            200: DepositDetailOutputSerializer,
+            (400, PROBLEM): INVALID,
+            (409, PROBLEM): STATE,
+            (422, PROBLEM): RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="border-notice")
+    def border_notice(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        deposit: Deposit = self.get_object()
+        values = _input(DepositBorderNoticeInputSerializer, self, request)
+        border.deposit_border_notice(
+            access=access_of(request),
+            deposit=deposit,
+            notified_on=values["notified_on"],
+            reference=values["reference"],
+            kind=values["kind"],
+            content=values["content"],
+        )
+        return self._detail(deposit)
 
     @extend_schema(
         request=RejectInputSerializer,

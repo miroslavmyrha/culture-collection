@@ -344,6 +344,9 @@ const shipFields = z.object({
   responsible_phone: z.string().trim().max(40, 'Use at most 40 characters').regex(PHONE, 'Enter a phone number: digits, spaces, + ( ) and -'),
   carrier: required('Enter the carrier').max(200, 'Use at most 200 characters'),
   tracking_number: optionalText(100),
+  // #172: for a VRAT, when the carrier was informed and how that is documented; the server asks them.
+  carrier_informed_on: optionalDay,
+  carrier_information: optionalText(2000),
 })
 type ShipFields = z.output<typeof shipFields>
 
@@ -354,6 +357,7 @@ const SHIP_RULES: readonly Rule<ShipFields>[] = [
   (v) => issueIf(v.coolant === 'dry_ice' && !v.coolant_kg, 'coolant_kg', 'Give the quantity of dry ice: it is marked on the package'),
   (v) => issueIf(v.coolant === '' && Boolean(v.coolant_kg), 'coolant', 'Choose the coolant of this quantity'),
   (v) => issueIf(Boolean(v.coolant_kg) && Number(v.coolant_kg.replace(',', '.')) <= 0, 'coolant_kg', 'Give more than 0 kg'),
+  (v) => issueIf(Boolean(v.carrier_information) && !v.carrier_informed_on, 'carrier_informed_on', 'Give the day the carrier was informed'),
 ]
 export const shipSchema = shipFields.superRefine((v, ctx) => addIssues(SHIP_RULES, v, ctx))
 export type ShipForm = z.input<typeof shipSchema>
@@ -385,3 +389,27 @@ export type RequestValues = z.output<typeof requestSchema>
 
 /** A request's number as people say it. */
 export const requestLabel = (r: Pick<RequestRow, 'number'>) => `Request ${r.number}`
+
+/** #172: the notices of a border crossing, in the words of the page. */
+export type BorderNotice = Request['border_notices'][number]
+export type BorderDue = Request['border_due'][number]
+export type RequestBorderKind = Schemas['RequestBorderNoticeKind']
+export const BORDER_KIND_LABELS: Record<BorderNotice['kind'], string> = {
+  ministry_gmo: 'Notice to the ministry before a GMO leaves (act 78/2004 Sb., § 25(5))',
+  ministry_gmo_import: 'Notice to the ministry before a GMO is imported (act 78/2004 Sb., § 25(5))',
+  sujb_export: 'Notice to SÚJB after a VRAT or RAT left (act 281/2002 Sb., § 14(5), § 17b(1))',
+  sujb_import: 'Notice to SÚJB after a VRAT or RAT entered (act 281/2002 Sb., § 14(5), § 17b(1))',
+}
+export const borderNoticeSchema = z
+  .object({
+    kind: choice(['ministry_gmo', 'sujb_export'] as const, 'Choose the notice'),
+    notified_on: isoDay,
+    reference: required('Enter the reference').max(100, 'Use at most 100 characters'),
+    content: optionalText(2000),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === 'ministry_gmo' && !v.content)
+      ctx.addIssue({ code: 'custom', path: ['content'], message: 'Say what the notice told the ministry: the GMOs, their quantity and the exit point' })
+  })
+export type BorderNoticeForm = z.input<typeof borderNoticeSchema>
+export type BorderNoticeValues = z.output<typeof borderNoticeSchema>
