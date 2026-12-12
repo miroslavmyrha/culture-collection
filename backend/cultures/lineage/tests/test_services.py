@@ -749,6 +749,9 @@ STRAIN_STEPS = {"strain_vials_leave_locked"}
 # The report of a loss (#159) needs a manager and a lost VRAT or RAT vial: its strain, demotion
 # and audit-context cases are in test_loss_reports.py.
 LOSS_REPORT = {"vial_loss_report", "vial_escape_notice"}
+# The notice of the end of the quarantine activity (#162) needs a manager and a quarantine pest
+# permit near its end: its refusals, event, Home item and triggers are in test_quarantine_end.py.
+QUARANTINE_END = {"quarantine_end_notice_record"}
 # The destruction record (#160) needs vials marked to destroy and, for its confirmation, a second
 # manager: its strain, demotion, event and audit-context cases are in test_destructions.py.
 DESTRUCTION = {"destruction_record", "destruction_confirm", "destruction_enter_in_error"}
@@ -810,6 +813,7 @@ def test_every_service_has_a_scenario_here() -> None:
         - DISTRIBUTION_STEPS
         - STRAIN_STEPS
         - LOSS_REPORT
+        - QUARANTINE_END
         - DESTRUCTION
         - REGISTER
         - GMO_DIARY

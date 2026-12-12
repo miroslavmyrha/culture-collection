@@ -218,6 +218,15 @@ VIAL_ESCAPE_NOTIFIED = register(
         "vial_escape_notified", "{actor} recorded the notice of an escape", reason_required=True
     )
 )
+# #162: ÚKZÚZ told of the end of the activity with quarantine material (the ÚKZÚZ guide for
+# confinement facilities, 2022), recorded by a manager with a reason.
+QUARANTINE_END_NOTIFIED = register(
+    EventType(
+        "quarantine_end_notified",
+        "{actor} recorded the notice of the end of the quarantine activity",
+        reason_required=True,
+    )
+)
 # #182: a lab's authorisation for contained use of GMOs at a workplace (act 78/2004 Sb., § 4(2)),
 # a GMO a notified workplace takes by a risk assessment (§ 16a(4)), and a permit's renewal
 # (§ 16c(4)).
@@ -1265,6 +1274,30 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "recorded_by_id",
             "recorded_at",
         ),
+    ),
+    # #162. ÚKZÚZ's reference names no person; the recorder's name is personal (#351).
+    # #162: the day the notices of the end start, written once by lineage 0028.
+    "lineage_quarantineendwatch": RowAudit(
+        label="lineage.quarantineendwatch",
+        audited=("id", "since"),
+    ),
+    "lineage_quarantineendnotice": RowAudit(
+        label="lineage.quarantineendnotice",
+        audited=(
+            "id",
+            "public_id",
+            "created_at",
+            "updated_at",
+            "lab_id",
+            "occasion",
+            "authorisation_id",
+            "strain_id",
+            "notified_on",
+            "reference",
+            "recorded_by_id",
+            "recorded_at",
+        ),
+        personal=("recorded_by_name",),
     ),
     "lineage_viallossreport": RowAudit(
         label="lineage.viallossreport",

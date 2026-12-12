@@ -635,6 +635,96 @@ class VialEscapeNotice(PublicModel):
         return f"escape notice of {self.vial_id} to {self.authority}"
 
 
+QUARANTINE_END_NOTICE_OF_AUTHORISATION = "lineage_quarantineendnotice_one_per_authorisation"
+QUARANTINE_END_NOTICE_OF_STRAIN = "lineage_quarantineendnotice_one_per_strain"
+
+
+class QuarantineEndWatch(models.Model):
+    """The Czech day the notices of the end of the quarantine activity start to be asked (#162,
+    Mirek's decision of 2026-12-09): ends and destructions before it raise nothing. One row,
+    written by the migration that deployed the feature (lineage 0028); the app only reads it."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    since = models.DateField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="lineage_quarantineendwatch_one_row"),
+        ]
+
+    def __str__(self) -> str:
+        return f"notices of the end asked from {self.since}"
+
+
+class QuarantineEndOccasion(models.TextChoices):
+    """Why the end of the quarantine activity is notified (#162): the permit's activity ends,
+    or the last material of a quarantine pest strain of the lab was destroyed."""
+
+    AUTHORISATION_ENDS = "authorisation_ends", "The permit's activity ends"
+    LAST_MATERIAL = "last_material", "The last material of a quarantine pest was destroyed"
+
+
+class QuarantineEndNotice(PublicModel):
+    """That ÚKZÚZ was told of the end of the activity with quarantine material (#162; the ÚKZÚZ
+    guide for confinement facilities, 2022: "oznámit ukončení činnosti alespoň 1 měsíc před
+    plánovaným termínem ukončení"). Always on a quarantine pest permit of the lab; for the last
+    material of a strain also the strain. The Czech day and ÚKZÚZ's reference, which names no
+    person; who recorded it by name as it was then (#351). Added once, never changed or deleted
+    (the trigger of migration 0027). The reason is the event's."""
+
+    lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+")
+    occasion = models.CharField(max_length=20, choices=QuarantineEndOccasion.choices)
+    # No index of its own: the unique constraints lead with it.
+    authorisation = models.ForeignKey(
+        LabAuthorisation, on_delete=models.PROTECT, related_name="end_notices", db_index=False
+    )
+    strain = models.ForeignKey(
+        Strain, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    notified_on = models.DateField()
+    # ÚKZÚZ's reference of the notice: it carries a number and names no person.
+    reference = models.CharField(max_length=100)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_by_name = models.CharField(max_length=300)
+    recorded_at = models.DateTimeField()
+
+    objects = LabScopedQuerySet["QuarantineEndNotice"].as_manager()
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.UniqueConstraint(
+                fields=["authorisation"],
+                condition=Q(occasion=QuarantineEndOccasion.AUTHORISATION_ENDS),
+                name=QUARANTINE_END_NOTICE_OF_AUTHORISATION,
+            ),
+            models.UniqueConstraint(
+                fields=["strain"],
+                condition=Q(occasion=QuarantineEndOccasion.LAST_MATERIAL),
+                name=QUARANTINE_END_NOTICE_OF_STRAIN,
+            ),
+            # The strain only with the last material, and always there.
+            models.CheckConstraint(
+                condition=Q(occasion=QuarantineEndOccasion.AUTHORISATION_ENDS, strain__isnull=True)
+                | Q(occasion=QuarantineEndOccasion.LAST_MATERIAL, strain__isnull=False),
+                name="lineage_quarantineendnotice_strain_of_occasion",
+            ),
+            models.CheckConstraint(
+                condition=Q(reference__regex=TRIMMED) & Q(reference__regex=r"[0-9]"),
+                name="lineage_quarantineendnotice_reference_numbered",
+            ),
+            models.CheckConstraint(
+                condition=Q(recorded_by_name__regex=TRIMMED),
+                name="lineage_quarantineendnotice_recorder_named",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"ÚKZÚZ end notice {self.reference}"
+
+
 # The destruction of material (#160, ADR 0008 and ADR 0009 amendments of 2026-11-03; study s12,
 # decisions of 2026-11-02). One record per strain per destruction: the strain's vials marked to
 # destroy go destroyed with it, their placements closed in the same transaction. The rules by

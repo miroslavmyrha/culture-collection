@@ -15,6 +15,7 @@ export const KIND_TITLES: Record<Kind, string> = {
   loss_to_report: 'Losses to report to the police',
   escape_to_notify: 'Escapes to notify to SÚJB or ÚKZÚZ',
   border_notice_owed: 'Border crossings to notify to SÚJB',
+  quarantine_end_to_notify: 'Ends of the quarantine activity to notify to ÚKZÚZ',
   deposit_received: 'Deposits received',
   deposit_checking: 'Deposits in checking',
   batch_checks_missing: 'Batches waiting for their checks',

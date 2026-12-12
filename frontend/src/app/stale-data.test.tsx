@@ -69,6 +69,8 @@ const MEDIA = '/api/v1/labs/{lab_public_id}/media/'
 const PERMITS = '/api/v1/labs/{lab_public_id}/permits/'
 const NOTICES = '/api/v1/labs/{lab_public_id}/rat-notices/'
 const HEALTH_NOTICES = '/api/v1/labs/{lab_public_id}/health-notices/'
+const QUARANTINE_ENDS_DUE = '/api/v1/labs/{lab_public_id}/quarantine-end-notices/due/'
+const QUARANTINE_ENDS = '/api/v1/labs/{lab_public_id}/quarantine-end-notices/'
 const DESIGNATIONS = '/api/v1/labs/{lab_public_id}/diagnostic-designations/'
 const GMO_AUTHORISATIONS = '/api/v1/labs/{lab_public_id}/gmo-authorisations/'
 const VRAT = '/api/v1/labs/{lab_public_id}/vrat-access/'
@@ -528,6 +530,8 @@ describe('a failed background refresh keeps the screen (#63)', () => {
         mockApi('get', PERMITS, [makeLabPermit({ permit_reference: 'DEV/VRAT/1' })])
         mockApi('get', NOTICES, [])
         mockApi('get', HEALTH_NOTICES, [])
+        mockApi('get', QUARANTINE_ENDS_DUE, [])
+        mockApi('get', QUARANTINE_ENDS, [])
         mockApi('get', DESIGNATIONS, [])
         mockApi('get', GMO_AUTHORISATIONS, [])
       },

@@ -1491,6 +1491,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_quarantine_end_notices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/{public_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The lab comes from the URL and is resolved through the caller's labs first: not a
+         *     member gives 404 for every action, before any role check or input validation.
+         */
+        get: operations["labs_quarantine_end_notices_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/due/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The notices ÚKZÚZ is owed by the lab today. */
+        get: operations["labs_quarantine_end_notices_due_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/quarantine-end-notices/record/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Record that ÚKZÚZ was told of the end of the activity, with a reason. */
+        post: operations["labs_quarantine_end_notices_record_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/rat-notices/": {
         parameters: {
             query?: never;
@@ -4894,6 +4968,12 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        /**
+         * @description * `authorisation_ends` - The permit's activity ends
+         *     * `last_material` - The last material of a quarantine pest was destroyed
+         * @enum {string}
+         */
+        OccasionEnum: "authorisation_ends" | "last_material";
         Overview: {
             waiting: components["schemas"]["WaitingGroup"][];
             labs: components["schemas"]["MyLab"][];
@@ -5548,6 +5628,50 @@ export interface components {
          * @enum {string}
          */
         QuantityUnit: "ng" | "ug" | "mg" | "g" | "ml" | "l" | "ampoule" | "cfu" | "diagnostic_kit" | "inoculation_loop" | "isolate" | "petri_dish" | "straw" | "gelatin_disc";
+        /** @description A notice ÚKZÚZ is owed (lineage.quarantine_end.EndDue). */
+        QuarantineEndDue: {
+            occasion: components["schemas"]["OccasionEnum"];
+            /** Format: uuid */
+            authorisation: string;
+            permit_reference: string;
+            readonly strain: string | null;
+            readonly strain_label: string | null;
+            /** Format: date */
+            ends_on: string;
+            /** Format: date */
+            notify_by: string;
+        };
+        QuarantineEndNoticeInputRequest: {
+            /** Format: uuid */
+            authorisation: string;
+            /** Format: uuid */
+            strain?: string | null;
+            /** Format: date */
+            notified_on: string;
+            reference: string;
+            reason: string;
+        };
+        /**
+         * @description A recorded notice to ÚKZÚZ: its permit, the strain for the last material, the day and
+         *     ÚKZÚZ's reference, and who recorded it by name as it was then (#351).
+         */
+        QuarantineEndNoticeOutput: {
+            /** Format: uuid */
+            readonly public_id: string;
+            readonly occasion: components["schemas"]["OccasionEnum"];
+            /** Format: uuid */
+            readonly authorisation: string;
+            readonly permit_reference: string;
+            /** Format: uuid */
+            readonly strain: string | null;
+            readonly strain_label: string | null;
+            /** Format: date */
+            readonly notified_on: string;
+            readonly reference: string;
+            readonly recorded_by_name: string;
+            /** Format: date-time */
+            readonly recorded_at: string;
+        };
         /**
          * @description * `domain` - Domain
          *     * `kingdom` - Kingdom
@@ -6770,6 +6894,7 @@ export interface components {
          * @description * `loss_to_report` - loss_to_report
          *     * `escape_to_notify` - escape_to_notify
          *     * `border_notice_owed` - border_notice_owed
+         *     * `quarantine_end_to_notify` - quarantine_end_to_notify
          *     * `deposit_received` - deposit_received
          *     * `deposit_checking` - deposit_checking
          *     * `batch_checks_missing` - batch_checks_missing
@@ -6802,7 +6927,7 @@ export interface components {
          *     * `gmo_work_stopped` - gmo_work_stopped
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "border_notice_owed" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "border_notice_owed" | "quarantine_end_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;
@@ -13326,6 +13451,249 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndNoticeOutput"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndNoticeOutput"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_due_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndDue"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_quarantine_end_notices_record_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineEndNoticeInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantineEndNoticeOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description quarantine_end_not_due: nothing is owed for this permit or strain; quarantine_end_notified: recorded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid on authorisation, strain, notified_on, reference or reason; name_missing */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

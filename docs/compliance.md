@@ -829,6 +829,63 @@ and the rules and duties it decides are changed in the same commit.
   Every VRAT shipment, inside the country too.
 - Limits: the documentation itself (a signed sheet) is kept outside the app.
 
+### The end of the quarantine activity
+
+#### R-QEND-01 ÚKZÚZ is told of the end of a quarantine pest permit's activity a month before
+
+- Kind: law
+- Source: ÚKZÚZ guide for confinement facilities (2022), on the holder's duties
+- Quote: „oznámit ukončení činnosti alespoň 1 měsíc před plánovaným termínem ukončení“
+- English: notify the end of the activity at least one month before its planned end.
+- Code: `backend/cultures/lineage/quarantine_end.py::end_notices_due`, `backend/cultures/lineage/quarantine_end.py::month_before`, `backend/cultures/overview/selectors.py::_quarantine_ends_to_notify`
+- Tests: `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_ending_is_owed_its_notice_from_45_days_before`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_an_early_end_counts_from_its_day_before`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_without_an_end_or_carried_on_owes_nothing`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_home_asks_the_managers`
+- How: the planned end is the permit's last valid day: its expiry, or the day before a recorded
+  end (`ended_on` is the first day it no longer holds; a recorded end in the future is the
+  planned one). From 45 Czech days before it, Home asks the lab's managers for the notice, with
+  the last day to send it: the same day of the month before (31 March gives the end of February),
+  counted back by the calendar month as the Administrative Procedure Code § 40(1) c) counts
+  months forward (Q-UKZUZ-6). A permit another quarantine pest permit of the lab carries on (in
+  force on the day after its last day) owes nothing: the activity does not end.
+- Limits: the app does not send the notice; a permit with no expiry and no recorded end owes
+  nothing until one is recorded.
+
+#### R-QEND-02 ÚKZÚZ is told when the last material of a quarantine pest strain is destroyed
+
+- Kind: own control
+- Source: R-QEND-01; issue #162
+- Code: `backend/cultures/lineage/quarantine_end.py::end_notices_due`
+- Tests: `backend/cultures/lineage/tests/test_quarantine_end.py::test_the_last_material_destroyed_owes_a_notice`
+- How: a strain with a quarantine pest restriction in force, at least one destroyed vial and
+  none held (available, reserved, quarantined, to destroy) owes a notice from the Czech day of
+  its last destruction, on the lab's quarantine pest permit in force that day (else the one that
+  started last).
+- Limits: the item is per strain, as the issue asks; whether ÚKZÚZ wants it per strain or only
+  when the lab's whole activity ends is Q-UKZUZ-1.
+
+#### R-QEND-03 The notice is recorded once, by a named manager, with ÚKZÚZ's reference
+
+- Kind: own control
+- Source: R-QEND-01; #351 (names kept on retained records)
+- Code: `backend/cultures/lineage/services/quarantine_end.py::quarantine_end_notice_record`, `backend/cultures/lineage/migrations/0028_quarantine_end_notice_audit_and_guard.py::"lineage_quarantineendnotice_guard"`
+- Tests: `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_notice_is_recorded_once_with_its_event_and_settles_it`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_wrong_notice_is_refused_on_its_field`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_only_a_named_manager_records_it`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_the_recorder_s_name_stays_after_an_erasure`
+- How: a manager records the day ÚKZÚZ was told (not in the future) and ÚKZÚZ's reference, with
+  a reason (lineage.QuarantineEndNotice, event `quarantine_end_notified`); only a notice Home
+  asks for, once. The reference must carry a digit: ÚKZÚZ numbers its references, and a value
+  without one is most likely a name, which the field must not hold. The recorder's first and
+  last name are kept on the record (#351); the row is never changed or deleted (trigger).
+
+#### R-QEND-04 Only ends and destructions from the day the reminders started are asked
+
+- Kind: own control
+- Source: R-QEND-01; Mirek's decision of 2026-12-09
+- Code: `backend/cultures/lineage/quarantine_end.py::_watch_since`, `backend/cultures/lineage/migrations/0028_quarantine_end_notice_audit_and_guard.py::"lineage_quarantineendwatch"`
+- Tests: `backend/cultures/lineage/tests/test_quarantine_end.py::test_an_end_before_the_day_the_reminders_start_raises_nothing`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_the_last_material_destroyed_owes_a_notice`
+- How: the migration that deploys the feature writes the Czech day it runs into the one row of
+  lineage.QuarantineEndWatch; the runtime role only reads it. A permit whose last valid day, or a
+  strain whose last destruction, falls before that day raises nothing; on that day it counts.
+  Without the row nothing is asked.
+- Limits: an end before deployment that was never notified is not found by the app.
+
 ### GMO authorisations for contained use
 
 #### R-BORDER-04 A GMO deposited from abroad is accepted only after its notice to the ministry, late ones marked
@@ -2022,9 +2079,10 @@ Each duty is the law's. Until its issue is built it is the lab's to keep outside
 - Quote: "the pests, plants, plant products and other objects entering and leaving the station or facility;" with "Those records shall be kept for three years." The ÚKZÚZ guide: „vést evidenční knihu práce s karanténním materiálem“ and „oznámit ukončení činnosti alespoň 1 měsíc před plánovaným termínem ukončení“
 - English (ÚKZÚZ): keep a register book of the work with quarantine material, and notify the end
   of the activity at least one month before the planned end.
-- Today: not built. A destruction of quarantine material is recorded with its authorised method
-  (R-END-09); the export of the three years of records is not. Whether destroyed material
-  "leaves" the facility is Q-UKZUZ-3.
+- Today: the notice of the end of the activity is asked and recorded (R-QEND-01 to R-QEND-03,
+  #162). A destruction of quarantine material is recorded with its authorised method (R-END-09);
+  the export of the three years of records is not. Whether destroyed material "leaves" the
+  facility is Q-UKZUZ-3.
 - Issue: #162 (the end notice), #160 (part 2, the export for quarantine pests)
 
 ## Rules that break a source
@@ -2114,6 +2172,9 @@ reference, and change what it decides.
 - Q-UKZUZ-5 Is the quantity an authorisation states (Regulation (EU) 2019/829, Annex I (c)) the
   most held at one time or the whole of the activity, and in which unit? Waits: nothing in the
   app; it reads it as the most held at one time in the units of SÚJB's form (R-PERMIT-09).
+- Q-UKZUZ-6 How is "alespoň 1 měsíc před plánovaným termínem ukončení" counted: back from the last
+  day of the activity by the calendar month (31 March gives 28 February), and is the planned end
+  the permit's last valid day? Waits: nothing in the app; it reads both that way (R-QEND-01).
 - Q-UKZUZ-1 Is each destruction of quarantine material notified, or are the register book entry
   and the notice of the end of the activity a month before enough? Waits: part 2 of #160, #162.
 - Q-UKZUZ-2 What does the register book entry of a destruction hold (day, quantity, method, who,

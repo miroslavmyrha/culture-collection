@@ -1,6 +1,7 @@
-import type { components } from '@/api/schema'
 import { z } from 'zod'
+import type { components } from '@/api/schema'
 import { today } from '@/lib/dates'
+import { reasonSchema } from '@/lib/growth'
 
 export type Permit = components['schemas']['LabPermitOutput']
 export type PermitAgent = Permit['agents'][number]
@@ -122,3 +123,21 @@ export const finalReportLine = (a: GmoAuthorisation, onDay: string): string | un
   const when = a.final_report_due < onDay ? 'was due' : 'is due'
   return `Contained use ended on ${a.use_ended_on}: the final report to the ministry ${when} by ${a.final_report_due} (act 78/2004 Sb., § 19 d)).`
 }
+
+/** A notice ÚKZÚZ is owed about the end of the quarantine activity (#162), and one recorded. */
+export type QuarantineEndDue = components['schemas']['QuarantineEndDue']
+export type QuarantineEndNotice = components['schemas']['QuarantineEndNoticeOutput']
+
+/** The notice as recorded: the day it reached ÚKZÚZ and ÚKZÚZ's reference, which carries a number and names no person. */
+export const quarantineEndSchema = z.object({
+  notified_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
+  reference: z
+    .string()
+    .trim()
+    .min(1, 'Give the reference ÚKZÚZ gave the notice')
+    .max(100, 'Use at most 100 characters')
+    .refine((v) => /[0-9]/.test(v), "Give ÚKZÚZ's reference of the notice: it carries a number and names no person"),
+  reason: reasonSchema,
+})
+export type QuarantineEndForm = z.input<typeof quarantineEndSchema>
+export const emptyQuarantineEnd = (): QuarantineEndForm => ({ notified_on: today(), reference: '', reason: '' })

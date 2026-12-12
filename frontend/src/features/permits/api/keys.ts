@@ -6,4 +6,5 @@ export const permitKeys = {
   healthNotices: (labId: string) => [...permitKeys.all, labId, 'health-notices'] as const,
   designations: (labId: string) => [...permitKeys.all, labId, 'diagnostic-designations'] as const,
   gmoAuthorisations: (labId: string) => [...permitKeys.all, labId, 'gmo-authorisations'] as const,
+  quarantineEnds: (labId: string) => [...permitKeys.all, labId, 'quarantine-end-notices'] as const,
 }

@@ -212,3 +212,24 @@ class AuthorisationMethodMissing(RuleViolation):
         "The lab's ÚKZÚZ permit for quarantine pests has no destruction method recorded here."
         " Staff record the permit again with the method its application declared."
     )
+
+
+# The notice of the end of the quarantine activity (#162).
+
+
+class InvalidEndNotice(DomainError):
+    default_code = "invalid"
+
+
+class EndNoticeNotDue(Conflict):
+    default_code = "quarantine_end_not_due"
+    default_detail = (
+        "No notice of the end of the quarantine activity is due for this permit or strain: the"
+        " permit's end is more than 45 days away, another permit carries the activity on, or the"
+        " strain still has material."
+    )
+
+
+class EndNoticeRecorded(Conflict):
+    default_code = "quarantine_end_notified"
+    default_detail = "The notice of this end to ÚKZÚZ is recorded already."

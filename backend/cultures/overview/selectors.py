@@ -110,6 +110,7 @@ from cultures.lineage.models import (
     Vial,
     VialStatus,
 )
+from cultures.lineage.quarantine_end import end_notices_due
 from cultures.lineage.selectors import (
     escape_due,
     escape_notices_of_this_loss,
@@ -140,6 +141,7 @@ class Kind(StrEnum):
     LOSS_TO_REPORT = "loss_to_report"
     ESCAPE_TO_NOTIFY = "escape_to_notify"
     BORDER_NOTICE_OWED = "border_notice_owed"
+    QUARANTINE_END_TO_NOTIFY = "quarantine_end_to_notify"
     DEPOSIT_RECEIVED = "deposit_received"
     DEPOSIT_CHECKING = "deposit_checking"
     BATCH_CHECKS_MISSING = "batch_checks_missing"
@@ -181,6 +183,9 @@ KIND_PERM: dict[Kind, Perm] = {
     Kind.ESCAPE_TO_NOTIFY: Perm.APPROVE_REGULATED,
     # #172: a VRAT or RAT that left or entered the Czech Republic, SÚJB told within 5 days.
     Kind.BORDER_NOTICE_OWED: Perm.APPROVE_REGULATED,
+    # #162: ÚKZÚZ is told of the end of the activity with quarantine material a month ahead (its
+    # guide for confinement facilities, 2022): the managers answer to ÚKZÚZ, as for a permit.
+    Kind.QUARANTINE_END_TO_NOTIFY: Perm.APPROVE_REGULATED,
     Kind.DEPOSIT_RECEIVED: Perm.MANAGE_DEPOSITS,
     Kind.DEPOSIT_CHECKING: Perm.MANAGE_DEPOSITS,
     Kind.BATCH_CHECKS_MISSING: Perm.HANDLE_VIALS,
@@ -1442,6 +1447,43 @@ def _gmo_final_reports_due(access: Access, today: date) -> list[tuple[Item, int]
     return items
 
 
+def _quarantine_ends_to_notify(access: Access, today: date) -> list[tuple[Item, int]]:
+    """The notices of the end of the quarantine activity ÚKZÚZ is owed (#162,
+    lineage.quarantine_end): a permit ending within END_NOTICE_LEAD_DAYS that no other permit
+    carries on, and a quarantine pest strain whose last material was destroyed. One query, two
+    when a strain owes."""
+    labs = access.labs_with(KIND_PERM[Kind.QUARANTINE_END_TO_NOTIFY])
+    due = end_notices_due(labs, today)
+    items: list[tuple[Item, int]] = []
+    for d in due[:WAITING_LIMIT]:
+        permit = f"ÚKZÚZ {d.authorisation.permit_reference}"
+        if d.strain is None:
+            subject = permit
+            reason = (
+                f"The quarantine activity under it ends on {d.ends_on.isoformat()}: notify ÚKZÚZ at"
+                f" least a month before, by {d.notify_by.isoformat()} (ÚKZÚZ guide for"
+                " confinement facilities)"
+            )
+        else:
+            subject = f"{d.strain.accession_number or d.strain.name_as_received}, {permit}"
+            reason = (
+                f"The last material of this quarantine pest was destroyed on"
+                f" {d.ends_on.isoformat()}: notify ÚKZÚZ of the end of the activity with it"
+            )
+        item = Item(
+            Kind.QUARANTINE_END_TO_NOTIFY,
+            d.authorisation.lab_id,
+            subject,
+            reason,
+            d.since,
+            Target.PERMITS,
+            None,
+            due=d.notify_by,
+        )
+        items.append((item, len(due)))
+    return items
+
+
 # Home warns a manager this many days before a GMO training runs out (#354, Mirek's decision of
 # 2026-12-08: as the VRAT security training of #330).
 GMO_TRAINING_WARN_DAYS = 30
@@ -1608,6 +1650,7 @@ def waiting(*, access: Access) -> list[Group]:
             *_losses_to_report(access),
             *_escapes_to_notify(access),
             *_border_notices_owed(access),
+            *_quarantine_ends_to_notify(access, today),
             *_register_to_sign(access, keeps),
             *_books_to_complete(access, keeps),
             *_books_to_hand_over(access, today),
