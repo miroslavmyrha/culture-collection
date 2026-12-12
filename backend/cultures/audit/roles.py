@@ -124,6 +124,8 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     "lineage_viallossreport": ("SELECT", "INSERT"),
     "lineage_vialescapenotice": ("SELECT", "INSERT"),
     "distribution_bordernotice": ("SELECT", "INSERT"),
+    "lineage_quarantineendnotice": ("SELECT", "INSERT"),
+    "lineage_quarantineendwatch": ("SELECT",),
     # #160: a destruction record changes once, at its confirmation or when it is entered in error
     # (its trigger); its vials are only added.
     "lineage_destructionrecord": ("SELECT", "INSERT", "UPDATE"),

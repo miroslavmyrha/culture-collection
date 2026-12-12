@@ -68,6 +68,8 @@ LOWEST: dict[Kind, Role] = {
     # #172: the managers notify SÚJB of a VRAT or RAT that crossed the border.
     Kind.BORDER_NOTICE_OWED: Role.MANAGER,
     Kind.HEALTH_NOTICE_MISSING: Role.MANAGER,
+    # #162: the managers tell ÚKZÚZ of the end of the quarantine activity.
+    Kind.QUARANTINE_END_TO_NOTIFY: Role.MANAGER,
     Kind.DEPOSIT_RECEIVED: Role.CURATOR,
     Kind.DEPOSIT_CHECKING: Role.CURATOR,
     Kind.BATCH_CHECKS_MISSING: Role.TECHNICIAN,
@@ -226,6 +228,14 @@ def make_one(
         Kind.ESCAPE_TO_NOTIFY: lambda: escape(supply, mockia, curator),
         # #172: a RAT deposited from Austria, its notice to SÚJB not recorded.
         Kind.BORDER_NOTICE_OWED: lambda: void(supply(mockia, restrictions=[RAT], sent_from="AT")),
+        Kind.QUARANTINE_END_TO_NOTIFY: lambda: void(
+            make_permit(
+                lab,
+                AuthorisationKind.QUARANTINE_PEST,
+                permit_reference="end-permit",
+                expires_on=soon,
+            )
+        ),
         Kind.DEPOSIT_RECEIVED: lambda: void(make_deposit()),
         Kind.DEPOSIT_CHECKING: lambda: void(make_deposit("checking")),
         Kind.BATCH_CHECKS_MISSING: lambda: void(batch()),

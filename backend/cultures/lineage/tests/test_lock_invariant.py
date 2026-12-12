@@ -9,6 +9,7 @@ puts it on one side. SQL is text: test_concurrency.py proves what PostgreSQL doe
 """
 
 from collections.abc import Callable
+from datetime import timedelta
 
 import pytest
 from django.db import connection
@@ -62,6 +63,7 @@ SCENARIOS: dict[str, Scenario] = {
     "batch_hold": lambda a, p, v, t: _decide(a, v, services.batch_hold),
     "vial_loss_report": lambda a, p, v, t: _report_loss(a, v),
     "vial_escape_notice": lambda a, p, v, t: _notify_escape(a, v),
+    "quarantine_end_notice_record": lambda a, p, v, t: _notify_end(v),
     "destruction_record": lambda a, p, v, t: _record_destruction(a, v),
     "destruction_confirm": lambda a, p, v, t: _confirm_destruction(a, v),
     "destruction_enter_in_error": lambda a, p, v, t: _destruction_in_error(a, v),
@@ -142,6 +144,24 @@ def _notify_escape(access: Access, vial: Vial) -> Callable[[], object]:
         authority="ukzuz",
         notified_on=permit_today(),
         reference="ÚKZÚZ-1",
+        reason="notified",
+    )
+
+
+def _notify_end(vial: Vial) -> Callable[[], object]:
+    """A quarantine pest permit of the vial's lab ending in 30 days: its end notified (#162)."""
+    permit = make_permit(
+        vial.lab,
+        AuthorisationKind.QUARANTINE_PEST,
+        expires_on=permit_today() + timedelta(days=30),
+    )
+    manager = access_for(member_of(vial.lab, Role.MANAGER, "end-manager"))
+    return lambda: services.quarantine_end_notice_record(
+        access=manager,
+        authorisation=permit,
+        strain=None,
+        notified_on=permit_today(),
+        reference="ÚKZÚZ-2",
         reason="notified",
     )
 

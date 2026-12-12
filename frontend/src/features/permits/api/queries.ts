@@ -76,3 +76,38 @@ export function useRecordGmoFinalReport(labId: string) {
     meta: { handlesError: true },
   })
 }
+
+/** The notices ÚKZÚZ is owed about the end of the quarantine activity (#162), and those recorded. */
+export const quarantineEndDueOptions = (labId: string) =>
+  queryOptions({
+    queryKey: [...permitKeys.quarantineEnds(labId), 'due'],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/api/v1/labs/{lab_public_id}/quarantine-end-notices/due/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+export const quarantineEndNoticeListOptions = (labId: string) =>
+  queryOptions({
+    queryKey: [...permitKeys.quarantineEnds(labId), 'list'],
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/quarantine-end-notices/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+export function useQuarantineEndDue(labId: string) {
+  return useQuery(quarantineEndDueOptions(labId))
+}
+
+export function useQuarantineEndNoticeList(labId: string) {
+  return useQuery(quarantineEndNoticeListOptions(labId))
+}
+
+/** Records that ÚKZÚZ was told of the end of the activity (#162), managers only; refreshes both lists. */
+export function useRecordQuarantineEnd(labId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: components['schemas']['QuarantineEndNoticeInputRequest']) => {
+      await ensureCsrf()
+      return unwrap(api.POST('/api/v1/labs/{lab_public_id}/quarantine-end-notices/record/', { params: { path: { lab_public_id: labId } }, body }))
+    },
+    meta: { handlesError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: permitKeys.quarantineEnds(labId) }),
+  })
+}

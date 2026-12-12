@@ -57,6 +57,8 @@ from cultures.lineage.models import (
     Method,
     Passage,
     Purpose,
+    QuarantineEndNotice,
+    QuarantineEndOccasion,
     RegisterBook,
     RegisterBookKeeper,
     RegisterLine,
@@ -1220,3 +1222,67 @@ class GmoDiaryCorrectInputSerializer(serializers.Serializer[dict[str, Any]]):
     # The membership (members list) of who decided the correction; none or another lab's is
     # refused on the field.
     decided_by = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+# --- the notice of the end of the quarantine activity (#162) -------------------------------------
+
+
+class QuarantineEndNoticeOutputSerializer(serializers.ModelSerializer[QuarantineEndNotice]):
+    """A recorded notice to ÚKZÚZ: its permit, the strain for the last material, the day and
+    ÚKZÚZ's reference, and who recorded it by name as it was then (#351)."""
+
+    authorisation = serializers.UUIDField(source="authorisation.public_id", read_only=True)
+    permit_reference = serializers.CharField(
+        source="authorisation.permit_reference", read_only=True
+    )
+    strain = serializers.UUIDField(source="strain.public_id", allow_null=True, read_only=True)
+    strain_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = QuarantineEndNotice
+        fields = (
+            "public_id",
+            "occasion",
+            "authorisation",
+            "permit_reference",
+            "strain",
+            "strain_label",
+            "notified_on",
+            "reference",
+            "recorded_by_name",
+            "recorded_at",
+        )
+        read_only_fields = fields
+
+    def get_strain_label(self, obj: QuarantineEndNotice) -> str | None:
+        if obj.strain is None:
+            return None
+        return obj.strain.accession_number or obj.strain.name_as_received
+
+
+class QuarantineEndDueSerializer(serializers.Serializer[Any]):
+    """A notice ÚKZÚZ is owed (lineage.quarantine_end.EndDue)."""
+
+    occasion = serializers.ChoiceField(choices=QuarantineEndOccasion.choices)
+    authorisation = serializers.UUIDField(source="authorisation.public_id")
+    permit_reference = serializers.CharField(source="authorisation.permit_reference")
+    strain = serializers.SerializerMethodField()
+    strain_label = serializers.SerializerMethodField()
+    ends_on = serializers.DateField()
+    notify_by = serializers.DateField()
+
+    def get_strain(self, obj: Any) -> str | None:
+        return str(obj.strain.public_id) if obj.strain is not None else None
+
+    def get_strain_label(self, obj: Any) -> str | None:
+        if obj.strain is None:
+            return None
+        return str(obj.strain.accession_number or obj.strain.name_as_received)
+
+
+class QuarantineEndNoticeInputSerializer(serializers.Serializer[dict[str, Any]]):
+    authorisation = serializers.UUIDField()
+    strain = serializers.UUIDField(required=False, allow_null=True, default=None)
+    notified_on = serializers.DateField()
+    reference = serializers.CharField(allow_blank=True, max_length=200)
+    reason = serializers.CharField(allow_blank=True)

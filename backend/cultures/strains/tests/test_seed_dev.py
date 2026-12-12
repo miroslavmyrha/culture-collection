@@ -40,6 +40,7 @@ from cultures.labs.access import access_for
 from cultures.labs.models import Lab, LocationGrant, Membership
 from cultures.labs.permissions import Role
 from cultures.lineage.models import Batch, BatchCheck, BatchStatus, Passage, Vial, VialPlacement
+from cultures.lineage.quarantine_end import end_notices_due
 from cultures.storage.models import KIND_SPEC, BoxType, StorageUnit, UnitKind, may_hold
 from cultures.storage.policy import may_store
 from cultures.strains import seeding as seed_strains
@@ -357,6 +358,13 @@ def test_it_creates_the_labs_permits_taxa_and_strains() -> None:
     assert valid == {("MYC", "quarantine_pest"), ("REG", "cz_vrat")}
     assert LabAuthorisation.objects.filter(lab__code="ENV", expires_on__lt=today).exists()
     assert LabAuthorisation.objects.filter(lab__code="MYC", ended_on__isnull=False).exists()
+    # #162: MYC's quarantine permit ends the day its renewal starts, so no day lacks one and no
+    # notice of the end of the activity is owed.
+    ended, renewed = LabAuthorisation.objects.filter(
+        lab__code="MYC", kind="quarantine_pest"
+    ).order_by("valid_from")
+    assert ended.ended_on == renewed.valid_from
+    assert end_notices_due(Lab.objects.filter(code="MYC").values_list("pk", flat=True), today) == []
 
 
 @pytest.mark.django_db

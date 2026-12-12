@@ -12,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from cultures.biosafety.models import DestructionMethod, GmoAuthorisation
+from cultures.biosafety.models import DestructionMethod, GmoAuthorisation, LabAuthorisation
 from cultures.biosafety.policy import permit_today
 from cultures.core.api import ScopedReadOnlyViewSet
 from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
@@ -46,12 +46,14 @@ from cultures.lineage.models import (
     Method,
     Passage,
     Purpose,
+    QuarantineEndNotice,
     RegisterBook,
     RegisterLine,
     RegisterSheet,
     Vial,
     VialStatus,
 )
+from cultures.lineage.quarantine_end import end_notices_due
 from cultures.lineage.register_csv import book_csv, register_csv
 from cultures.storage.models import StorageUnit
 from cultures.strains.models import Strain
@@ -86,6 +88,9 @@ from .serializers import (
     PlaceInputSerializer,
     PlaceManyInputSerializer,
     PreserveInputSerializer,
+    QuarantineEndDueSerializer,
+    QuarantineEndNoticeInputSerializer,
+    QuarantineEndNoticeOutputSerializer,
     RegisterBookCloseInputSerializer,
     RegisterBookHandoverInputSerializer,
     RegisterBookKeeperOutputSerializer,
@@ -1398,3 +1403,90 @@ class GmoDiaryEntryViewSet(DiaryNested):
             decided_by=decided_by,
         )
         return self._fresh(written, status.HTTP_201_CREATED)
+
+
+# --- the notice of the end of the quarantine activity (#162) -------------------------------------
+
+END_NOTICE_REFUSED = OpenApiResponse(
+    ProblemSerializer,
+    "quarantine_end_not_due: nothing is owed for this permit or strain; quarantine_end_notified:"
+    " recorded already",
+)
+END_NOTICE_RULE = OpenApiResponse(
+    ProblemSerializer,
+    "invalid on authorisation, strain, notified_on, reference or reason; name_missing",
+)
+
+
+# The lab's notices to ÚKZÚZ of the end of the quarantine activity, read like the permits; the
+# notices owed (due) and recording one (record) for the managers. (Comments, not a docstring.)
+@extend_schema(parameters=[LAB_PARAMETER])
+class QuarantineEndNoticeViewSet(LabNested):
+    model = QuarantineEndNotice
+    action_perms = {
+        "list": Perm.VIEW_LAB_PERMITS,
+        "retrieve": Perm.VIEW_LAB_PERMITS,
+        "due": Perm.VIEW_LAB_PERMITS,
+        "record": Perm.APPROVE_REGULATED,
+    }
+    serializer_class = QuarantineEndNoticeOutputSerializer
+    pagination_class = None
+
+    def scoped_queryset(self) -> QuerySet[Any]:
+        return (
+            QuarantineEndNotice.objects.for_access(access_of(self.request), Perm.VIEW_LAB_PERMITS)
+            .filter(lab=self.lab)
+            .select_related("authorisation", "strain")
+            .order_by("-notified_on", "-pk")
+        )
+
+    @extend_schema(responses={200: QuarantineEndDueSerializer(many=True)})
+    @action(detail=False, methods=["get"], url_path="due")
+    def due(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """The notices ÚKZÚZ is owed by the lab today."""
+        lab = self.lab
+        self.check_permissions(request)
+        owed = end_notices_due([lab.pk], permit_today())
+        return Response(QuarantineEndDueSerializer(owed, many=True).data)
+
+    @extend_schema(
+        request=QuarantineEndNoticeInputSerializer,
+        responses={
+            201: QuarantineEndNoticeOutputSerializer,
+            (409, PROBLEM): END_NOTICE_REFUSED,
+            (422, PROBLEM): END_NOTICE_RULE,
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="record")
+    def record(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Record that ÚKZÚZ was told of the end of the activity, with a reason."""
+        lab = self.lab
+        data = QuarantineEndNoticeInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        values = data.validated_data
+        authorisation = LabAuthorisation.objects.filter(
+            lab=lab, public_id=values["authorisation"]
+        ).first()
+        if authorisation is None:
+            raise services.InvalidEndNotice(
+                "Invalid permit.", code="does_not_exist", attr="authorisation"
+            )
+        strain = None
+        if values["strain"] is not None:
+            strain = Strain.objects.filter(lab=lab, public_id=values["strain"]).first()
+            if strain is None:
+                raise services.InvalidEndNotice(
+                    "Invalid strain.", code="does_not_exist", attr="strain"
+                )
+        notice = services.quarantine_end_notice_record(
+            access=access_of(request),
+            authorisation=authorisation,
+            strain=strain,
+            notified_on=values["notified_on"],
+            reference=values["reference"],
+            reason=values["reason"],
+        )
+        fresh = self.scoped_queryset().get(pk=notice.pk)
+        return Response(
+            QuarantineEndNoticeOutputSerializer(fresh).data, status=status.HTTP_201_CREATED
+        )

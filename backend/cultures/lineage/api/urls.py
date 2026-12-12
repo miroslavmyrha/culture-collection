@@ -8,6 +8,7 @@ from .views import (
     GmoDiaryEntryViewSet,
     GmoDiaryViewSet,
     PassageViewSet,
+    QuarantineEndNoticeViewSet,
     RegisterBookViewSet,
     RegisterLineViewSet,
     RegisterSheetViewSet,
@@ -54,5 +55,10 @@ router.register(
     r"labs/(?P<lab_public_id>[0-9a-f-]+)/register-lines",
     RegisterLineViewSet,
     basename="lab-register-line",
+)
+router.register(
+    r"labs/(?P<lab_public_id>[0-9a-f-]+)/quarantine-end-notices",
+    QuarantineEndNoticeViewSet,
+    basename="lab-quarantine-end-notice",
 )
 urlpatterns = router.urls

@@ -4,6 +4,7 @@ import { LabGate } from '@/features/labs/components/LabGate'
 import { PermitList } from '@/features/permits/components/PermitList'
 import { GmoAuthorisations } from '@/features/permits/components/GmoAuthorisations'
 import { HealthNotices } from '@/features/permits/components/HealthNotices'
+import { QuarantineEndNotices } from '@/features/permits/components/QuarantineEndNotices'
 import { Designations, RatNotices } from '@/features/permits/components/RatNotices'
 import { canSeePermits } from '@/lib/roles'
 
@@ -61,6 +62,15 @@ export function PermitListPage() {
                   the ministry&apos;s earlier consent, a permit on the day it takes effect.
                 </Typography>
                 <GmoAuthorisations labId={labId} />
+                <Typography component="h2" variant="h5" sx={{ mt: 4, mb: 1 }}>
+                  End of the quarantine activity
+                </Typography>
+                <Typography sx={{ mb: 2 }}>
+                  A lab tells ÚKZÚZ of the end of its activity with quarantine material at least a month before it ends (ÚKZÚZ guide for confinement
+                  facilities). The lab is asked 45 days before a quarantine pest permit ends unless another permit carries the activity on, and once the last
+                  material of a quarantine pest strain was destroyed.
+                </Typography>
+                <QuarantineEndNotices labId={labId} />
               </>
             ) : (
               <Typography>Only managers see the lab&apos;s permits.</Typography>

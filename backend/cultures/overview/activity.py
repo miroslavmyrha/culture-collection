@@ -114,6 +114,10 @@ SHOWN: dict[str, Shown] = {
     "health_notice_ended": Shown(
         Perm.APPROVE_REGULATED, "ended a notice to the public health authority", LAB
     ),
+    # #162: the reference is ÚKZÚZ's and names no person; the line does not show it.
+    "quarantine_end_notified": Shown(
+        Perm.APPROVE_REGULATED, "recorded the notice of the end of the quarantine activity", LAB
+    ),
     "diagnostic_designation_added": Shown(
         Perm.APPROVE_REGULATED, "recorded the lab as a reference or diagnostic laboratory", LAB
     ),
