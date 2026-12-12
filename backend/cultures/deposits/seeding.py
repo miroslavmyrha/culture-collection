@@ -56,6 +56,7 @@ class SeedDeposit:
     depositor_passages: int | None = None
     rejection_reason: str = ""  # rejected
     strain: SeedFacts | None = None  # accepted: what the check found
+    sent_from: str = "CZ"  # #172: where it was sent from
 
 
 def depositor(access: Access, lab: Lab, contact: services.ContactInput, institution: str) -> None:
@@ -87,6 +88,7 @@ def deposit(access: Access, lab: Lab, data: SeedDeposit) -> tuple[Deposit, bool]
             condition_note=data.condition_note,
             name_as_received=data.name_as_received,
             depositor_passages=data.depositor_passages,
+            sent_from=data.sent_from,
             terms=services.TermsInput(
                 abs_scope=terms.abs_scope,
                 uses=list(terms.uses),

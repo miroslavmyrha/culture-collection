@@ -56,6 +56,7 @@ test('a register keeper records and signs the opening page of the workplace RAT 
         received_on: today,
         condition: 'intact',
         name_as_received: name,
+        sent_from: 'CZ',
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

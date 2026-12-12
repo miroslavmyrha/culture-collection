@@ -25,6 +25,7 @@ export function ReceiptFacts({ deposit: d }: { deposit: Deposit }) {
       rows={[
         ['Depositor', depositorLabel(d.depositor)],
         ['Received on', d.received_on],
+        ['Sent from', d.sent_from ? countryName(d.sent_from) : 'Not recorded'],
         ['Condition on arrival', CONDITION_LABELS[d.condition]],
         ['Note on the condition', orElse(d.condition_note, 'None')],
         ['Passages stated by the depositor', passages],

@@ -211,6 +211,7 @@ def test_an_erased_depositor_contact_leaves_no_value_in_any_column() -> None:
             "received_on": "2026-10-01",
             "condition": "intact",
             "name_as_received": "Testella exempli",
+            "sent_from": "CZ",
             "terms": {
                 "mta": None,
                 "abs_scope": "unknown",

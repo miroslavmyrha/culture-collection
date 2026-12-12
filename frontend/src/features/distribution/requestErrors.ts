@@ -19,6 +19,11 @@ export const STATE_ERRORS: ErrorTable = {
   '403:confirm_own_preparation': 'You prepared this shipment, so a different person confirms it.',
   '409:preparation_changed': 'The prepared shipment changed meanwhile. Close this and read it again.',
   '409:preparation_exists': 'Someone prepared this shipment at the same moment. Close this and look at it again.',
+  // #172: the server's words name the strain, the country and the day it may leave.
+  '422:gmo_border_notice_required': (error) => readProblem(error.body)?.detail ?? 'Record the notice to the ministry first.',
+  '422:carrier_not_informed': (error) => readProblem(error.body)?.detail ?? 'Record how the carrier was informed.',
+  '422:border_notice_not_due': 'This notice is not owed now. Close this and look at the request again.',
+  '409:border_notice_recorded': 'This notice is recorded already. Close this and look at it again.',
 }
 
 /** A request that failed because someone else acted first, or the policy stopped it. */

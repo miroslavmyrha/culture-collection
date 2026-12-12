@@ -79,6 +79,7 @@ from cultures.distribution.models import (
     ShipmentPreparation,
 )
 from cultures.distribution.selectors import regulated_line
+from cultures.distribution.services import border
 from cultures.labs.access import Access
 from cultures.labs.models import (
     Lab,
@@ -138,6 +139,7 @@ class Kind(StrEnum):
 
     LOSS_TO_REPORT = "loss_to_report"
     ESCAPE_TO_NOTIFY = "escape_to_notify"
+    BORDER_NOTICE_OWED = "border_notice_owed"
     DEPOSIT_RECEIVED = "deposit_received"
     DEPOSIT_CHECKING = "deposit_checking"
     BATCH_CHECKS_MISSING = "batch_checks_missing"
@@ -177,6 +179,8 @@ KIND_PERM: dict[Kind, Perm] = {
     Kind.LOSS_TO_REPORT: Perm.APPROVE_REGULATED,
     # #184: every loss of a VRAT or quarantine pest vial is an escape its authority is told of.
     Kind.ESCAPE_TO_NOTIFY: Perm.APPROVE_REGULATED,
+    # #172: a VRAT or RAT that left or entered the Czech Republic, SÚJB told within 5 days.
+    Kind.BORDER_NOTICE_OWED: Perm.APPROVE_REGULATED,
     Kind.DEPOSIT_RECEIVED: Perm.MANAGE_DEPOSITS,
     Kind.DEPOSIT_CHECKING: Perm.MANAGE_DEPOSITS,
     Kind.BATCH_CHECKS_MISSING: Perm.HANDLE_VIALS,
@@ -1525,6 +1529,63 @@ def _gmo_stopped(member: Membership, subject: str, since: date) -> Item:
     )
 
 
+BORDER_TEXT = (
+    "{what} {country} on {day}: notify SÚJB by {last} (act 281/2002 Sb., § 14(5), § 17b(1)),"
+    " then record the day and the reference"
+)
+
+
+def _border_item(target: DistributionRequest | Deposit) -> Item:
+    if isinstance(target, Deposit):
+        day, what, country, subject = (
+            target.received_on,
+            "Came from",
+            target.sent_from,
+            target.name_as_received,
+        )
+        where, name = Target.DEPOSIT, target.public_id
+    else:
+        day, what, country, subject = (
+            border.crossed_on(target),
+            "Left for",
+            target.destination_country,
+            f"Request {target.label}",
+        )
+        where, name = Target.REQUEST, target.public_id
+    last = border.sujb_last_day(day)
+    reason = BORDER_TEXT.format(
+        what=what, country=country, day=day.isoformat(), last=last.isoformat()
+    )
+    return Item(Kind.BORDER_NOTICE_OWED, target.lab_id, subject, reason, day, where, name, due=last)
+
+
+def _border_notices_owed(access: Access) -> list[tuple[Item, int]]:
+    """Requests shipped abroad and deposits sent from abroad with a VRAT or RAT whose notice to
+    SÚJB is not recorded (#172, distribution.services.border), the oldest crossing first; at most
+    WAITING_LIMIT of each, the total of both."""
+    requests = _scoped(DistributionRequest, access, [Kind.BORDER_NOTICE_OWED])
+    deposits = _scoped(Deposit, access, [Kind.BORDER_NOTICE_OWED])
+    if requests is None or deposits is None:
+        return []
+    shipped = (
+        border.exports_owed()
+        .filter(pk__in=requests.values("pk"))
+        .select_related("shipment")
+        .order_by("shipment__shipped_at", "pk")
+    )
+    received = (
+        border.imports_owed().filter(pk__in=deposits.values("pk")).order_by("received_on", "pk")
+    )
+    found: list[DistributionRequest | Deposit] = [
+        *shipped[:WAITING_LIMIT],
+        *received[:WAITING_LIMIT],
+    ]
+    total = len(found)
+    if total >= WAITING_LIMIT:
+        total = shipped.count() + received.count()
+    return [(_border_item(t), total) for t in found]
+
+
 def waiting(*, access: Access) -> list[Group]:
     """What waits for the person, by kind, oldest first in each."""
     today = permit_today()
@@ -1546,6 +1607,7 @@ def waiting(*, access: Access) -> list[Group]:
             *_destructions_to_confirm(access),
             *_losses_to_report(access),
             *_escapes_to_notify(access),
+            *_border_notices_owed(access),
             *_register_to_sign(access, keeps),
             *_books_to_complete(access, keeps),
             *_books_to_hand_over(access, today),

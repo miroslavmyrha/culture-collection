@@ -52,6 +52,7 @@ test("ending a restriction shows the vial's place on the strain page without a r
         received_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
         condition: 'intact',
         name_as_received: `Escherichia coli refresh ${run}`,
+        sent_from: 'CZ',
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

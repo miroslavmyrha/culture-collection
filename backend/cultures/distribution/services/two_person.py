@@ -30,6 +30,12 @@ from ._shared import (
     _locked_request,
     _move,
 )
+from .border import (
+    carrier_needed,
+    check_carrier_informed,
+    check_carrier_input,
+    check_gmo_notice,
+)
 from .errors import (
     ConfirmOwnApproval,
     ConfirmOwnPreparation,
@@ -56,6 +62,16 @@ from .shipment import (
 # The two-person shipment of a regulated request (#89, ADR 0009).
 
 
+def _carrier_changes(preparation: ShipmentPreparation) -> dict[str, list[object]]:
+    """The carrier's information of a VRAT shipment (#172), when the preparation holds it."""
+    if preparation.carrier_informed_on is None:
+        return {}
+    return {
+        "carrier_informed_on": [None, preparation.carrier_informed_on.isoformat()],
+        "carrier_information": [None, preparation.carrier_information],
+    }
+
+
 def _open_preparation(locked: DistributionRequest) -> ShipmentPreparation:
     """The request's one preparation not withdrawn (a partial unique index). The request's lock
     serialises every writer of it, so it takes no lock of its own."""
@@ -79,8 +95,18 @@ def request_prepare_shipment(
         if not _regulated(strains):
             raise ShipInOneStep
         _check_class(data.transport_class, data.classification_basis, strains)
+        check_carrier_input(strains, data.carrier_informed_on, data.carrier_information)
+        carrier = (
+            {
+                "carrier_informed_on": data.carrier_informed_on,
+                "carrier_information": data.carrier_information,
+            }
+            if carrier_needed(strains)
+            else {}
+        )
         preparation = ShipmentPreparation(
             **_package(data, locked.lab_id),
+            **carrier,
             request=locked,
             prepared_by=access.user,
             prepared_at=timezone.now(),
@@ -97,6 +123,7 @@ def request_prepare_shipment(
                     "status": [old, RequestStatus.AWAITING_CONFIRMATION],
                     "preparation": [None, str(preparation.public_id)],
                     **_package_changes(preparation),
+                    **_carrier_changes(preparation),
                 },
                 lab_id=locked.lab_id,
             ),
@@ -126,6 +153,8 @@ def request_confirm_shipment(
         lines, strains = _locked_strains(locked)
         today = _gates_today(locked)
         _check_class(prepared.transport_class, prepared.classification_basis, strains)
+        check_carrier_informed(prepared, strains)
+        check_gmo_notice(locked, strains, today)
         now = timezone.now()
         _defer_reservation_checks(shipment=True)
         shipment = Shipment.objects.create(

@@ -53,6 +53,7 @@ test('a curator proposes a lower risk group and a manager confirms it', async ({
         received_on: today,
         condition: 'intact',
         name_as_received: name,
+        sent_from: 'CZ',
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

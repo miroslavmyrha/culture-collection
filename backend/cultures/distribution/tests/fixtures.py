@@ -9,8 +9,8 @@ import pytest
 
 from cultures.biosafety.models import AuthorisationKind, RestrictionKind
 from cultures.deposits import services as deposits
-from cultures.deposits.models import Condition, Depositor, MtaTemplate, Use
-from cultures.deposits.tests.support import DUAL_USE, facts, terms
+from cultures.deposits.models import Condition, Deposit, Depositor, MtaTemplate, Use
+from cultures.deposits.tests.support import DUAL_USE, GMO, facts, terms
 from cultures.distribution import services
 from cultures.distribution.models import DistributionRequest, PermitKind, Requester
 from cultures.labs.access import access_for
@@ -46,6 +46,9 @@ NEEDS_LAB_PERMIT = {
     RestrictionKind.QUARANTINE_PEST: AuthorisationKind.QUARANTINE_PEST,
 }
 
+# A risky agent (#172), as test_shipment names it.
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 4")
+
 
 @pytest.fixture
 def supply(
@@ -66,6 +69,7 @@ def supply(
         purpose: Purpose = Purpose.DISTRIBUTION,
         release: bool = True,
         received_on: date = date(2026, 10, 1),
+        sent_from: str = "CZ",
         **terms_changes: Any,
     ) -> Strain:
         access = access_for(curator)
@@ -82,6 +86,7 @@ def supply(
                     received_on=received_on,
                     condition=Condition.INTACT,
                     name_as_received=f"{taxon.name} D1",
+                    sent_from=sent_from,
                     terms=terms(**{"mta": mta, **terms_changes}),
                 ),
             )
@@ -168,6 +173,7 @@ def world(
     approver: User,
     regulated: Regulated,
     mockia: Taxon,
+    make_requester: MakeRequester,
 ) -> dict[str, object]:
     """One of everything a service acts on, made by the curator through the services; the
     regulated requests approved and prepared by `approver`, so the curator may confirm."""
@@ -195,9 +201,19 @@ def world(
         strains.strain_restriction_add(
             access=access_for(curator), strain=later, restriction=DUAL_USE, reason="Read."
         )
+    # #172: a GMO approved for Germany owes its notice to the ministry; a RAT deposited from
+    # Austria owes its notice to SÚJB.
+    abroad = make_requester(country="DE", registration_number="DE123456789")
+    add_permit(curator, abroad, PermitKind.GMO_CONTAINED_USE)
+    gmo_abroad = submit(curator, lab, abroad, [(supply(mockia, restrictions=[GMO], vials=6), 1)])
+    accept_mtas(curator, gmo_abroad)
+    gmo_abroad = approve(approver, gmo_abroad, "The recipient holds a contained-use authorisation.")
+    rat_import = supply(mockia, restrictions=[RAT], sent_from="AT")
     return {
         "lab": lab,
         "requester": requester,
+        "gmo_abroad": gmo_abroad,
+        "rat_import": Deposit.objects.get(strain=rat_import),
         "strain": strain,
         "permit": permit,
         "request": request,

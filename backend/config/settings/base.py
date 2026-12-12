@@ -384,6 +384,10 @@ SPECTACULAR_SETTINGS = {
         "DestructionMethod": "cultures.biosafety.models.DestructionMethod",
         "LegalForm": "cultures.distribution.models.LegalForm",
         "PermitKind": "cultures.distribution.models.PermitKind",
+        # #172: the notices of a border crossing, and the two a request records.
+        "BorderNoticeKind": "cultures.distribution.models.BorderNoticeKind",
+        "RequestBorderNoticeKind": ["ministry_gmo", "sujb_export"],
+        "DepositBorderNoticeKind": ["sujb_import", "ministry_gmo_import"],
         "RequestStatus": "cultures.distribution.models.RequestStatus",
         "SignerRole": "cultures.distribution.models.SignerRole",
         "DocumentType": "cultures.distribution.models.DocumentType",

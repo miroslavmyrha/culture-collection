@@ -215,6 +215,9 @@ def shipment_input(**changes: Any) -> services.ShipmentInput:
         "responsible": services.ContactInput("Jan Odpovědný", phone="+420 555 000 111"),
         "carrier": "Example Courier (invented example)",
         "tracking_number": "EX123456789CZ",
+        # #172: kept only for a VRAT line, which asks them (act 281/2002 Sb., § 13 i)).
+        "carrier_informed_on": date(2020, 1, 2),
+        "carrier_information": "The courier signed the handling sheet (invented example).",
         **changes,
     }
     return services.ShipmentInput(**values)

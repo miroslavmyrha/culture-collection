@@ -149,6 +149,19 @@ export function useWithdrawShipment(labId: string, requestId: string) {
   })
 }
 
+/** A notice of the border crossing (#172): the ministry's before a GMO leaves, SÚJB's after a VRAT or RAT left. */
+export function useRecordBorderNotice(labId: string, requestId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: Schemas['BorderNoticeInputRequest']) => {
+      await ensureCsrf()
+      return unwrap(api.POST('/api/v1/labs/{lab_public_id}/requests/{public_id}/border-notice/', { ...one(labId, requestId), body }))
+    },
+    meta: { handlesError: true },
+    onSuccess: (request) => settleRequest(qc, labId, request),
+  })
+}
+
 export function useRecordAcceptance(labId: string, requestId: string) {
   const qc = useQueryClient()
   return useMutation({

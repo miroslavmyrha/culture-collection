@@ -5,6 +5,7 @@ import {
   RISK_GROUP_4_REFUSED,
   RISK_GROUP_ABOVE_BOX_CAP,
   RISK_GROUP_STEP_TOO_BIG,
+  GMO_IMPORT_NOTICE_REQUIRED,
   STRAIN_ERRORS,
   strainError,
   AGENT_ENTRY_REQUIRED_BY_KIND,
@@ -88,7 +89,14 @@ describe('strainError', () => {
   })
 
   it('has exactly the keys the messages above need', () => {
-    expect(Object.keys(STRAIN_ERRORS).toSorted()).toEqual(EXPECTED.map(([status, code]) => `${status}:${code}`).toSorted())
+    const keys = [...EXPECTED.map(([status, code]) => `${status}:${code}`), '422:gmo_import_notice_required']
+    expect(Object.keys(STRAIN_ERRORS).toSorted()).toEqual(keys.toSorted())
+  })
+
+  it('shows the server words of a GMO import without its notice (#172), else its own', () => {
+    const detail = 'Testella exempli D1 came from AT and is a GMO: record the notice to the ministry of its import.'
+    expect(strainError(new ApiError(422, { code: 'gmo_import_notice_required', detail }))).toBe(detail)
+    expect(strainError(answer(422, 'gmo_import_notice_required'))).toBe(GMO_IMPORT_NOTICE_REQUIRED)
   })
 
   it('does not answer a code the table keeps for another status', () => {

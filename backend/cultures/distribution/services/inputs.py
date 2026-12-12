@@ -111,3 +111,7 @@ class ShipmentInput:
     coolant: Coolant = Coolant.NONE
     coolant_kg: Decimal | None = None
     tracking_number: str = ""
+    # #172: for a VRAT, the Czech day the carrier was told the nature of the goods and their safe
+    # handling, and how that is documented (act 281/2002 Sb., § 13 i)).
+    carrier_informed_on: date | None = None
+    carrier_information: str = ""

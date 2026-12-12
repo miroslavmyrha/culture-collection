@@ -43,6 +43,7 @@ async function strainWithManyVials(page: Page, name: string) {
         received_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
         condition: 'intact',
         name_as_received: received,
+        sent_from: 'CZ',
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: use === 'teaching' ? 'deny' : 'permit' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

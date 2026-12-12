@@ -65,6 +65,9 @@ export const RISK_GROUP_STEP_TOO_BIG = 'A risk group rises one step at a time: r
 /** Names no box: where a regulated strain is stays masked (ADR 0009). */
 export const RISK_GROUP_ABOVE_BOX_CAP = "A box holding this strain's vials does not allow this risk group. Move the vials first."
 
+/** A GMO from abroad (#172, act 78/2004 Sb., § 25(5)), when the server sends no words. */
+export const GMO_IMPORT_NOTICE_REQUIRED = 'Record the notice to the ministry of this GMO import on the deposit first.'
+
 const PROPOSAL_CHANGED = 'The proposal changed meanwhile. Close this and read it again before you decide.'
 
 /** The message the form owns for a failure, by status and problem code. */
@@ -77,6 +80,8 @@ export const STRAIN_ERRORS: ErrorTable = {
   '422:diagnostic_designation_required': DIAGNOSTIC_DESIGNATION_REQUIRED,
   '422:gmo_authorisation_required': GMO_AUTHORISATION_REQUIRED,
   '422:health_notice_required': HEALTH_NOTICE_REQUIRED,
+  // #172: the server names the deposit and the country; the notice is recorded on the deposit.
+  '422:gmo_import_notice_required': (error) => readProblem(error.body)?.detail ?? GMO_IMPORT_NOTICE_REQUIRED,
   '*:risk_group_4_refused': RISK_GROUP_4_REFUSED,
   '*:risk_group_above_box_cap': RISK_GROUP_ABOVE_BOX_CAP,
   '409:accession_taken': 'Another strain took this number at the same moment. Save again.',
