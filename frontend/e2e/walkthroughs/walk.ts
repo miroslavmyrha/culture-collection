@@ -1,5 +1,5 @@
 import { type Browser, expect, type Locator, type Page, type TestInfo } from '@playwright/test'
-import { signedInAs } from '../support.js'
+import { runId, signedInAs } from '../support.js'
 
 /**
  * Role walkthroughs (#68): one test per task a person in a lab role really does, performed the
@@ -23,7 +23,7 @@ import { signedInAs } from '../support.js'
  * before start(), through the API with a name unique to the run.
  */
 
-export const RUN = Date.now().toString(36)
+export const RUN = runId()
 
 export type Role = 'curator' | 'technician' | 'manager' | 'viewer'
 
@@ -61,7 +61,7 @@ const KLM = {
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 const screenOf = (path: string) => path.replace(UUID, ':id')
 
-export const DEV_USERS = ['bac-curator', 'bac-technician', 'bac-manager', 'bac-viewer', 'reg-manager'] as const
+export const DEV_USERS = ['bac-curator', 'bac-technician', 'bac-manager', 'bac-viewer', 'myc-viewer', 'myc-manager', 'reg-manager', 'reg-deputy'] as const
 export type DevUser = (typeof DEV_USERS)[number]
 
 export class Walk {
@@ -267,7 +267,7 @@ export async function api(page: Page, lab: string, path: string, body?: Row, met
   const answer = await page.evaluate(
     async ([labPublicId, url, payload, verb]) => {
       await fetch('/api/v1/auth/csrf/')
-      const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
+      const token = /(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
       const target = url.startsWith('/') ? url : `/api/v1/labs/${labPublicId}/${url}`
       const headers = { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(token) }
       const init: RequestInit = { method: verb, headers }
@@ -289,22 +289,53 @@ export async function labId(page: Page, name: string) {
 }
 
 const today = () => new Date().toLocaleDateString('sv')
-const USES = ['research_noncommercial', 'research_commercial', 'teaching', 'diagnostics', 'production', 'reference_qc', 'patent_deposit_related', 'redistribution']
+const USES = [
+  'research_noncommercial',
+  'research_commercial',
+  'teaching',
+  'diagnostics',
+  'production',
+  'reference_qc',
+  'patent_deposit_related',
+  'redistribution',
+]
 
 /** A deposit as received, with terms that leave commercial research on request. */
 export async function receivedDeposit(page: Page, lab: string, name: string) {
   const depositor = rows(await api(page, lab, 'depositors/?search=Vzor'))[0]
-  const terms = { mta: null, abs_scope: 'not_in_scope', country_of_origin: 'CZ', uses: USES.map((use) => ({ use, decision: use === 'research_commercial' ? 'on_request' : 'permit' })) }
-  const body = { depositor: field(depositor, 'public_id'), received_on: today(), condition: 'intact', name_as_received: name, terms }
+  const terms = {
+    mta: null,
+    abs_scope: 'not_in_scope',
+    country_of_origin: 'CZ',
+    uses: USES.map((use) => ({ use, decision: use === 'research_commercial' ? 'on_request' : 'permit' })),
+  }
+  const body = { depositor: field(depositor, 'public_id'), received_on: today(), condition: 'intact', name_as_received: name, sent_from: 'CZ', terms }
   return field(await api(page, lab, 'deposits/', body), 'public_id')
 }
 
 /** A strain through intake (received, checked, accepted) with its passage 0. */
+/**
+ * What the risk group of a strain a walkthrough sets up rests on (#169). Every accession states
+ * it, and these strains are development data, so the words say that.
+ */
+export const RISK_GROUP_BASIS = "The lab's own assessment, filed with the accession papers (invented example)."
+
 export async function acceptedStrain(page: Page, lab: string, name: string, taxon: string) {
   const deposit = await receivedDeposit(page, lab, name)
   await api(page, lab, `deposits/${deposit}/start-check/`, {})
   const taxa = rows(await api(page, lab, `/api/v1/taxa/?search=${encodeURIComponent(taxon)}`))
-  const accepted = { taxon: field(taxa.find((t) => t.name === taxon), 'public_id'), identified_on: today(), identification_method: '16S rRNA gene sequence', risk_group: 1, country_of_origin: 'CZ', restrictions: [] }
+  const accepted = {
+    taxon: field(
+      taxa.find((t) => t.name === taxon),
+      'public_id',
+    ),
+    identified_on: today(),
+    identification_method: '16S rRNA gene sequence',
+    risk_group: 1,
+    risk_group_basis: RISK_GROUP_BASIS,
+    country_of_origin: 'CZ',
+    restrictions: [],
+  }
   await api(page, lab, `deposits/${deposit}/accept/`, accepted)
   const strain = rows(await api(page, lab, `strains/?search=${encodeURIComponent(name)}`))[0]
   const passage = rows(await api(page, lab, `passages/?strain=${field(strain, 'public_id')}`)).find((p) => p.number === 0)
@@ -316,7 +347,10 @@ export async function freezerWithBoxes(page: Page, lab: string, freezer: string,
   const unit = field(await api(page, lab, 'storage-units/', { kind: 'freezer', name: freezer, temperature_c: -80, max_risk_group: 2 }), 'public_id')
   const rack = field(await api(page, lab, 'storage-units/', { kind: 'rack', name: 'Rack 1', parent: unit, slot: 1 }), 'public_id')
   const types = rows(await api(page, lab, '/api/v1/box-types/'))
-  const nine = field(types.find((t) => t.name === '81-place cryobox (9 x 9)'), 'public_id')
+  const nine = field(
+    types.find((t) => t.name === '81-place cryobox (9 x 9)'),
+    'public_id',
+  )
   const ids: string[] = []
   for (const [i, name] of boxes.entries()) {
     ids.push(field(await api(page, lab, 'storage-units/', { kind: 'box', name, parent: rack, slot: i + 1, box_type: nine }), 'public_id'))
@@ -326,7 +360,14 @@ export async function freezerWithBoxes(page: Page, lab: string, freezer: string,
 
 /** A batch of the passage, into the box when given. Answers its vials' labels in seq order. */
 export async function batch(page: Page, lab: string, passage: string, options: { count: number; method?: string; box?: string }) {
-  const body: Row = { passage, method: options.method ?? 'cryo_minus80', purpose: 'distribution', cryoprotectant: '10 % glycerol', preserved_on: today(), vial_count: options.count }
+  const body: Row = {
+    passage,
+    method: options.method ?? 'cryo_minus80',
+    purpose: 'distribution',
+    cryoprotectant: '10 % glycerol',
+    preserved_on: today(),
+    vial_count: options.count,
+  }
   if (options.box !== undefined) body.box = options.box
   const created = field(await api(page, lab, 'batches/', body), 'public_id')
   const vials = rows(await api(page, lab, `vials/?batch=${created}&limit=200`))
@@ -388,13 +429,13 @@ export async function openTab(w: Walk, tab: 'Overview' | 'Material' | 'Terms' | 
 /** A vial's action from the menu in its row (#19): two clicks. */
 export async function vialAction(w: Walk, label: string, item: 'Move' | 'Place' | 'Change state' | 'Revive') {
   await w.click(w.page.getByRole('button', { name: `Actions for vial ${label}` }))
-  await w.click(w.page.getByRole('menuitem', { name: item }))
+  await w.click(w.page.getByRole('menuitem', { name: item, exact: true }))
 }
 
 /** A strain's action from the menu in its header (#19): two clicks. */
-export async function strainAction(w: Walk, item: 'Reclassify' | 'Change risk group' | 'Add a restriction') {
+export async function strainAction(w: Walk, item: 'Reclassify' | 'Change risk group' | 'Add a restriction' | 'Deaccession') {
   await w.click(w.page.getByRole('button', { name: /^Actions for / }))
-  await w.click(w.page.getByRole('menuitem', { name: item }))
+  await w.click(w.page.getByRole('menuitem', { name: item, exact: true }))
 }
 
 /**
@@ -467,14 +508,35 @@ export async function openUnit(w: Walk, path: RegExp[]) {
  * A strain through intake whose terms name MTA STD version 2 (every use permitted), with a
  * released batch of distribution stock of `count` vials: one of them is used up by the checks.
  */
-export async function supplyStrain(page: Page, lab: string, name: string, taxon: string, restrictions: Row[] = [], count = 4) {
+export async function supplyStrain(page: Page, lab: string, name: string, taxon: string, restrictions: Row[] = [], count = 4, riskGroup = 1) {
   const depositor = rows(await api(page, lab, 'depositors/?search=Vzor'))[0]
   const mta = rows(await api(page, lab, 'mta-templates/')).find((t) => t.code === 'STD' && t.version === 2)
   const terms = { mta: field(mta, 'public_id'), abs_scope: 'not_in_scope', country_of_origin: 'CZ', uses: USES.map((use) => ({ use, decision: 'permit' })) }
-  const deposit = field(await api(page, lab, 'deposits/', { depositor: field(depositor, 'public_id'), received_on: today(), condition: 'intact', name_as_received: name, terms }), 'public_id')
+  const deposit = field(
+    await api(page, lab, 'deposits/', {
+      depositor: field(depositor, 'public_id'),
+      received_on: today(),
+      condition: 'intact',
+      name_as_received: name,
+      sent_from: 'CZ',
+      terms,
+    }),
+    'public_id',
+  )
   await api(page, lab, `deposits/${deposit}/start-check/`, {})
   const taxa = rows(await api(page, lab, `/api/v1/taxa/?search=${encodeURIComponent(taxon)}`))
-  const facts = { taxon: field(taxa.find((t) => t.name === taxon), 'public_id'), identified_on: today(), identification_method: '16S rRNA gene sequence', risk_group: 1, country_of_origin: 'CZ', restrictions }
+  const facts = {
+    taxon: field(
+      taxa.find((t) => t.name === taxon),
+      'public_id',
+    ),
+    identified_on: today(),
+    identification_method: '16S rRNA gene sequence',
+    risk_group: riskGroup,
+    risk_group_basis: RISK_GROUP_BASIS,
+    country_of_origin: 'CZ',
+    restrictions,
+  }
   await api(page, lab, `deposits/${deposit}/accept/`, facts)
   const strain = rows(await api(page, lab, `strains/?search=${encodeURIComponent(name)}`))[0]
   const passage = rows(await api(page, lab, `passages/?strain=${field(strain, 'public_id')}`)).find((p) => p.number === 0)
@@ -489,15 +551,28 @@ export async function release(page: Page, lab: string, batchId: string) {
 /** A request of the seeded requester for the strain, with an accepted MTA (signed copy uploaded). */
 export async function requestFor(page: Page, lab: string, strain: string, quantity: number, endUse: string) {
   const requester = rows(await api(page, lab, 'requesters/?search=Example%20Institute'))[0]
-  const made = await api(page, lab, 'requests/', { requester: field(requester, 'public_id'), use: 'research_noncommercial', end_use: endUse, containment_level: 2, lines: [{ strain, quantity }] })
+  const made = await api(page, lab, 'requests/', {
+    requester: field(requester, 'public_id'),
+    use: 'research_noncommercial',
+    end_use: endUse,
+    containment_level: 2,
+    lines: [{ strain, quantity }],
+  })
   const id = field(made, 'public_id')
   const mta = rows(await api(page, lab, 'mta-templates/')).find((t) => t.code === 'STD' && t.version === 2)
   const status = await page.evaluate(
     async ([url, mtaId]) => {
       await fetch('/api/v1/auth/csrf/')
-      const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
+      const token = /(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
       const data = new FormData()
-      for (const [k, v] of Object.entries({ mta: mtaId, signer_name: 'Walk Signatory', signer_role: 'head_of_institution', authorised_signatory: 'true', accepted_on: new Date().toLocaleDateString('sv') })) data.append(k, v)
+      for (const [k, v] of Object.entries({
+        mta: mtaId,
+        signer_name: 'Walk Signatory',
+        signer_role: 'head_of_institution',
+        authorised_signatory: 'true',
+        accepted_on: new Date().toLocaleDateString('sv'),
+      }))
+        data.append(k, v)
       data.append('file', new Blob(['%PDF-1.4\n% walkthrough\n'], { type: 'application/pdf' }), 'signed.pdf')
       const response = await fetch(url, { method: 'POST', headers: { 'X-CSRFToken': decodeURIComponent(token) }, body: data })
       return response.status

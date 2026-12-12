@@ -2,9 +2,12 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
-import { makeLab, makeMe, makePermit, makeRequester, page, validationProblem } from '@/test/factories'
+import { allowConsole } from '@/test/console'
+import { makeLab, makeMe, makePermit, makeRequester, page, problem, validationProblem } from '@/test/factories'
 import { mockApi, mockApiError, recordRequests } from '@/test/mockApi'
-import { renderApp } from '@/test/render'
+import { renderApp, renderWithProviders } from '@/test/render'
+import { RequesterList } from './RequesterList'
+import { today as czechToday } from '@/lib/dates'
 
 const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const LIST = '/api/v1/labs/{lab_public_id}/requesters/'
@@ -15,27 +18,88 @@ function signedIn(role: 'viewer' | 'curator' | 'manager' = 'curator') {
   mockApi('get', '/api/v1/labs/{public_id}/', makeLab({ public_id: LAB_ID, name: 'Mycology', my_role: role }))
 }
 
-const loa = makePermit({ kind: 'plant_health_loa', reference: 'LoA DEV/1', covers: 'Mockia vulgaris', quantity_allowed: 4, sendings_allowed: 2, expires_on: '2026-12-31' })
+const loa = makePermit({
+  kind: 'plant_health_loa',
+  reference: 'LoA DEV/1',
+  covers: 'Mockia vulgaris',
+  quantity_allowed: 4,
+  sendings_allowed: 2,
+  expires_on: '2026-12-31',
+})
 const institute = makeRequester({ institution: 'Example Institute', permits: [loa] })
 
-describe('the requesters page', { timeout: 30_000 }, () => {
+describe('the requesters page', () => {
   it('shows each requester with its laboratory, scientist and permits, each file downloadable', async () => {
     signedIn()
     mockApi('get', LIST, page([institute]))
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
-    const card = await screen.findByRole('article', { name: 'Example Institute' }, { timeout: 5000 })
+    const card = await screen.findByRole('article', { name: 'Example Institute' })
     expect(card).toHaveTextContent('Responsible scientist: Petra Ukázková, petra@example.org.')
     expect(card).toHaveTextContent('Microbiology laboratory confirmed on 2026-10-01')
     const permits = within(card).getByRole('table', { name: 'Permits of Example Institute' })
-    expect(within(permits).getAllByRole('row')[1]).toHaveTextContent('Letter of Authority for a quarantine pest: LoA DEV/1 (SÚJB). Names: Mockia vulgaris. 4 allowed in 2 sendings')
-    expect(within(permits).getByRole('link', { name: 'Download' })).toHaveAttribute('href', `${window.location.origin}/api/v1/labs/${LAB_ID}/documents/${loa.document.public_id}/`)
+    expect(within(permits).getAllByRole('row')[1]).toHaveTextContent(
+      'Letter of Authority for a quarantine pest: LoA DEV/1 (SÚJB). Names: Mockia vulgaris. 4 allowed in 2 sendings',
+    )
+    expect(within(permits).getByRole('link', { name: 'Download' })).toHaveAttribute(
+      'href',
+      `${window.location.origin}/api/v1/labs/${LAB_ID}/documents/${loa.document.public_id}/`,
+    )
+  })
+
+  it('says of a Letter of Authority whether the state of origin endorsed it', async () => {
+    signedIn()
+    const endorsed = makePermit({
+      kind: 'plant_health_loa',
+      reference: 'LoA DEV/2',
+      covers: 'Mockia vulgaris',
+      quantity_allowed: 4,
+      sendings_allowed: 2,
+      endorsement_reference: 'ÚKZÚZ/E/1',
+      endorsed_on: '2026-01-02',
+    })
+    mockApi('get', LIST, page([makeRequester({ institution: 'Example Institute', permits: [loa, endorsed] })]))
+    renderApp({ path: `/labs/${LAB_ID}/requesters` })
+    const card = await screen.findByRole('article', { name: 'Example Institute' })
+    const rows = within(within(card).getByRole('table', { name: 'Permits of Example Institute' })).getAllByRole('row')
+    expect(rows[1]).toHaveTextContent('Not endorsed by the state of origin: nothing goes out on it')
+    expect(rows[2]).toHaveTextContent('Endorsed on 2026-01-02: ÚKZÚZ/E/1')
+  })
+
+  it('sends the endorsement of a Letter of Authority with its day', async () => {
+    signedIn()
+    mockApi('get', LIST, page([institute]))
+    renderApp({ path: `/labs/${LAB_ID}/requesters` })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add a permit of Example Institute' })
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), 'plant_health_loa')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Issued by' }), 'ÚKZÚZ')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reference' }), 'LoA/DEV/3')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Valid from' }), '2026-01-01')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Agents or pests it names' }), 'Mockia vulgaris')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Quantity allowed' }), '4')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Sendings allowed' }), '2')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Endorsement by the state of origin' }), 'ÚKZÚZ/E/1')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Endorsed on' }), '2026-01-02')
+    await user.upload(within(dialog).getByLabelText('File of the document'), new File(['%PDF-1.4'], 'letter.pdf', { type: 'application/pdf' }))
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: makePermit(), response: new Response('{}', { status: 201 }) })
+    await user.click(within(dialog).getByRole('button', { name: 'Add the permit' }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    const [, init]: unknown[] = post.mock.calls[0] ?? []
+    const serializer: unknown = typeof init === 'object' && init !== null ? Reflect.get(init, 'bodySerializer') : undefined
+    if (typeof serializer !== 'function') throw new Error('the permit is sent without its form data')
+    const sent: unknown = Reflect.apply(serializer, undefined, [])
+    if (!(sent instanceof FormData)) throw new Error('not form data')
+    expect(sent.get('endorsement_reference')).toBe('ÚKZÚZ/E/1')
+    expect(sent.get('endorsed_on')).toBe('2026-01-02')
+    post.mockRestore()
   })
 
   it('tells a viewer that requesters are for curators, without loading them', async () => {
     signedIn('viewer')
     const calls = recordRequests('get', LIST)
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
-    expect(await screen.findByText('Only curators and managers see requesters: they name people.', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('Only curators and managers see requesters: they name people.')).toBeInTheDocument()
     expect(calls.filter((c) => c.url.pathname.endsWith('/requesters/') && c.url.searchParams.get('limit') === '25')).toHaveLength(calls.length)
   })
 
@@ -47,7 +111,7 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     mockApi('get', LIST, page([institute]))
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add a permit of Example Institute' })
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), 'gmo_contained_use')
     await user.type(within(dialog).getByRole('textbox', { name: 'Issued by' }), 'MŽP')
@@ -91,7 +155,7 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     mockApi('get', LIST, page([institute]))
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add a permit of Example Institute' })
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), kind)
     await user.type(within(dialog).getByRole('textbox', { name: 'Issued by' }), 'Authority')
@@ -122,7 +186,7 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     const calls = mockApi('post', LIST, makeRequester())
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Add a requester' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Add a requester' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add a requester' })
     await user.type(within(dialog).getByRole('textbox', { name: 'Institution' }), 'Example Date Institute')
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Legal form' }), 'legal_person')
@@ -148,7 +212,7 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     mockApi('get', LIST, page([institute]))
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add a permit of Example Institute' })
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), 'gmo_contained_use')
     await user.type(within(dialog).getByRole('textbox', { name: 'Issued by' }), 'Authority')
@@ -181,11 +245,11 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     const calls = recordRequests('post', `${PERMITS}{public_id}/end/` as '/api/v1/labs/{lab_public_id}/recipient-permits/{public_id}/end/')
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'End LoA DEV/1' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'End LoA DEV/1' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'End LoA DEV/1?' })
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'withdrawn')
     const day = within(dialog).getByRole('textbox', { name: 'First day it no longer holds' })
-    expect(day).toHaveValue(new Date().toLocaleDateString('sv'))
+    expect(day).toHaveValue(czechToday())
     for (const typed of ['2026-13-45', '12.10.2026']) {
       await user.clear(day)
       await user.type(day, typed)
@@ -196,13 +260,46 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     }
   })
 
+  it('says so when the permit was ended meanwhile, and ends nothing twice', async () => {
+    allowConsole(/API error 409/)
+    signedIn()
+    mockApi('get', LIST, page([institute]))
+    mockApiError(
+      'post',
+      `${PERMITS}{public_id}/end/` as '/api/v1/labs/{lab_public_id}/recipient-permits/{public_id}/end/',
+      409,
+      problem(409, { code: 'permit_ended' }),
+    )
+    renderApp({ path: `/labs/${LAB_ID}/requesters` })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'End LoA DEV/1' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'End LoA DEV/1?' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'withdrawn')
+    await user.click(within(dialog).getByRole('button', { name: 'End the permit' }))
+    expect(await within(dialog).findByText('This permit was ended already.')).toBeInTheDocument()
+  })
+
+  it('says so when the contact of a requester was erased meanwhile', async () => {
+    allowConsole(/API error 409/)
+    signedIn()
+    const seated = makeRequester({ institution: 'Seated Institute' })
+    mockApi('get', LIST, page([seated]))
+    mockApiError('put', `${LIST}{public_id}/`, 409, problem(409, { code: 'contact_erased' }))
+    renderApp({ path: `/labs/${LAB_ID}/requesters` })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Change Seated Institute' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change Seated Institute' })
+    await user.click(within(dialog).getByRole('button', { name: 'Save the requester' }))
+    expect(await within(dialog).findByText('This contact was erased. The requester can no longer be changed.')).toBeInTheDocument()
+  })
+
   it('adds a requester with its registered office, the address in the business register', async () => {
     signedIn()
     mockApi('get', LIST, page([institute]))
     const calls = mockApi('post', LIST, makeRequester())
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Add a requester' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Add a requester' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add a requester' })
     await user.type(within(dialog).getByRole('textbox', { name: 'Institution' }), 'Example Seat Institute')
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Legal form' }), 'legal_person')
@@ -225,7 +322,7 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     const calls = mockApi('put', `${LIST}{public_id}/`, seated)
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Change Seated Institute' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Change Seated Institute' }))
     const dialog = await screen.findByRole('dialog', { name: 'Change Seated Institute' })
     expect(within(dialog).getByRole('textbox', { name: 'Registered office' })).toHaveValue('Vzorová 12, 602 00 Brno')
     await user.click(within(dialog).getByRole('button', { name: 'Save the requester' }))
@@ -237,10 +334,15 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     signedIn()
     const seated = makeRequester({ institution: 'Seated Institute' })
     mockApi('get', LIST, page([seated]))
-    mockApiError('put', `${LIST}{public_id}/`, 400, validationProblem([{ attr: 'seat', code: 'max_length', detail: 'Ensure this field has no more than 300 characters.' }]))
+    mockApiError(
+      'put',
+      `${LIST}{public_id}/`,
+      400,
+      validationProblem([{ attr: 'seat', code: 'max_length', detail: 'Ensure this field has no more than 300 characters.' }]),
+    )
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Change Seated Institute' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Change Seated Institute' }))
     const dialog = await screen.findByRole('dialog', { name: 'Change Seated Institute' })
     await user.click(within(dialog).getByRole('button', { name: 'Save the requester' }))
     const seat = within(dialog).getByRole('textbox', { name: 'Registered office' })
@@ -252,12 +354,52 @@ describe('the requesters page', { timeout: 30_000 }, () => {
     mockApi('get', LIST, page([institute]))
     renderApp({ path: `/labs/${LAB_ID}/requesters` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Add a permit of Example Institute' }))
     const dialog = await screen.findByRole('dialog')
     const calls = recordRequests('post', PERMITS)
     await user.click(within(dialog).getByRole('button', { name: 'Add the permit' }))
     await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Kind' })).toHaveFocus())
     expect(within(dialog).getByText(/Choose the file of the document/)).toBeInTheDocument()
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('the requester list states', () => {
+  const PARAMS = { limit: 25, offset: 0 }
+  const noop = vi.fn<(offset: number) => void>()
+  const noSearch = vi.fn<(search: string | undefined) => void>()
+
+  it('shows a failure with a retry that works', async () => {
+    allowConsole(/API error 500/)
+    mockApiError('get', LIST, 500)
+    await renderWithProviders(<RequesterList labId={LAB_ID} params={PARAMS} canManage={false} onOffsetChange={noop} onSearch={noSearch} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the requesters.')
+    mockApi('get', LIST, page([institute]))
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('article', { name: 'Example Institute' })).toBeInTheDocument()
+  })
+
+  it('says the lab has no requesters yet', async () => {
+    mockApi('get', LIST, page([]))
+    await renderWithProviders(<RequesterList labId={LAB_ID} params={PARAMS} canManage={false} onOffsetChange={noop} onSearch={noSearch} />)
+    expect(await screen.findByText('The lab has no requesters yet.')).toBeInTheDocument()
+  })
+
+  it('says no requester matches a search', async () => {
+    mockApi('get', LIST, page([]))
+    await renderWithProviders(
+      <RequesterList labId={LAB_ID} params={{ ...PARAMS, search: 'nothing' }} canManage={false} onOffsetChange={noop} onSearch={noSearch} />,
+    )
+    expect(await screen.findByText('No requester matches this search.')).toBeInTheDocument()
+  })
+
+  it('offers the first page past the end', async () => {
+    mockApi('get', LIST, page([], { count: 3 }))
+    const onOffsetChange = vi.fn<(offset: number) => void>()
+    await renderWithProviders(
+      <RequesterList labId={LAB_ID} params={{ limit: 25, offset: 50 }} canManage={false} onOffsetChange={onOffsetChange} onSearch={noSearch} />,
+    )
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Go to the first page' }))
+    expect(onOffsetChange).toHaveBeenCalledWith(0)
   })
 })

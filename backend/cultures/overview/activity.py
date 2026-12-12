@@ -76,20 +76,82 @@ RQ = Perm.VIEW_REQUESTERS
 SHOWN: dict[str, Shown] = {
     "lab_created": Shown(V, "created the lab", LAB),
     "lab_updated": Shown(V, "changed the lab", LAB),
+    "catalogue_imported": Shown(V, "imported a catalogue", LAB),
     "member_added": Shown(Perm.VIEW_MEMBERS, "added a member", LAB),
     "member_role_changed": Shown(Perm.VIEW_MEMBERS, "changed a member's role", LAB),
     "member_removed": Shown(Perm.VIEW_MEMBERS, "removed a member", LAB),
     # The list of who may find regulated agents is kept to the managers (labs.LocationGrantViewSet).
-    "location_grant_added": Shown(Perm.MANAGE_MEMBERS, "let a member see regulated locations", LAB),
+    "location_grant_added": Shown(
+        Perm.MANAGE_MEMBERS, "proposed that a member see regulated locations", LAB
+    ),
+    "location_grant_confirmed": Shown(
+        Perm.MANAGE_MEMBERS, "confirmed that a member may see regulated locations", LAB
+    ),
     "location_grant_revoked": Shown(
         Perm.MANAGE_MEMBERS, "revoked a member's regulated locations", LAB
     ),
+    # The VRAT access list is kept to the managers too (labs.VratAccessViewSet).
+    "vrat_access_granted": Shown(Perm.MANAGE_MEMBERS, "put a member on the VRAT access list", LAB),
+    "vrat_access_placed": Shown(
+        Perm.MANAGE_MEMBERS, "placed a member on a workplace's VRAT access list", LAB
+    ),
+    "vrat_access_ended": Shown(Perm.MANAGE_MEMBERS, "took a member off the VRAT access list", LAB),
+    # #330: the trainings are kept by the managers too (labs.TrainingViewSet).
+    "training_recorded": Shown(Perm.MANAGE_MEMBERS, "recorded a training", LAB),
+    "training_withdrawn": Shown(Perm.MANAGE_MEMBERS, "withdrew a training", LAB),
     # Lab permits are recorded by staff; a manager answers for them.
     "lab_authorisation_added": Shown(Perm.APPROVE_REGULATED, "recorded a lab permit", LAB),
     "lab_authorisation_ended": Shown(Perm.APPROVE_REGULATED, "ended a lab permit", LAB),
+    "lab_authorisation_agents_recorded": Shown(
+        Perm.APPROVE_REGULATED, "recorded the agents of a lab permit", LAB
+    ),
+    # #181: the lab's notices to SÚJB and its designation, recorded by staff, answered by managers.
+    "rat_notice_added": Shown(Perm.APPROVE_REGULATED, "recorded a RAT notice to SÚJB", LAB),
+    "rat_notice_ended": Shown(Perm.APPROVE_REGULATED, "ended a RAT notice to SÚJB", LAB),
+    "health_notice_added": Shown(
+        Perm.APPROVE_REGULATED, "recorded a notice to the public health authority", LAB
+    ),
+    "health_notice_ended": Shown(
+        Perm.APPROVE_REGULATED, "ended a notice to the public health authority", LAB
+    ),
+    # #162: the reference is ÚKZÚZ's and names no person; the line does not show it.
+    "quarantine_end_notified": Shown(
+        Perm.APPROVE_REGULATED, "recorded the notice of the end of the quarantine activity", LAB
+    ),
+    "diagnostic_designation_added": Shown(
+        Perm.APPROVE_REGULATED, "recorded the lab as a reference or diagnostic laboratory", LAB
+    ),
+    "diagnostic_designation_ended": Shown(
+        Perm.APPROVE_REGULATED, "ended the lab's designation as a diagnostic laboratory", LAB
+    ),
+    # #182: the lab's authorisations for contained use of GMOs, recorded by staff.
+    "gmo_authorisation_added": Shown(
+        Perm.APPROVE_REGULATED, "recorded an authorisation for contained use of GMOs", LAB
+    ),
+    "gmo_authorisation_ended": Shown(
+        Perm.APPROVE_REGULATED, "ended an authorisation for contained use of GMOs", LAB
+    ),
+    "gmo_organism_added": Shown(
+        Perm.APPROVE_REGULATED, "added a GMO to an authorisation by its risk assessment", LAB
+    ),
+    "gmo_permit_renewal_requested": Shown(
+        Perm.APPROVE_REGULATED, "recorded a GMO permit's renewal request", LAB
+    ),
+    "gmo_final_report_sent": Shown(
+        Perm.APPROVE_REGULATED, "recorded the final report sent to the ministry", LAB
+    ),
+    "gmo_permit_renewal_decided": Shown(
+        Perm.APPROVE_REGULATED, "recorded the decision on a GMO permit's renewal", LAB
+    ),
     "strain_created": Shown(S, "accessioned {subject}", STRAIN),
     "strain_reclassified": Shown(S, "identified {subject} anew", STRAIN),
     "strain_risk_group_changed": Shown(S, "changed the risk group of {subject}", STRAIN),
+    "strain_risk_group_lower_proposed": Shown(
+        S, "proposed to lower the risk group of {subject}", STRAIN
+    ),
+    "strain_risk_group_lower_withdrawn": Shown(
+        S, "withdrew a proposal to lower the risk group of {subject}", STRAIN
+    ),
     "strain_restriction_added": Shown(S, "added a restriction to {subject}", STRAIN),
     "strain_restriction_end_proposed": Shown(
         S, "proposed to end a restriction of {subject}", STRAIN
@@ -98,12 +160,24 @@ SHOWN: dict[str, Shown] = {
         S, "withdrew a proposal to end a restriction of {subject}", STRAIN
     ),
     "strain_restriction_ended": Shown(S, "ended a restriction of {subject}", STRAIN),
+    "strain_growth_changed": Shown(S, "changed how {subject} is grown", STRAIN),
+    "strain_deaccessioned": Shown(S, "deaccessioned {subject}", STRAIN),
+    "strain_deaccession_proposed": Shown(S, "proposed to deaccession {subject}", STRAIN),
+    "strain_deaccession_withdrawn": Shown(
+        S, "withdrew a proposal to deaccession {subject}", STRAIN
+    ),
+    "medium_created": Shown(S, "added a growth medium", None),
+    "medium_changed": Shown(S, "changed a growth medium", None),
+    "medium_retired": Shown(S, "retired a growth medium", None),
     "depositor_created": Shown(D, "added a depositor", None),
     "depositor_changed": Shown(D, "changed a depositor", None),
     "mta_template_published": Shown(D, "published {subject}", MTA),
     "deposit_received": Shown(D, "received {subject}", DEPOSIT),
     "deposit_terms_replaced": Shown(D, "changed the terms of {subject}", DEPOSIT),
     "deposit_check_started": Shown(D, "started checking {subject}", DEPOSIT),
+    "deposit_border_notice_recorded": Shown(
+        D, "recorded the notice to SÚJB of {subject}, which came from abroad", DEPOSIT
+    ),
     "deposit_accepted": Shown(D, "accepted {subject}", DEPOSIT),
     "deposit_rejected": Shown(D, "rejected {subject}", DEPOSIT),
     "passage_created": Shown(S, "recorded a passage of {subject}", STRAIN),
@@ -118,9 +192,27 @@ SHOWN: dict[str, Shown] = {
     # Where it went is in the event, never on the line (ADR 0009).
     "vial_placed": Shown(S, "placed vial {subject}", VIAL),
     "vials_placed": Shown(S, "placed {count} vials of {subject}", STRAIN),
+    "vials_marked_for_destruction": Shown(
+        S, "marked {count} vials of {subject} for destruction", STRAIN
+    ),
+    # #160: the record names the strain; the firm and the people are not on the line.
+    "destruction_recorded": Shown(S, "recorded the destruction of vials of {subject}", STRAIN),
+    "destruction_confirmed": Shown(S, "confirmed the destruction of vials of {subject}", STRAIN),
+    "destruction_entered_in_error": Shown(
+        S, "entered a destruction record of {subject} in error", STRAIN
+    ),
+    "vials_destroyed": Shown(S, "destroyed {count} vials of {subject}", STRAIN),
     "vial_moved": Shown(S, "moved vial {subject}", VIAL),
     "vial_status_changed": Shown(S, "set vial {subject} to {status}", VIAL),
     "vial_barcode_set": Shown(S, "set the barcode of vial {subject}", VIAL),
+    # The reference is the police's and names no person; the line does not show it (#159).
+    "vial_loss_reported": Shown(
+        S, "recorded that the loss of vial {subject} was reported to the police", VIAL
+    ),
+    # The reference is the authority's and names no person; the line does not show it (#184).
+    "vial_escape_notified": Shown(
+        S, "recorded that the escape of vial {subject} was notified", VIAL
+    ),
     "batch_check_recorded": Shown(S, "recorded a check of {subject}", BATCH),
     "batch_check_entered_in_error": Shown(S, "entered a check of {subject} in error", BATCH),
     "batch_status_changed": Shown(S, "set {subject} to {status}", BATCH),
@@ -134,7 +226,11 @@ SHOWN: dict[str, Shown] = {
     "mta_acceptance_recorded": Shown(
         RQ, "recorded an acceptance of the MTA for {subject}", REQUEST
     ),
+    # The answer and its note name nobody; its file is opened on the request by those who
+    # read requesters (#144).
+    "depositor_answer_recorded": Shown(R, "recorded the depositor's answer for {subject}", REQUEST),
     "request_approved": Shown(R, "approved {subject}", REQUEST),
+    "request_approved_again": Shown(R, "approved {subject} again", REQUEST),
     "request_line_reserved": Shown(R, "reserved vials for {subject}", REQUEST),
     "request_rejected": Shown(R, "rejected {subject}", REQUEST),
     "request_cancelled": Shown(R, "cancelled {subject}", REQUEST),
@@ -143,11 +239,45 @@ SHOWN: dict[str, Shown] = {
     "request_line_shipped": Shown(R, "shipped the vials of {subject}", REQUEST),
     "request_shipment_prepared": Shown(R, "prepared the shipment of {subject}", REQUEST),
     "request_shipment_withdrawn": Shown(R, "withdrew the prepared shipment of {subject}", REQUEST),
+    # The reference is the authority's and names no person (#172).
+    "border_notice_recorded": Shown(R, "recorded the border notice of {subject}", REQUEST),
     # The document's text names the responsible person: opened by those who read requesters.
     "shipment_document_generated": Shown(RQ, "generated a shipment document", None),
 }
 
 HIDDEN: dict[str, str] = {
+    "record_anonymised": (
+        "an administrator's step after a record's keeping period (#356), read with the record"
+    ),
+    "record_names_kept": (
+        "a migration's note that it filled the names on existing records (#365): nobody did it"
+    ),
+    # #171: the register is read on its own page, by curators, managers and keepers; a line per
+    # movement would repeat on Home what the movement's own event already says.
+    "workplace_created": "the register's setup by staff, read on the register page",
+    "storage_unit_workplace_set": "the register's setup, read on the storage and register pages",
+    "register_keeper_designated": "the register's setup by staff, read on the register page",
+    "register_keeper_ended": "the register's setup by staff, read on the register page",
+    "register_sheet_opened": "the register, read on its own page",
+    "register_sheet_closed": "the register, read on its own page",
+    "register_line_written": "repeats the movement's own event, read on the register page",
+    "register_line_signed": "the register, read on its own page",
+    # #355: the register book, read on the register page.
+    "register_book_opened": "the register book, read on the register page",
+    "register_book_opening_recorded": "the register book, read on the register page",
+    "register_book_signed": "the register book, read on the register page",
+    "register_book_closed": "the register book, read on the register page",
+    "register_book_handed_over": "the register book, read on the register page",
+    "register_book_statutory_signed": "the register book, read on the register page",
+    "statutory_designated": "the register's setup by staff, read on the register page",
+    "statutory_ended": "the register's setup by staff, read on the register page",
+    # #183: the GMO diary is read on its own page, by the members who handle the vials and the
+    # keepers; a movement's entry repeats the movement's own event.
+    "gmo_diary_opened": "the GMO diary, read on its own page",
+    "gmo_diary_described": "the GMO diary, read on its own page",
+    "gmo_diary_closed": "the GMO diary, read on its own page",
+    "gmo_diary_entry_written": "the GMO diary, read on its own page",
+    "gmo_diary_entry_signed": "the GMO diary, read on its own page",
     "user_deactivated": "about a user account, no lab",
     "users_deactivated": "about user accounts, no lab",
     "user_created": "about a user account, no lab",
@@ -159,16 +289,29 @@ HIDDEN: dict[str, str] = {
     "login_account_under_attack": "about a user account, no lab",
     "user_login_limits_cleared": "about a user account, no lab",
     "user_erased": "about a user account, no lab",
+    "second_factor_added": "about a user account, no lab",
+    "second_factor_removed": "about a user account, no lab",
+    "recovery_codes_issued": "about a user account, no lab",
+    "recovery_code_used": "about a user account, no lab",
+    "enrolment_code_issued": "about a user account, no lab",
+    "enrolment_code_used": "about a user account, no lab",
+    "factor_reset_proposed": "about a user account, no lab",
+    "factor_reset_confirmed": "about a user account, no lab",
+    "factor_reset_withdrawn": "about a user account, no lab",
     "taxon_created": "global reference data, no lab",
     "taxon_changed": "global reference data, no lab",
     "taxon_identifier_added": "global reference data, no lab",
     "taxon_identifier_removed": "global reference data, no lab",
+    "regulatory_list_loaded": (
+        "an official list loaded into the app (#169): global reference data of its own, no lab,"
+        " and the reading's row carries its source, version and checksums"
+    ),
     "box_type_created": "global reference data, no lab",
     "box_type_changed": "global reference data, no lab",
     "contact_erased": "an erasure is about a person: the line would point at them",
     "vial_location_revealed": (
-        "the trail of reveals is read only by those who read the audit trail (ADR 0009), and no"
-        " lab role does yet"
+        "the trail of reveals is read only by those who read the audit trail (ADR 0009): the"
+        " lab's managers, on its reveal log (#83, vials.view_reveals), not on Home"
     ),
 }
 

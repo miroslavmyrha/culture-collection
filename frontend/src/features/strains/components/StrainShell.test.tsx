@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { allowConsole } from '@/test/console'
-import { makeMtaTemplate, makeStrain, makeTaxon, makeTerms, page, problem, validationProblem } from '@/test/factories'
+import { makeMedium, makeMtaTemplate, makeStrain, mediumBrief, makeTaxon, makeTerms, page, problem, validationProblem } from '@/test/factories'
 import { holdApi, mockApi, mockApiError } from '@/test/mockApi'
 import { renderWithProviders } from '@/test/render'
 import { strainKeys } from '../api/keys'
@@ -16,7 +16,13 @@ const TERMS = '/api/v1/labs/{lab_public_id}/strains/{public_id}/terms/'
 // Invented taxa: the tests pair them with restrictions and risk groups, which no real
 // organism should be shown with unless the facts hold.
 const mockia = makeTaxon({ public_id: '00000000-0000-4000-8000-0000000000c3', name: 'Mockia vulgaris' })
-const exempli = { public_id: '00000000-0000-4000-8000-0000000000c1', name: 'Testella exempli', authority: 'Roe 1999', rank: 'species' as const, status: 'accepted' as const }
+const exempli = {
+  public_id: '00000000-0000-4000-8000-0000000000c1',
+  name: 'Testella exempli',
+  authority: 'Roe 1999',
+  rank: 'species' as const,
+  status: 'accepted' as const,
+}
 const GMO = {
   public_id: '00000000-0000-4000-8000-0000000000e1',
   kind: 'gmo' as const,
@@ -40,12 +46,36 @@ const strain = makeStrain({
   isolation_date: '2019-05',
   created_at: '2026-01-10T23:30:00Z',
   identifications: [
-    { public_id: '00000000-0000-4000-8000-0000000000f2', taxon: exempli, identified_on: '2026-03-01', method: 'MALDI-TOF MS', reason: 'confirmed', is_current: true, created_at: '2026-03-01T10:00:00Z' },
-    { public_id: '00000000-0000-4000-8000-0000000000f1', taxon: { ...exempli, name: 'Testella sp.' }, identified_on: '2026-01-10', method: '16S', reason: 'Identification at accession', is_current: false, created_at: '2026-01-10T10:00:00Z' },
+    {
+      public_id: '00000000-0000-4000-8000-0000000000f2',
+      taxon: exempli,
+      identified_on: '2026-03-01',
+      method: 'MALDI-TOF MS',
+      reason: 'confirmed',
+      is_current: true,
+      created_at: '2026-03-01T10:00:00Z',
+    },
+    {
+      public_id: '00000000-0000-4000-8000-0000000000f1',
+      taxon: { ...exempli, name: 'Testella sp.' },
+      identified_on: '2026-01-10',
+      method: '16S',
+      reason: 'Identification at accession',
+      is_current: false,
+      created_at: '2026-01-10T10:00:00Z',
+    },
   ],
   restriction_history: [
     GMO,
-    { ...GMO, public_id: '00000000-0000-4000-8000-0000000000e2', kind: 'cz_rat', reference: 'Příloha 2, bod 3', gmo_category: null, ended_at: '2026-04-01T10:00:00Z', end_reason: 'delisted' },
+    {
+      ...GMO,
+      public_id: '00000000-0000-4000-8000-0000000000e2',
+      kind: 'cz_rat',
+      reference: 'Příloha 2, bod 3',
+      gmo_category: null,
+      ended_at: '2026-04-01T10:00:00Z',
+      end_reason: 'delisted',
+    },
   ],
 })
 
@@ -76,7 +106,17 @@ async function action(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(await screen.findByRole('menuitem', { name }))
 }
 
-describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
+describe('StrainShell with the Overview tab', () => {
+  it('shows the number an imported strain had in its former catalogue, after its name (#70)', async () => {
+    mockApi('get', DETAIL, { ...strain, former_number: 'CCM 4517' })
+    terms()
+    await render()
+    await screen.findByRole('heading', { level: 1, name: 'MYC 42' })
+    const names = [...document.querySelectorAll('dt')].map((dt) => dt.textContent)
+    expect(names.slice(0, 2)).toEqual(['Name as received', 'Former number'])
+    expect(screen.getByText('CCM 4517')).toBeInTheDocument()
+  })
+
   it('shows the number, the taxon, the facts, the restrictions and the identification history', async () => {
     mockApi('get', DETAIL, strain)
     terms()
@@ -86,20 +126,27 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     // The header: the taxon, then the risk group, the active restrictions and the status as chips.
     expect(screen.getByText('Testella exempli', { selector: 'header i' }).closest('p')).toHaveTextContent('Testella exempli Roe 1999')
     const chips = screen.getByRole('list', { name: 'Biosafety and status' })
-    expect(within(chips).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Risk group 2', 'GMO in contained use', 'Active'])
-    const facts = Object.fromEntries(
-      [...document.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
-    )
+    expect(
+      within(chips)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Risk group 2', 'GMO in contained use', 'Active'])
+    const facts = Object.fromEntries([...document.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]))
     expect(facts).toEqual({
       'Name as received': 'T. exempli T1',
       Status: 'Active',
       'Risk group': '2',
+      // #174 and #169: the accession records the basis of the group, on no list entry here.
+      'Basis of the risk group': 'Recorded with the accession papers.',
       'Animal pathogenicity': 'No pathogenicity known',
       'Plant pathogenicity': 'Unknown',
       'Isolation source': 'Unknown',
       'Country of origin': 'Czechia',
       'Isolation date': '2019-05',
-      Accessioned: '2026-01-10',
+      Accessioned: '2026-01-11', // 23:30 UTC is 00:30 the next Czech day (#317)
+      Medium: 'Not recorded',
+      Temperature: 'Not recorded',
+      Atmosphere: 'Not recorded',
     })
     const current = screen.getByRole('table', { name: 'Current restrictions' })
     expect(within(current).getAllByRole('row')[1]).toHaveTextContent('GMO in contained useMŽP 2026/12, category II2026-02-01Propose to end')
@@ -110,21 +157,41 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
       expect(screen.getByRole('region', { name: `${name} table` })).toHaveAttribute('tabindex', '0')
     }
     const history = screen.getByRole('table', { name: 'Identification history' })
-    expect(within(history).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      '2026-03-01 (current)Testella exempli Roe 1999MALDI-TOF MSconfirmed',
-      '2026-01-10Testella sp. Roe 199916SIdentification at accession',
-    ])
+    expect(
+      within(history)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual(['2026-03-01 (current)Testella exempli Roe 1999MALDI-TOF MSconfirmed', '2026-01-10Testella sp. Roe 199916SIdentification at accession'])
     // The terms in force, by their own read: what the strain may be used for, under which MTA.
     const uses = await screen.findByRole('table', { name: 'Uses of the terms in force' })
-    expect(within(uses).getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([
-      'Non-commercial researchPermitted',
-      'TeachingNot permitted',
-      'Commercial researchOn request to the depositor',
-    ])
+    expect(
+      within(uses)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual(['Non-commercial researchPermitted', 'TeachingNot permitted', 'Commercial researchOn request to the depositor'])
     expect(screen.getByText(/^Version 2, in force since/)).toHaveTextContent('Version 2, in force since 2026-01-01. MTA STD version 2, Standard MTA')
     // The server gave no deposit (the reader may not open deposits): no link to the MTA's page.
     expect(screen.queryByRole('link', { name: /MTA STD/ })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Every version of the terms' })).toHaveAttribute('href', `/labs/${LAB_ID}/strains/${STRAIN_ID}/terms`)
+  })
+
+  it('links to the deposit the strain came from when the server names it, and not otherwise (#154)', async () => {
+    const DEPOSIT_ID = '00000000-0000-4000-8000-0000000000b1'
+    mockApi('get', DETAIL, { ...strain, deposit: { public_id: DEPOSIT_ID, name_as_received: 'T. exempli T1' } })
+    terms()
+    const first = await render()
+    const link = await screen.findByRole('link', { name: 'Deposit T. exempli T1' })
+    expect(link).toHaveAttribute('href', `/labs/${LAB_ID}/deposits/${DEPOSIT_ID}`)
+    expect(link.closest('dd')?.previousElementSibling).toHaveTextContent('Came from')
+    first.unmount()
+    // Null both for a reader who may not open deposits and for a strain from no deposit.
+    mockApi('get', DETAIL, strain)
+    await render()
+    await screen.findByRole('heading', { level: 1, name: 'MYC 42' })
+    expect(screen.queryByRole('link', { name: /^Deposit / })).not.toBeInTheDocument()
+    expect(screen.queryByText('Came from')).not.toBeInTheDocument()
   })
 
   it('says when a strain has no terms, and a failed read of them leaves the rest', async () => {
@@ -186,20 +253,29 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     const menu = await screen.findByRole('menu', { name: 'Actions for MYC 42' })
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(trigger).toHaveAttribute('aria-controls', menu.id)
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Reclassify', 'Change risk group', 'Add a restriction'])
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Reclassify', 'Change risk group', 'Add a restriction', 'Change growth conditions', 'Propose deaccession'])
     await waitFor(() => expect(within(menu).getByRole('menuitem', { name: 'Reclassify' })).toHaveFocus())
     await user.keyboard('{Enter}')
     const dialog = await screen.findByRole('dialog', { name: 'Reclassify MYC 42' })
     const taxon = within(dialog).getByRole('combobox', { name: 'Taxon' })
     await waitFor(() => expect(taxon).toHaveFocus())
     await user.keyboard('vulg')
-    await screen.findByRole('option', { name: /Mockia vulgaris/ }, { timeout: 4000 })
+    await screen.findByRole('option', { name: /Mockia vulgaris/ })
     await user.keyboard('{ArrowDown}{Enter}')
     await user.type(within(dialog).getByRole('textbox', { name: 'Method' }), 'MALDI-TOF MS')
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'the sequence differs')
     await user.click(within(dialog).getByRole('button', { name: 'Save identification' }))
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
-    expect(calls[0]?.body).toEqual({ taxon: mockia.public_id, identified_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), method: 'MALDI-TOF MS', reason: 'the sequence differs' })
+    expect(calls[0]?.body).toEqual({
+      taxon: mockia.public_id,
+      identified_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      method: 'MALDI-TOF MS',
+      reason: 'the sequence differs',
+    })
     expect(client.getQueryData(strainKeys.detail(LAB_ID, STRAIN_ID))).toEqual(reclassified)
     await waitFor(() => expect(trigger).toHaveFocus())
   })
@@ -217,7 +293,7 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     const taxon = within(dialog).getByRole('combobox', { name: 'Taxon' })
     await waitFor(() => expect(taxon).toHaveFocus())
     await user.keyboard('vulg')
-    await screen.findByRole('option', { name: /Mockia vulgaris/ }, { timeout: 4000 })
+    await screen.findByRole('option', { name: /Mockia vulgaris/ })
     await user.keyboard('{ArrowDown}{Enter}')
     await user.type(within(dialog).getByRole('textbox', { name: 'Method' }), 'MALDI-TOF MS')
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'the sequence differs')
@@ -230,6 +306,75 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
       expect(day).toHaveValue(typed)
       expect(calls).toHaveLength(0)
     }
+  })
+
+  it('shows the growth conditions of the strain on the Overview (V9)', async () => {
+    const lb = makeMedium({ name: 'LB', composition_reference: 'DSMZ medium 381' })
+    mockApi('get', DETAIL, { ...strain, growth: { medium: mediumBrief(lb), temperature_low_c: 25, temperature_high_c: 30, atmosphere: 'microaerophilic' } })
+    terms()
+    await render()
+    await screen.findByRole('heading', { level: 1, name: 'MYC 42' })
+    const facts = Object.fromEntries([...document.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]))
+    expect(facts).toMatchObject({ Medium: 'LB, DSMZ medium 381', Temperature: '25 to 30 °C', Atmosphere: 'Microaerophilic' })
+  })
+
+  it('records the growth conditions of the strain with a reason, and shows them', async () => {
+    const lb = makeMedium({ name: 'LB' })
+    const grown = { ...strain, growth: { medium: mediumBrief(lb), temperature_low_c: 28, temperature_high_c: null, atmosphere: 'aerobic' as const } }
+    mockApi('get', DETAIL, strain)
+    mockApi('get', '/api/v1/labs/{lab_public_id}/media/', page([lb, makeMedium({ name: 'Old', retired_at: '2026-10-01T10:00:00Z' })]))
+    terms()
+    const calls = mockApi('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/growth/', grown)
+    const { client } = await render()
+    const user = userEvent.setup()
+    await action(user, 'Change growth conditions')
+    const dialog = await screen.findByRole('dialog', { name: 'Growth conditions of MYC 42' })
+    const medium = within(dialog).getByRole('combobox', { name: 'Medium' })
+    await waitFor(() => expect(medium).toHaveFocus())
+    expect(
+      within(medium)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['No medium', 'LB'])
+    await user.selectOptions(medium, 'LB')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Temperature °C' }), '28')
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Atmosphere' }), 'Aerobic')
+    await user.click(within(dialog).getByRole('button', { name: 'Save growth conditions' }))
+    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveAccessibleDescription(/\S/))
+    expect(calls).toHaveLength(0)
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'DSMZ medium 381 at 28 °C')
+    await user.click(within(dialog).getByRole('button', { name: 'Save growth conditions' }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(calls[0]?.body).toEqual({
+      medium: lb.public_id,
+      temperature_low_c: 28,
+      temperature_high_c: null,
+      atmosphere: 'aerobic',
+      reason: 'DSMZ medium 381 at 28 °C',
+    })
+    expect(client.getQueryData(strainKeys.detail(LAB_ID, STRAIN_ID))).toEqual(grown)
+    expect(await screen.findByText('28 °C')).toBeInTheDocument()
+  })
+
+  it('puts a temperature the server refuses on its field and keeps the dialog open', async () => {
+    mockApi('get', DETAIL, strain)
+    mockApi('get', '/api/v1/labs/{lab_public_id}/media/', page([]))
+    terms()
+    mockApiError(
+      'post',
+      '/api/v1/labs/{lab_public_id}/strains/{public_id}/growth/',
+      400,
+      validationProblem([{ attr: 'temperature_high_c', code: 'invalid', detail: 'The high end is below the low end.' }]),
+    )
+    await render()
+    const user = userEvent.setup()
+    await action(user, 'Change growth conditions')
+    const dialog = await screen.findByRole('dialog', { name: 'Growth conditions of MYC 42' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Temperature °C' }), '30')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'x')
+    await user.click(within(dialog).getByRole('button', { name: 'Save growth conditions' }))
+    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Up to °C' })).toHaveAccessibleDescription(/The high end is below the low end\.$/))
+    expect(dialog).toBeInTheDocument()
   })
 
   it('refuses risk group 4 inside the dialog, on the field, and stays open', async () => {
@@ -246,6 +391,7 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     const group = within(dialog).getByRole('combobox', { name: 'Risk group' })
     expect(group).toHaveValue('2')
     await user.selectOptions(group, '4')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Basis' }), 'NV 361/2007 Sb., Příloha 7')
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'reassessed')
     await user.click(within(dialog).getByRole('button', { name: 'Save risk group' }))
     await waitFor(() => expect(group).toHaveAccessibleDescription('The collection does not hold risk group 4 agents.'))
@@ -266,6 +412,7 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     const dialog = await screen.findByRole('dialog', { name: 'Change the risk group of MYC 42' })
     const group = within(dialog).getByRole('combobox', { name: 'Risk group' })
     await user.selectOptions(group, '3')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Basis' }), 'NV 361/2007 Sb., Příloha 7')
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'reassessed')
     await user.click(within(dialog).getByRole('button', { name: 'Save risk group' }))
     await waitFor(() => expect(group).toHaveAccessibleDescription("A box holding this strain's vials does not allow this risk group. Move the vials first."))
@@ -273,7 +420,7 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     expect(dialog).not.toHaveTextContent(/server words|Box/)
   })
 
-  it('asks for a reason before changing the risk group, without a request', async () => {
+  it('asks for a basis and a reason before changing the risk group, without a request', async () => {
     mockApi('get', DETAIL, strain)
     terms()
     const held = holdApi('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/risk-group/')
@@ -282,6 +429,8 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     await action(user, 'Change risk group')
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Save risk group' }))
+    // #174: every change states what the new group rests on.
+    expect(within(dialog).getByRole('textbox', { name: 'Basis' })).toHaveAccessibleDescription(/Say what the group rests on$/)
     expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveAccessibleDescription('Stored for good with the change. Name no person. Say why')
     expect(held.calls).toHaveLength(0)
   })
@@ -306,10 +455,85 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     expect(kind).toHaveFocus()
   })
 
+  it('adds a RAT as a culture from a diagnostic sample when the box is ticked (#181)', async () => {
+    mockApi('get', DETAIL, strain)
+    terms()
+    const calls = mockApi('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/', strain)
+    await render()
+    const user = userEvent.setup()
+    await action(user, 'Add a restriction')
+    const dialog = await screen.findByRole('dialog', { name: 'Add a restriction to MYC 42' })
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), 'cz_rat')
+    await user.type(within(dialog).getByRole('textbox', { name: 'List entry' }), 'annex-2 I.II 3')
+    await user.click(within(dialog).getByRole('checkbox', { name: /A culture from a diagnostic sample, held without a notice/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'received from a hospital')
+    await user.click(within(dialog).getByRole('button', { name: 'Add restriction' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]?.body).toEqual({
+      kind: 'cz_rat',
+      reference: 'annex-2 I.II 3',
+      act: '',
+      gmo_category: null,
+      diagnostic_culture: true,
+      reason: 'received from a hospital',
+    })
+  })
+
+  it('puts the refusal of an undesignated workplace on the diagnostic culture box (#181)', async () => {
+    mockApi('get', DETAIL, strain)
+    terms()
+    mockApiError('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/', 422, {
+      ...problem(422, { code: 'diagnostic_designation_required', detail: 'server words' }),
+      errors: [{ attr: 'diagnostic_culture', code: 'diagnostic_designation_required', detail: 'server words' }],
+    })
+    await render()
+    const user = userEvent.setup()
+    await action(user, 'Add a restriction')
+    const dialog = await screen.findByRole('dialog', { name: 'Add a restriction to MYC 42' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'List entry' }), 'annex-2 I.II 3')
+    await user.click(within(dialog).getByRole('checkbox', { name: /A culture from a diagnostic sample/ }))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'listed')
+    await user.click(within(dialog).getByRole('button', { name: 'Add restriction' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Only a reference or diagnostic laboratory holds a culture from a diagnostic sample without a notice. Untick it, or staff record the designation.',
+    )
+  })
+
+  it('puts an agent the lab permit does not cover on the list entry (#170)', async () => {
+    mockApi('get', DETAIL, strain)
+    terms()
+    mockApiError('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/', 422, {
+      ...problem(422, { code: 'agent_not_covered', detail: 'server words' }),
+      errors: [{ attr: 'reference', code: 'agent_not_covered', detail: 'server words' }],
+    })
+    await render()
+    const user = userEvent.setup()
+    await action(user, 'Add a restriction')
+    const dialog = await screen.findByRole('dialog', { name: 'Add a restriction to MYC 42' })
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Kind' }), 'cz_vrat')
+    await user.type(within(dialog).getByRole('textbox', { name: 'List entry' }), 'annex-1 I.II 20')
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'listed')
+    await user.click(within(dialog).getByRole('button', { name: 'Add restriction' }))
+    const entry = within(dialog).getByRole('textbox', { name: 'List entry' })
+    await waitFor(() =>
+      expect(entry).toHaveAccessibleDescription(
+        /No valid SÚJB permit of this lab covers this agent\. A permit covers the agents staff recorded with it; until one covers this entry, the strain cannot be added with it\.$/,
+      ),
+    )
+    expect(entry).toHaveFocus()
+    expect(within(dialog).getByRole('combobox', { name: 'Kind' })).toHaveAttribute('aria-invalid', 'false')
+    expect(dialog).not.toHaveTextContent('server words')
+  })
+
   it('maps a field error of an added restriction to its field', async () => {
     mockApi('get', DETAIL, strain)
     terms()
-    mockApiError('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/', 400, validationProblem([{ attr: 'reference', code: 'unique', detail: 'The strain has this restriction already.' }]))
+    mockApiError(
+      'post',
+      '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/',
+      400,
+      validationProblem([{ attr: 'reference', code: 'unique', detail: 'The strain has this restriction already.' }]),
+    )
     await render()
     const user = userEvent.setup()
     await action(user, 'Add a restriction')
@@ -325,7 +549,12 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
   it('proposes to end a restriction with a reason; it stays in force until a manager confirms', async () => {
     mockApi('get', DETAIL, strain)
     terms()
-    const proposal = { public_id: '00000000-0000-4000-8000-0000000000e9', reason: 'destroyed', proposed_at: '2026-05-01T10:00:00Z', confirm_refusal: 'confirm_own_end_proposal' as const }
+    const proposal = {
+      public_id: '00000000-0000-4000-8000-0000000000e9',
+      reason: 'destroyed',
+      proposed_at: '2026-05-01T10:00:00Z',
+      confirm_refusal: 'confirm_own_end_proposal' as const,
+    }
     const proposed = { ...strain, restriction_history: [{ ...GMO, end_proposal: proposal }, strain.restriction_history[1]!] }
     const calls = mockApi('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/{restriction_id}/end-proposal/', proposed)
     await render(true, true)
@@ -352,7 +581,14 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     const proposal = { public_id: '00000000-0000-4000-8000-0000000000e9', reason: 'destroyed', proposed_at: '2026-05-01T10:00:00Z', confirm_refusal: null }
     mockApi('get', DETAIL, { ...strain, restriction_history: [{ ...GMO, end_proposal: proposal }, strain.restriction_history[1]!] })
     terms()
-    const ended = { ...strain, restriction_history: strain.restriction_history.map((r) => ({ ...r, ended_at: r.ended_at ?? '2026-05-02T10:00:00Z', end_reason: r.end_reason || 'destroyed' })) }
+    const ended = {
+      ...strain,
+      restriction_history: strain.restriction_history.map((r) => ({
+        ...r,
+        ended_at: r.ended_at ?? '2026-05-02T10:00:00Z',
+        end_reason: r.end_reason || 'destroyed',
+      })),
+    }
     const calls = mockApi('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/{restriction_id}/end-proposal/confirm/', ended)
     await render(true, true)
     const user = userEvent.setup()
@@ -390,7 +626,12 @@ describe('StrainShell with the Overview tab', { timeout: 20_000 }, () => {
     const proposal = { public_id: '00000000-0000-4000-8000-0000000000e9', reason: 'destroyed', proposed_at: '2026-05-01T10:00:00Z', confirm_refusal: null }
     mockApi('get', DETAIL, { ...strain, restriction_history: [{ ...GMO, end_proposal: proposal }, strain.restriction_history[1]!] })
     terms()
-    mockApiError('post', '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/{restriction_id}/end-proposal/confirm/', 409, problem(409, { code: 'end_proposal_changed' }))
+    mockApiError(
+      'post',
+      '/api/v1/labs/{lab_public_id}/strains/{public_id}/restrictions/{restriction_id}/end-proposal/confirm/',
+      409,
+      problem(409, { code: 'end_proposal_changed' }),
+    )
     await render(true, true)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Confirm the end of restriction MŽP 2026/12' }))

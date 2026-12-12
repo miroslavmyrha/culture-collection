@@ -6,8 +6,9 @@ rendered again: reading one returns the text as it was sent.
 - The delivery note, for every shipment (s10, section 8, "Shipment"): request, recipient and
   delivery address, the package, and each vial by its label with the strain, risk group and the
   terms and MTA version the line was pinned to. A dual-use line carries the notice Art. 11(9) of
-  Regulation (EU) 2021/821 asks for, a quarantine-pest line says that the Letter of Authority
-  travels with the package (Regulation (EU) 2019/829, Art. 6(1)).
+  Regulation (EU) 2021/821 asks for, a GMO line the words act 78/2004 Sb., § 11(1) asks for, and
+  a quarantine-pest line says that the Letter of Authority travels with the package (Regulation
+  (EU) 2019/829, Art. 6(1)).
 - The ABS sheet, for each line whose pinned terms are in scope of Regulation (EU) No 511/2014:
   the Art. 4(3) facts held on the terms version and the 20 years of Art. 4(6) (s10, section 5).
 - The register entry and handover protocol, for each line of a VRAT or RAT: the data decree
@@ -30,6 +31,7 @@ from cultures.strains.models import StrainRestriction
 from cultures.strains.selectors import regulating_restrictions
 
 from .models import (
+    ClassificationBasis,
     Coolant,
     DistributionRequest,
     LinePermit,
@@ -50,6 +52,15 @@ from .models import (
 DUAL_USE_NOTICE = (
     "This item is subject to controls if exported from the customs territory of the Union"
     " (Regulation (EU) 2021/821, Art. 11(9))."
+)
+# Act 78/2004 Sb., § 11(1): whoever supplies a GMO solely for contained use or release
+# „je povinna zajistit, aby na štítku nebo v průvodním dokumentu geneticky modifikovaného
+# organismu byla zřetelně uvedena slova „Geneticky modifikovaný organismus““ (must ensure that
+# its label or accompanying document clearly carries the words "Geneticky modifikovaný
+# organismus"). The delivery note is that accompanying document (s10, section 6). The Czech
+# words are the ones the act names, so they are printed as they stand.
+GMO_NOTICE = (
+    "Geneticky modifikovaný organismus (genetically modified organism; act 78/2004 Sb., § 11(1))."
 )
 # Regulation (EU) No 511/2014, Art. 4(6) (s10, section 5).
 ABS_RETENTION = (
@@ -197,27 +208,46 @@ def _recipient(facts: Facts) -> list[str]:
     ]
 
 
-def delivery_note(facts: Facts) -> str:
-    s = facts.shipment
-    coolant = Coolant(s.coolant).label if s.coolant else "none"
-    if s.coolant_kg is not None:
-        coolant += f", {s.coolant_kg} kg"
-    lines = [
-        *_header(facts, "DELIVERY NOTE"),
-        "",
-        "RECIPIENT",
-        *_recipient(facts),
-        "",
-        "PACKAGE",
-        f"Transport class: {TransportClass(s.transport_class).label}",
-        f"Packing instruction: {PackingInstruction(s.packing_instruction).label}",
-        f"Coolant: {coolant}",
-        f"Carrier: {s.carrier}",
-        f"Tracking number: {s.tracking_number or 'none'}",
-        f"Responsible person: {s.responsible.name}, {s.responsible.phone}",
-        "",
-        "CONTENTS",
-    ]
+def _coolant(shipment: Shipment) -> str:
+    """The coolant with its quantity, as the note states it."""
+    text = Coolant(shipment.coolant).label if shipment.coolant else "none"
+    if shipment.coolant_kg is not None:
+        text += f", {shipment.coolant_kg} kg"
+    return text
+
+
+def _notices(facts: Facts, line: RequestLine) -> list[str]:
+    """The notices a line's restrictions put on the delivery note: the dual-use statement, the
+    GMO statement and the Letter of Authority that travels with a quarantine pest."""
+    lines: list[str] = []
+    for restriction in facts.restrictions.get(line.strain_id, []):
+        if restriction.kind == RestrictionKind.DUAL_USE:
+            lines += [
+                f"   Dual-use item, Annex I entry {restriction.reference} (read in"
+                f" {restriction.act}). {DUAL_USE_NOTICE}"
+            ]
+        if restriction.kind == RestrictionKind.GMO:
+            lines += [
+                f"   {GMO_NOTICE} Category {restriction.gmo_category} of contained use,"
+                f" {restriction.reference}."
+            ]
+    kinds = {r.kind for r in facts.restrictions.get(line.strain_id, [])}
+    if RestrictionKind.QUARANTINE_PEST in kinds:
+        letters = [
+            f"{p.permit.reference} ({p.permit.issuer})"
+            for p in line.approved_permits  # type: ignore[attr-defined]
+            if p.permit.kind == PermitKind.PLANT_HEALTH_LOA
+        ]
+        lines += [
+            f"   Union quarantine pest: the Letter of Authority {'; '.join(letters)} travels"
+            " with the package (Regulation (EU) 2019/829, Art. 6(1))."
+        ]
+    return lines
+
+
+def _contents(facts: Facts) -> list[str]:
+    """What is in the package: one numbered entry per line with its vials and its notices."""
+    lines: list[str] = []
     for n, line in enumerate(facts.lines, start=1):
         labels = facts.vials.get(line.pk, [])
         lines += [
@@ -227,24 +257,34 @@ def delivery_note(facts: Facts) -> str:
             f"   Pinned to: {_terms(line)}",
             f"   Vials ({len(labels)}):",
             *(f"     {label}" for label in labels),
+            *_notices(facts, line),
         ]
-        for restriction in facts.restrictions.get(line.strain_id, []):
-            if restriction.kind == RestrictionKind.DUAL_USE:
-                lines += [
-                    f"   Dual-use item, Annex I entry {restriction.reference} (read in"
-                    f" {restriction.act}). {DUAL_USE_NOTICE}"
-                ]
-        kinds = {r.kind for r in facts.restrictions.get(line.strain_id, [])}
-        if RestrictionKind.QUARANTINE_PEST in kinds:
-            letters = [
-                f"{p.permit.reference} ({p.permit.issuer})"
-                for p in line.approved_permits  # type: ignore[attr-defined]
-                if p.permit.kind == PermitKind.PLANT_HEALTH_LOA
-            ]
-            lines += [
-                f"   Union quarantine pest: the Letter of Authority {'; '.join(letters)} travels"
-                " with the package (Regulation (EU) 2019/829, Art. 6(1))."
-            ]
+    return lines
+
+
+def delivery_note(facts: Facts) -> str:
+    s = facts.shipment
+    lines = [
+        *_header(facts, "DELIVERY NOTE"),
+        "",
+        "RECIPIENT",
+        *_recipient(facts),
+        "",
+        "PACKAGE",
+        f"Transport class: {TransportClass(s.transport_class).label}",
+        # What the class rests on travels with the package: who reads the note reads the basis
+        # the shipper stated, or the record that forced the class (#197, R-SHIP-10).
+        f"Classification basis: {ClassificationBasis(s.classification_basis).label}",
+        *([f"Basis stated: {s.basis_note}"] if s.basis_note else []),
+        f"Packing instruction: {PackingInstruction(s.packing_instruction).label}",
+        f"Coolant: {_coolant(s)}",
+        f"Carrier: {s.carrier}",
+        f"Tracking number: {s.tracking_number or 'none'}",
+        f"Responsible person: {s.responsible.name}, {s.responsible.phone}",
+        "",
+        "CONTENTS",
+        *_contents(facts),
+    ]
     return "\n".join(lines) + "\n"
 
 

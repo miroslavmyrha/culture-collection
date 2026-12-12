@@ -7,7 +7,7 @@ import { authKeys } from '@/features/auth/api/keys'
 import { api, unwrap } from '@/lib/api'
 import { allowConsole } from '@/test/console'
 import { makeMe, problem } from '@/test/factories'
-import { holdApi, mockApi, mockApiError } from '@/test/mockApi'
+import { holdApi, mockApi, mockApiError, recordRequests } from '@/test/mockApi'
 import { renderApp } from '@/test/render'
 import { reported } from '@/test/reports'
 import { server } from '@/test/server'
@@ -22,6 +22,18 @@ async function signIn(username = 'lab-tech') {
   await user.type(screen.getByLabelText('Password'), 'correct horse battery')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   return user
+}
+
+/** The two steps of the sign-in (#176): the password answers with the second factor step. */
+function mockTwoSteps(me: ReturnType<typeof makeMe>) {
+  const password = mockApi('post', '/api/v1/auth/login/', { step: 'second_factor', methods: ['totp', 'recovery_code'] }, { status: 200 })
+  const code = mockApi('post', '/api/v1/auth/second-factor/', me, { status: 200 })
+  return { password, code }
+}
+
+async function secondStep(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(await screen.findByRole('textbox', { name: 'Code from your authenticator app' }), '123456')
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 
 const account = (name = 'lab-tech') => screen.findByRole('button', { name: `Account (${name})` })
@@ -69,7 +81,7 @@ describe('the authenticated layout (invariant)', () => {
     const { router } = renderApp({ path })
     // The first render test of the file loads the lazy LoginPage chunk cold. With the whole
     // suite running in parallel that import can take longer than findBy's default 1 s.
-    expect(await screen.findByRole('heading', { name: 'Sign in' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     headings.stop()
     expect(router.state.location.pathname).toBe('/login')
     expect(router.state.location.search).toEqual({ redirect: path })
@@ -93,21 +105,23 @@ describe('routing and the session guard', () => {
 
   it('signs in, sends the CSRF token and returns to the validated redirect', async () => {
     const me = makeMe({ username: 'lab-tech' })
-    const calls = mockApi('post', '/api/v1/auth/login/', me, { status: 200 })
+    const calls = mockTwoSteps(me)
     const { router, client } = renderApp({ path: '/login', search: { redirect: '/?tab=b' } })
-    await signIn()
+    await secondStep(await signIn())
     expect(await account('lab-tech')).toBeInTheDocument()
     expect(router.state.location.href).toBe('/?tab=b')
     expect(client.getMutationCache().getAll()).toEqual([]) // not even the login with its password
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.body).toEqual({ username: 'lab-tech', password: 'correct horse battery' })
-    expect(calls[0]?.headers.get('X-CSRFToken')).toBe('test-token')
+    expect(calls.password).toHaveLength(1)
+    expect(calls.password[0]?.body).toEqual({ username: 'lab-tech', password: 'correct horse battery' })
+    expect(calls.password[0]?.headers.get('X-CSRFToken')).toBe('test-token')
+    expect(calls.code[0]?.body).toEqual({ method: 'totp', code: '123456' })
+    expect(calls.code[0]?.headers.get('X-CSRFToken')).toBe('test-token')
   })
 
   it('ignores a hostile redirect', async () => {
-    mockApi('post', '/api/v1/auth/login/', makeMe(), { status: 200 })
+    mockTwoSteps(makeMe())
     const { router } = renderApp({ path: '/login', search: { redirect: '//evil.com/x' } })
-    await signIn()
+    await secondStep(await signIn())
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
     expect(router.state.location.href).toBe('/')
   })
@@ -153,9 +167,9 @@ describe('routing and the session guard', () => {
   })
 
   it('returns to the start page after signing in with a dot-segment redirect', async () => {
-    mockApi('post', '/api/v1/auth/login/', makeMe(), { status: 200 })
+    mockTwoSteps(makeMe())
     const { router } = renderApp({ path: '/login', search: { redirect: '/a/..//evil.com' } })
-    await signIn()
+    await secondStep(await signIn())
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
     expect(router.state.location.href).toBe('/')
   })
@@ -163,6 +177,23 @@ describe('routing and the session guard', () => {
   it('shows not found for an unknown URL', async () => {
     renderApp({ path: '/no-such-page' })
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+  })
+
+  it('keeps the top bar on an unknown URL opened directly with a session (#227)', async () => {
+    mockApi('get', '/api/v1/auth/me/', makeMe({ username: 'lab-tech' }))
+    renderApp({ path: '/no-such-page' })
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    expect(await account()).toBeInTheDocument()
+    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('button', { name: 'Select a lab' }))
+  })
+
+  it('shows no top bar controls on an unknown URL without a session, after one session check', async () => {
+    const asked = recordRequests('get', '/api/v1/auth/me/')
+    renderApp({ path: '/no-such-page' })
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    await waitFor(() => expect(asked).toHaveLength(1))
+    expect(screen.queryByRole('button', { name: /^Account/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Select a lab' })).not.toBeInTheDocument()
   })
 })
 
@@ -228,14 +259,19 @@ describe('session expiry (401)', () => {
     mockApi('get', '/api/v1/auth/me/', makeMe({ username: 'lab-tech' }))
     const { router, client } = renderApp({ path: '/', search: { tab: 'b' } })
     expect(await account('lab-tech')).toBeInTheDocument()
-    await client.getMutationCache().build(client, { mutationFn: () => Promise.resolve('earlier write') }).execute(undefined)
+    await client
+      .getMutationCache()
+      .build(client, { mutationFn: () => Promise.resolve('earlier write') })
+      .execute(undefined)
     // The session ends: every API call now answers 401.
     mockApiError('get', '/api/v1/auth/me/', 401, problem(401))
     mockApiError('get', '/api/v1/auth/csrf/', 401, problem(401))
-    const csrf = (n: number) => client.fetchQuery({ queryKey: ['csrf', n], queryFn: () => unwrap(api.GET('/api/v1/auth/csrf/')) })
+    const csrf = (n: number) => client.query({ queryKey: ['csrf', n], queryFn: () => unwrap(api.GET('/api/v1/auth/csrf/')) })
     await Promise.allSettled([csrf(1), csrf(2), csrf(3)])
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
-    expect(router.state.location.search).toEqual({ redirect: '/?tab=b' })
+    expect(router.state.location.search).toEqual({ redirect: '/?tab=b', sessionEnded: true })
+    // #43: the login page says why the user is there.
+    expect(screen.getByRole('status')).toHaveTextContent('Your session ended. Sign in again to go back to where you were.')
     expect(client.getQueryCache().findAll({ queryKey: ['csrf'] })).toHaveLength(0)
     expect(client.getQueryData(authKeys.me())).toBeNull()
     expect(client.getMutationCache().getAll()).toEqual([])
@@ -256,7 +292,7 @@ describe('session expiry (401)', () => {
     // One after another, not in parallel: the first 401 clears the cache, which cancels queries
     // still in flight without calling onError, so parallel 401s reach the handler by timing.
     for (const n of [1, 2, 3]) {
-      await client.fetchQuery({ queryKey: ['csrf', n], queryFn: () => unwrap(api.GET('/api/v1/auth/csrf/')) }).catch(() => undefined)
+      await client.query({ queryKey: ['csrf', n], queryFn: () => unwrap(api.GET('/api/v1/auth/csrf/')) }).catch(() => undefined)
     }
     expect(blockerFn).toHaveBeenCalledOnce()
   })
@@ -275,6 +311,7 @@ describe('sign out', () => {
     expect(client.getQueryData(authKeys.me())).toBeNull()
     expect(client.getMutationCache().getAll()).toEqual([])
     expect(screen.getByRole('status')).toHaveTextContent('You have been signed out.')
+    expect(screen.queryByText(/Your session ended/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Account/ })).not.toBeInTheDocument()
   })
 
@@ -289,6 +326,7 @@ describe('sign out', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(router.state.location.search).toEqual({ signedOut: true })
     expect(screen.getByRole('status')).toHaveTextContent('You have been signed out.')
+    expect(screen.queryByText(/Your session ended/)).not.toBeInTheDocument()
     expect(client.getQueryData(['private', 'records'])).toBeUndefined()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -357,6 +395,7 @@ describe('sign out', () => {
     await user.click(await signOutItem(user))
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('You have been signed out.')
+    expect(screen.queryByText(/Your session ended/)).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

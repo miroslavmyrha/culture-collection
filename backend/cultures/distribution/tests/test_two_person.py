@@ -62,7 +62,7 @@ from .support import (
 from .test_services import events_since, last_pk, refused
 
 pytestmark = pytest.mark.django_db
-RAT = RestrictionInput(RestrictionKind.CZ_RAT, "Příloha 2, bod 9")
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 4")
 
 
 # The two steps.
@@ -172,6 +172,7 @@ def test_the_approver_may_prepare_and_another_person_confirms(
 # Who may confirm.
 
 
+@pytest.mark.rule("R-SHIP-01")
 def test_the_approver_does_not_confirm(
     *, approver: User, curator: User, regulated: Regulated
 ) -> None:
@@ -182,6 +183,7 @@ def test_the_approver_does_not_confirm(
     assert error.status_code == 403
 
 
+@pytest.mark.rule("R-SHIP-01")
 def test_the_preparer_does_not_confirm(*, curator: User, regulated: Regulated) -> None:
     request = regulated(prepared_by=curator)
     refused(
@@ -225,6 +227,7 @@ def test_a_viewer_or_technician_neither_prepares_nor_confirms(
 # Which request goes which way.
 
 
+@pytest.mark.rule("R-SHIP-01")
 def test_a_regulated_request_is_not_shipped_in_one_step(
     *, curator: User, manager: User, regulated: Regulated
 ) -> None:
@@ -298,6 +301,7 @@ def test_a_shipped_request_is_not_prepared_confirmed_or_withdrawn_again(
 # The gates again, on the confirmation day.
 
 
+@pytest.mark.rule("R-DIST-14")
 def test_a_permit_that_expires_between_preparation_and_confirmation_blocks_it(
     *,
     approver: User,
@@ -351,14 +355,22 @@ def test_a_batch_held_after_the_preparation_blocks_the_confirmation(
     assert "0 of its 1 reserved vials may still go out" in error.detail
 
 
+@pytest.mark.rule("R-SHIP-03")
 def test_a_risk_group_raised_after_the_preparation_makes_the_exemption_refused_at_confirmation(
-    *, curator: User, manager: User, approver: User, regulated: Regulated
+    *, curator: User, manager: User, approver: User, requester: Requester, regulated: Regulated
 ) -> None:
     request = regulated(prepared_by=curator)
+    # A work permit for group 2, so the raise brings no new manager finding (#263) and the
+    # exemption is what refuses.
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=2)
     strain = request.lines.get().strain
     with as_actor(approver):
         strains.strain_set_risk_group(
-            access=access_for(approver), strain=strain, risk_group=2, reason="Reassessed."
+            access=access_for(approver),
+            strain=strain,
+            risk_group=2,
+            basis="NV 361/2007 Sb., Příloha 7",
+            reason="Reassessed.",
         )
     refused(
         services.InvalidDistribution,
@@ -366,6 +378,36 @@ def test_a_risk_group_raised_after_the_preparation_makes_the_exemption_refused_a
         lambda: confirm(manager, request),
         attr="classification_basis",
     )
+
+
+@pytest.mark.rule("R-SHIP-02")
+def test_a_gmo_restriction_added_after_the_preparation_refuses_the_exemption_at_confirmation(
+    *,
+    curator: User,
+    manager: User,
+    approver: User,
+    requester: Requester,
+    regulated: Regulated,
+) -> None:
+    request = regulated(prepared_by=curator)
+    add_permit(curator, requester, PermitKind.GMO_CONTAINED_USE)
+    strain = request.lines.get().strain
+    with as_actor(approver):
+        strains.strain_restriction_add(
+            access=access_for(approver),
+            strain=strain,
+            restriction=RestrictionInput(
+                RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=1
+            ),
+            reason="Recorded from the notification of contained use.",
+        )
+    error = refused(
+        services.InvalidDistribution,
+        "gmo_not_exempt",
+        lambda: confirm(manager, request),
+        attr="transport_class",
+    )
+    assert "a genetically modified organism is not exempt" in error.detail
 
 
 # Withdrawal.
@@ -442,6 +484,7 @@ def confirmation_row(
         ("approver", "nobody confirms the shipment of their own approval"),
     ],
 )
+@pytest.mark.rule("R-SHIP-01")
 def test_the_table_refuses_a_confirmation_by_the_preparer_or_the_approver(
     *, who: str, message: str, curator: User, approver: User, regulated: Regulated
 ) -> None:
@@ -491,6 +534,7 @@ def test_the_table_refuses_a_confirmation_by_another_classifier(
         confirmation_row(request, preparation, shipped_by=manager, classified_by_id=approver.pk)
 
 
+@pytest.mark.rule("R-SHIP-01")
 def test_the_table_refuses_a_regulated_shipment_without_a_preparation(
     *, manager: User, regulated: Regulated
 ) -> None:
@@ -617,6 +661,30 @@ def test_a_shipment_is_prepared_only_for_an_approved_request(
         )
 
 
+@pytest.mark.rule("R-SHIP-02")
+def test_the_table_refuses_a_prepared_package_whose_class_and_basis_do_not_belong_together(
+    *, curator: User, manager: User, regulated: Regulated
+) -> None:
+    """UN 3245 rests on the one basis that states why, for a preparation as for a shipment."""
+    request = regulated()
+    contact = Contact.objects.create(lab=request.lab, name="Jan Odpovědný", phone="+420 555 000")
+    with (
+        pytest.raises(IntegrityError, match="distribution_shipmentpreparation_class_and_basis"),
+        transaction.atomic(),
+    ):
+        ShipmentPreparation.objects.create(
+            lab=request.lab,
+            request=request,
+            transport_class=TransportClass.UN3245,
+            classification_basis=ClassificationBasis.EXEMPT_NON_PATHOGENIC,
+            packing_instruction=PackingInstruction.TRIPLE,
+            responsible=contact,
+            carrier="Example Courier",
+            prepared_by=manager,
+            prepared_at=timezone.now(),
+        )
+
+
 def test_the_open_preparation_index_decides_when_a_writer_skipped_the_locks(
     *, curator: User, manager: User, regulated: Regulated
 ) -> None:
@@ -640,10 +708,101 @@ def test_the_open_preparation_index_decides_when_a_writer_skipped_the_locks(
 
     events = last_pk()
     with (
-        run_before(services.two_person, "_save", competitor),
+        run_before(services.two_person, "save_arbitrated", competitor),
         pytest.raises(services.PreparedMeanwhile),
     ):
         prepare(curator, request)
     request.refresh_from_db()
     assert request.status == RequestStatus.APPROVED
     assert last_pk() == events
+
+
+# The mutation run's survivors (#308).
+
+
+def test_each_request_awaiting_confirmation_has_its_own_preparation(
+    *, curator: User, manager: User, regulated: Regulated
+) -> None:
+    """With two requests awaiting confirmation, each step finds the preparation of its own."""
+    first, second = regulated(prepared_by=curator), regulated(prepared_by=curator)
+    kept = open_preparation(second)
+    withdraw(manager, first)
+    confirm(manager, second)
+    second.refresh_from_db()
+    assert second.status == RequestStatus.SHIPPED
+    assert Shipment.objects.get(request=second).preparation == kept
+    first.refresh_from_db()
+    assert first.status == RequestStatus.APPROVED
+
+
+def test_a_submitted_request_has_no_shipment_to_withdraw(
+    *, curator: User, lab: Lab, requester: Requester, supply: Supply
+) -> None:
+    """Withdrawal starts only from awaiting confirmation, though a submitted request may become
+    approved too."""
+    request = submit(curator, lab, requester, [(supply(vials=6), 1)])
+    refused(services.WrongState, "request_state", lambda: withdraw(curator, request))
+
+
+def test_a_confirmation_in_a_session_that_checks_at_once_still_ships(
+    *, curator: User, manager: User, regulated: Regulated
+) -> None:
+    """The shipment is written before its vials and documents: the confirmation defers those
+    checks to the commit, also in a session that set every check immediate."""
+    request = regulated(prepared_by=curator)
+    sql("SET CONSTRAINTS ALL IMMEDIATE", [])
+    confirm(manager, request)
+    sql("SET CONSTRAINTS ALL IMMEDIATE", [])
+    assert Shipment.objects.filter(request=request).count() == 1
+
+
+@pytest.mark.rule("R-SHIP-03")
+def test_a_pathogen_is_not_prepared_as_exempt(
+    *, curator: User, approver: User, requester: Requester, regulated: Regulated
+) -> None:
+    """The exemption is checked at the preparation already, not only at the confirmation."""
+    request = regulated()
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=2)
+    with as_actor(approver):
+        strains.strain_set_risk_group(
+            access=access_for(approver),
+            strain=request.lines.get().strain,
+            risk_group=2,
+            basis="NV 361/2007 Sb., Příloha 7",
+            reason="Reassessed.",
+        )
+    refused(
+        services.InvalidDistribution,
+        "not_exempt",
+        lambda: prepare(curator, request),
+        attr="classification_basis",
+    )
+
+
+def test_the_two_step_events_are_kept_under_the_lab(
+    *, curator: User, manager: User, lab: Lab, regulated: Regulated
+) -> None:
+    """Prepared, withdrawn and confirmed: each event under the request's lab, the confirmation
+    naming its shipment."""
+    request = regulated()
+    start = last_pk()
+    prepare(curator, request)
+    withdraw(manager, request)
+    prepare(curator, request)
+    confirm(manager, request)
+    recorded = events_since(start)
+    steps = [
+        e
+        for e in recorded
+        if e.event_type
+        in {"request_shipment_prepared", "request_shipment_withdrawn", "request_shipped"}
+    ]
+    assert [e.event_type for e in steps] == [
+        "request_shipment_prepared",
+        "request_shipment_withdrawn",
+        "request_shipment_prepared",
+        "request_shipped",
+    ]
+    assert {e.lab_id for e in steps} == {lab.pk}
+    shipment = Shipment.objects.get(request=request)
+    assert steps[-1].changes["shipment"] == [None, str(shipment.public_id)]

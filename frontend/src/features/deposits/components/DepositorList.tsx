@@ -1,12 +1,12 @@
-import { type MouseEvent, useRef, useState } from 'react'
+import { type MouseEvent, useState } from 'react'
 import { LoadError } from '@/components/LoadError'
 import { StaleNotice } from '@/components/StaleNotice'
 import { Pager, PastTheEnd } from '@/components/Pager'
 import { Box, Button, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@/components/ui'
-import { type FocusReturn, rememberFocus } from '@/lib/focus'
 import { useDepositorList } from '../api/queries'
 import { type Depositor, depositorName, type DepositorListParams } from '../schemas'
 import { DepositorDialog } from './DepositorDialog'
+import { useDialogSlot } from '@/lib/dialog'
 
 type Props = {
   labId: string
@@ -21,11 +21,9 @@ type Open = { depositor?: Depositor; open: boolean } | null
 /** The lab's depositors with their contacts, found by name or institution, added and changed in a dialog. */
 export function DepositorList({ labId, params, onOffsetChange, onSearch }: Props) {
   const list = useDepositorList(labId, params)
-  const [open, setOpen] = useState<Open>(null)
-  const spot = useRef<FocusReturn | null>(null)
+  const { slot: open, openFrom, close, exited } = useDialogSlot<NonNullable<Open>>()
   const show = (depositor?: Depositor) => (event: MouseEvent<HTMLButtonElement>) => {
-    spot.current = rememberFocus(event.currentTarget)
-    setOpen({ depositor, open: true })
+    openFrom(event.currentTarget, { depositor, open: true })
   }
   return (
     <>
@@ -37,19 +35,7 @@ export function DepositorList({ labId, params, onOffsetChange, onSearch }: Props
       </Box>
       <Rows list={list} params={params} onOffsetChange={onOffsetChange} onEdit={show} />
       {/* Outside the list's states, mounted until faded out, so onExited can place the focus. */}
-      {open && (
-        <DepositorDialog
-          labId={labId}
-          depositor={open.depositor}
-          open={open.open}
-          onClose={() => setOpen((current) => current && { ...current, open: false })}
-          onExited={() => {
-            spot.current?.restore()
-            spot.current = null
-            setOpen(null)
-          }}
-        />
-      )}
+      {open && <DepositorDialog labId={labId} depositor={open.depositor} open={open.open} onClose={close} onExited={exited} />}
     </>
   )
 }
@@ -71,8 +57,20 @@ function Rows({
   }
   const stale = <StaleNotice what="the depositors" query={list} />
   const { count, results } = list.data
-  if (count === 0) return <>{stale}<Typography>{params.search ? 'No depositor matches this search.' : 'The lab has no depositors yet.'}</Typography></>
-  if (results.length === 0) return <>{stale}<PastTheEnd onFirstPage={() => onOffsetChange(0)} /></>
+  if (count === 0)
+    return (
+      <>
+        {stale}
+        <Typography>{params.search ? 'No depositor matches this search.' : 'The lab has no depositors yet.'}</Typography>
+      </>
+    )
+  if (results.length === 0)
+    return (
+      <>
+        {stale}
+        <PastTheEnd onFirstPage={() => onOffsetChange(0)} />
+      </>
+    )
   return (
     <section aria-label="Depositors" aria-busy={list.isPlaceholderData}>
       {stale}
@@ -104,7 +102,15 @@ function Rows({
           </TableBody>
         </Table>
       </TableContainer>
-      <Pager label="Depositor pages" count={count} shown={results.length} limit={params.limit} offset={params.offset} loading={list.isPlaceholderData} onOffsetChange={onOffsetChange} />
+      <Pager
+        label="Depositor pages"
+        count={count}
+        shown={results.length}
+        limit={params.limit}
+        offset={params.offset}
+        loading={list.isPlaceholderData}
+        onOffsetChange={onOffsetChange}
+      />
     </section>
   )
 }

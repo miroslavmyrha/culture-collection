@@ -4,8 +4,19 @@ in their labs, and disappears once handled. Everything is made through the servi
 from datetime import timedelta
 
 import pytest
+import time_machine
+from django.utils import timezone
 
-from cultures.biosafety.models import AuthorisationKind
+from cultures.biosafety import services as biosafety
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    GmoAuthorisation,
+    GmoOrganism,
+    GmoPermitRenewal,
+    LabGmo,
+    RatNotice,
+    RestrictionKind,
+)
 from cultures.biosafety.policy import permit_today
 from cultures.core.testing import logged_in
 from cultures.deposits import services as deposits
@@ -26,15 +37,16 @@ from cultures.distribution.tests.support import (
     withdraw,
 )
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import make_user, member_of
 from cultures.lineage import services as lineage
-from cultures.lineage.models import Batch, CheckKind, CheckResult, VialStatus
-from cultures.lineage.tests.support import record, vials_of
+from cultures.lineage.models import Batch, CheckKind, CheckResult, Vial, VialStatus
+from cultures.lineage.tests.support import destroy, mark_to_destroy, record, vials_of
 from cultures.overview import selectors
 from cultures.strains.models import Strain
-from cultures.strains.tests.conftest import make_permit
+from cultures.strains.services import RestrictionInput
+from cultures.strains.tests.conftest import cover, make_permit
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
@@ -266,6 +278,7 @@ def test_an_ended_recipient_permit_does_not_wait(
 
 
 @pytest.mark.parametrize(("days", "shown"), [(-1, False), (0, True), (30, True), (31, False)])
+@pytest.mark.rule("R-PERMIT-07")
 def test_a_lab_permit_waits_for_managers_within_thirty_days_of_its_expiry(
     days: int, shown: bool, lab: Lab, team: dict[Role, User]
 ) -> None:
@@ -278,6 +291,9 @@ def test_a_lab_permit_waits_for_managers_within_thirty_days_of_its_expiry(
     for role, user in team.items():
         found = subjects(user, "lab_permit_expiring")
         assert found == (["SÚJB DEV/VRAT/7"] if shown and role == Role.MANAGER else []), role
+    if shown:
+        [item] = waiting(team[Role.MANAGER])["lab_permit_expiring"]
+        assert (item["target"], item["target_id"]) == ("permits", None)
 
 
 def test_an_ended_lab_permit_does_not_wait(lab: Lab, manager: User) -> None:
@@ -319,15 +335,88 @@ def test_vials_marked_to_destroy_wait_for_curators_one_line_per_batch(
     assert item["reason"] == "2 vials marked to destroy"
     assert (item["target"], item["target_id"]) == ("strain", str(batch.strain.public_id))
 
-    with as_actor(curator):
-        for vial in (first, second):
-            lineage.vial_transition(
-                access=access_for(curator),
-                vial=vial,
-                status=VialStatus.DESTROYED,
-                reason="Autoclaved.",
-            )
+    destroy(curator, [first, second])  # a strain without restrictions: destroyed at once
     assert "vials_to_destroy" not in waiting(curator)
+
+
+def test_a_destruction_that_waits_for_its_confirmation_waits_for_managers_instead(
+    supply: Supply, mockia: Taxon, team: dict[Role, User], curator: User, manager: User
+) -> None:
+    """#160: the recorded vial leaves the vials to destroy; the record waits for the managers,
+    and is gone from Home once confirmed."""
+    strain = supply(mockia, restrictions=[RAT], release=False, vials=3)
+    batch = batch_of(strain)
+    first, second, third = vials_of(batch)
+    mark_to_destroy(curator, [first, second, third])
+    record = destroy(curator, [first, second])
+    [item] = waiting(curator)["vials_to_destroy"]
+    assert item["reason"] == "1 vial marked to destroy"  # the third, in no record
+    for role, user in team.items():
+        expected = (
+            [f"{strain.accession_number} destruction {record.label}"]
+            if role == Role.MANAGER
+            else []
+        )
+        assert subjects(user, "destruction_to_confirm") == expected, role
+    [waits] = waiting(manager)["destruction_to_confirm"]
+    assert waits["reason"] == "2 vials: a manager other than the recorder confirms"
+    assert (waits["target"], waits["target_id"]) == ("strain", str(strain.public_id))
+    with as_actor(manager):
+        lineage.destruction_confirm(access=access_for(manager), record=record)
+    assert "destruction_to_confirm" not in waiting(manager)
+
+
+# Losses of VRAT and RAT vials: managers record that the police were told (#159).
+
+RAT = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1")
+
+
+def lose(vial: Vial, actor: User, status: VialStatus = VialStatus.LOST) -> Vial:
+    with as_actor(actor):
+        return lineage.vial_transition(
+            access=access_for(actor), vial=vial, status=status, reason="Not in its box."
+        )
+
+
+def test_a_lost_rat_vial_waits_for_managers_until_the_report_is_recorded(
+    supply: Supply, mockia: Taxon, team: dict[Role, User], curator: User, manager: User
+) -> None:
+    strain = supply(mockia, restrictions=[RAT], vials=3, release=False)
+    first, second, _ = vials_of(batch_of(strain))
+    lose(second, curator)
+    lose(first, curator)
+    plain = supply(release=False)  # no restriction: its loss owes no report
+    lose(vials_of(batch_of(plain))[0], curator)
+    number = strain.accession_number
+    for role, user in team.items():
+        expected = [f"{number} / 1 / 2", f"{number} / 1 / 1"] if role == Role.MANAGER else []
+        assert subjects(user, "loss_to_report") == expected, role
+    oldest = waiting(manager)["loss_to_report"][0]
+    assert (oldest["target"], oldest["target_id"]) == ("strain", str(strain.public_id))
+    assert oldest["vial"] == str(second.public_id)
+    assert "act 281/2002 Sb., § 5(5)" in oldest["reason"]
+    # The group is the first on Home: the act asks the report without undue delay.
+    assert overview(manager)["waiting"][0]["kind"] == "loss_to_report"
+
+    fresh = Vial.objects.get(pk=second.pk)
+    assert fresh.status_changed_at is not None
+    with as_actor(manager):
+        lineage.vial_loss_report(
+            access=access_for(manager),
+            vial=fresh,
+            lost_at=fresh.status_changed_at,
+            reported_on=permit_today(),
+            reference="KRPB-1234-1/TČ-2026-060000",
+            reason="Reported at the police station.",
+        )
+    assert subjects(manager, "loss_to_report") == [f"{number} / 1 / 1"]
+    # Found before anyone reported it: nothing to report, the item goes.
+    lose(first, curator, VialStatus.AVAILABLE)
+    assert "loss_to_report" not in waiting(manager)
+    # Lost again after a report: a new loss, a new item.
+    lose(second, curator, VialStatus.AVAILABLE)
+    lose(second, curator)
+    assert subjects(manager, "loss_to_report") == [f"{number} / 1 / 2"]
 
 
 # Scope: memberships decide, never anything else.
@@ -445,3 +534,211 @@ def test_each_kind_keeps_twenty_items_and_says_how_many_wait(
     # Oldest first, then in the order received: the 21st waits on the next page of the list.
     assert group["items"][0]["subject"] == "Testella exempli N00"
     assert group["items"][-1]["subject"] == "Testella exempli N19"
+
+
+# #170: what a lab permit covers, and the material held after it ended.
+
+PEST = RestrictionInput(RestrictionKind.QUARANTINE_PEST, "B.2.2")
+
+
+@pytest.mark.rule("R-PERMIT-08")
+def test_a_permit_without_its_agents_waits_for_managers_until_they_are_recorded(
+    lab: Lab, team: dict[Role, User], manager: User
+) -> None:
+    """It covers none: staff record what it covers from the paper permit."""
+    permit = make_permit(lab, AuthorisationKind.CZ_VRAT, covers=[], permit_reference="DEV/VRAT/8")
+    make_permit(
+        lab,
+        AuthorisationKind.CZ_VRAT,
+        covers=[],
+        permit_reference="DEV/VRAT/9",
+        ended_on=permit_today(),
+        end_reason="Revoked.",
+    )
+    for role, user in team.items():
+        expected = ["SÚJB DEV/VRAT/8"] if role == Role.MANAGER else []
+        assert subjects(user, "lab_permit_agents_missing") == expected, role
+    [item] = waiting(manager)["lab_permit_agents_missing"]
+    assert item["reason"] == (
+        "Permit to handle highly risky agents (VRAT): staff record the agents and quantities it"
+        " covers; until then it covers none"
+    )
+    assert (item["target"], item["target_id"]) == ("permits", None)
+    cover(permit, ["annex-1 I.II 2"])
+    assert "lab_permit_agents_missing" not in waiting(manager)
+
+
+@pytest.mark.rule("R-PERMIT-07", "R-PERMIT-10")
+def test_an_expiring_permit_says_how_many_vials_of_its_agents_the_lab_holds(
+    supply: Supply, mockia: Taxon, lab: Lab, manager: User
+) -> None:
+    make_permit(
+        lab,
+        AuthorisationKind.QUARANTINE_PEST,
+        covers=["B.2.2"],
+        expires_on=permit_today() + timedelta(days=5),
+    )
+    supply(mockia, restrictions=[PEST], vials=3, release=False)
+    supply(release=False)  # no restriction: not of the permit's agents
+    [item] = waiting(manager)["lab_permit_expiring"]
+    assert item["reason"] == (
+        "Permit to hold quarantine pests: staff record the renewal; it covers 3 vials the lab holds"
+    )
+
+
+@pytest.mark.rule("R-PERMIT-10")
+def test_vials_held_after_their_permit_ended_wait_for_managers_until_they_are_gone(
+    *, supply: Supply, mockia: Taxon, lab: Lab, team: dict[Role, User], manager: User, curator: User
+) -> None:
+    """Act 281/2002 Sb., § 13 k): handed over to another holder or destroyed without undue
+    delay. A new permit that covers the agent takes them over."""
+    permit = make_permit(lab, AuthorisationKind.QUARANTINE_PEST, covers=["B.2.2"])
+    strain = supply(mockia, restrictions=[PEST], vials=3, release=False)
+    supply(release=False)
+    assert "vials_under_ended_permit" not in waiting(manager)
+    today = permit_today()
+    with as_actor(manager):
+        biosafety.authorisation_end(authorisation=permit, ended_on=today, reason="Surrendered.")
+    for role, user in team.items():
+        expected = [strain.accession_number] if role == Role.MANAGER else []
+        assert subjects(user, "vials_under_ended_permit") == expected, role
+    [item] = waiting(manager)["vials_under_ended_permit"]
+    assert item["reason"] == (
+        "3 vials held after the permit ended: hand them over to another holder or destroy them"
+        " without undue delay (act 281/2002 Sb., § 13 k))"
+    )
+    assert (item["target"], item["target_id"], item["since"]) == (
+        "strain",
+        str(strain.public_id),
+        today.isoformat(),
+    )
+    # Marked to destroy, a vial waits as one to destroy, not as one held.
+    first, *_ = vials_of(batch_of(strain))
+    with as_actor(curator):
+        lineage.vial_transition(
+            access=access_for(curator), vial=first, status=VialStatus.TO_DESTROY, reason="Ended."
+        )
+    [item] = waiting(manager)["vials_under_ended_permit"]
+    assert item["reason"].startswith("2 vials held after the permit ended")
+    make_permit(lab, AuthorisationKind.QUARANTINE_PEST, covers=["B.2.2"], permit_reference="new")
+    assert "vials_under_ended_permit" not in waiting(manager)
+
+
+# #181: RAT held without a notice to SÚJB, and diagnostic cultures at the end of their 30 days.
+
+
+@pytest.mark.rule("R-RAT-01")
+def test_a_rat_held_without_a_notice_in_force_waits_for_managers(
+    *, supply: Supply, mockia: Taxon, lab: Lab, team: dict[Role, User], manager: User
+) -> None:
+    strain = supply(mockia, restrictions=[RAT], vials=2, release=False)
+    assert "rat_without_notice" not in waiting(manager)
+    with as_actor(manager):
+        for notice in RatNotice.objects.filter(lab=lab):
+            biosafety.rat_notice_end(notice=notice, ended_on=permit_today(), reason="Wrong.")
+    for role, user in team.items():
+        expected = [strain.accession_number] if role == Role.MANAGER else []
+        assert subjects(user, "rat_without_notice") == expected, role
+    [item] = waiting(manager)["rat_without_notice"]
+    assert item["reason"] == (
+        "2 vials of a RAT no notice to SÚJB covers: staff record the notice; until then nothing"
+        " new is done with it (act 281/2002 Sb., § 17a(1))"
+    )
+    assert (item["target"], item["target_id"]) == ("strain", str(strain.public_id))
+
+
+@pytest.mark.rule("R-RAT-03")
+def test_a_diagnostic_culture_waits_for_managers_14_days_before_its_30_days_end(
+    *, supply: Supply, mockia: Taxon, lab: Lab, manager: User
+) -> None:
+    with as_actor(manager):
+        for notice in RatNotice.objects.filter(lab=lab):
+            biosafety.rat_notice_end(notice=notice, ended_on=permit_today(), reason="Wrong.")
+        biosafety.diagnostic_designation_create(
+            lab=lab,
+            workplace=Workplace.objects.get(lab=lab),
+            basis="Reference laboratory (invented example)",
+            valid_from=permit_today() - timedelta(days=30),
+        )
+    diagnostic = RestrictionInput(RestrictionKind.CZ_RAT, "annex-2 I.II 1", diagnostic_culture=True)
+    # Received 15 days ago: its last day without a notice, day 29, is 14 days ahead, so not yet.
+    received = permit_today() - timedelta(days=15)
+    strain = supply(mockia, restrictions=[diagnostic], vials=1, release=False, received_on=received)
+    assert "diagnostic_culture_due" not in waiting(manager)
+    assert "rat_without_notice" not in waiting(manager)
+    with time_machine.travel(timezone.now() + timedelta(days=1), tick=False):
+        [item] = waiting(manager)["diagnostic_culture_due"]
+    last = (received + timedelta(days=29)).isoformat()
+    assert item["reason"] == (
+        "1 vial of a culture from a diagnostic sample: its time without a notice runs out on"
+        f" {last}; destroy it, ship it or notify SÚJB (act 281/2002 Sb., § 17a(4) b))"
+    )
+    assert item["subject"] == strain.accession_number
+    with time_machine.travel(timezone.now() + timedelta(days=16), tick=False):
+        [item] = waiting(manager)["diagnostic_culture_due"]
+    assert f"ran out on {last}" in item["reason"]
+
+
+# #182: a GMO held without an authorisation for its contained use, and a GMO permit near its last
+# day.
+GMO = RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=1)
+
+
+@pytest.mark.rule("R-GMO-07")
+def test_a_gmo_held_without_an_authorisation_in_force_waits_for_managers(
+    *, supply: Supply, mockia: Taxon, lab: Lab, team: dict[Role, User], manager: User
+) -> None:
+    strain = supply(mockia, restrictions=[GMO], vials=2, release=False)
+    assert "gmo_without_authorisation" not in waiting(manager)
+    with as_actor(manager):
+        for made in GmoAuthorisation.objects.filter(lab=lab):
+            biosafety.gmo_authorisation_end(
+                authorisation=made, ended_on=permit_today(), reason="Wrong."
+            )
+    for role, user in team.items():
+        expected = [strain.accession_number] if role == Role.MANAGER else []
+        assert subjects(user, "gmo_without_authorisation") == expected, role
+    [item] = waiting(manager)["gmo_without_authorisation"]
+    assert item["reason"] == (
+        "2 vials of a GMO no authorisation for its contained use covers: staff record it; until"
+        " then nothing new is done with it (act 78/2004 Sb., § 4(2))"
+    )
+    assert (item["target"], item["target_id"]) == ("strain", str(strain.public_id))
+
+
+@pytest.mark.rule("R-GMO-04")
+def test_a_gmo_permit_waits_for_managers_90_days_before_its_last_day(
+    *, lab: Lab, manager: User
+) -> None:
+    """Decision of 2026-12-02: 90 days, so the renewal is asked at least 60 days before."""
+    today = permit_today()
+    permit = GmoAuthorisation.objects.create(
+        lab=lab,
+        workplace=Workplace.objects.get(lab=lab),
+        kind="permit",
+        category=3,
+        reference="MŽP/expiring",
+        filed_on=today - timedelta(days=400),
+        effective_on=today - timedelta(days=300),
+        expires_on=today + timedelta(days=91),
+    )
+    GmoOrganism.objects.create(
+        authorisation=permit,
+        gmo=LabGmo.objects.create(lab=lab, name="Expiring GMO"),
+        category=3,
+        added_on=permit.filed_on,
+    )
+    assert "gmo_permit_expiring" not in waiting(manager)
+    with time_machine.travel(timezone.now() + timedelta(days=1), tick=False):
+        [item] = waiting(manager)["gmo_permit_expiring"]
+    assert (item["subject"], item["due"]) == (
+        "MŽP MŽP/expiring",
+        (today + timedelta(days=91)).isoformat(),
+    )
+    assert item["reason"] == (
+        "GMO permit: ask the ministry to renew it at least 60 days before its last day (act"
+        " 78/2004 Sb., § 16c(4)), then staff record the request"
+    )
+    GmoPermitRenewal.objects.create(authorisation=permit, requested_on=today)
+    with time_machine.travel(timezone.now() + timedelta(days=1), tick=False):
+        assert "gmo_permit_expiring" not in waiting(manager)

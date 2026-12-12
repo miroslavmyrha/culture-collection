@@ -1,7 +1,8 @@
 """Every write of distribution (#18, part A): requesters and their permits, requests with their
-lines, MTA acceptances, and the decisions on a request with the vials reserved at approval; the
-shipment of an approved request (#88), in two steps by two people when a line is regulated (#89),
-with the documents it needs written in the same transaction (#90).
+lines, MTA acceptances, the depositor's answers for a use on request (#144), and the decisions
+on a request with the vials reserved at approval; the shipment of an approved request (#88), in
+two steps by two people when a line is regulated (#89), with the documents it needs written in
+the same transaction (#90).
 
 Each service runs in audited_atomic() and records its events in the same transaction. Lock
 order, as everywhere: the lab row first (labs.locks.lock_lab), then the request, then the
@@ -30,24 +31,31 @@ from ._shared import (
     document_type,
     normalised,
 )
+from .answers import ANSWER_UNIQUE, depositor_answer_record
 from .decisions import (
     request_approve,
+    request_approve_again,
     request_cancel,
     request_reject,
+    requests_cancel_for_deaccession_locked,
 )
 from .errors import (
     AcceptanceExists,
+    ApproveAgain,
     ConfirmOwnApproval,
     ConfirmOwnPreparation,
     ContactErased,
+    DepositorAnswerExists,
     DestinationRefused,
     InvalidDistribution,
     ManagerRequired,
     NotEnoughVials,
+    NothingToApproveAgain,
     NumberTaken,
     PermitEnded,
     PreparationChanged,
     PreparedMeanwhile,
+    RequestAwaitsConfirmation,
     RequestBlocked,
     ReservedMeanwhile,
     SecondPersonRequired,
@@ -58,6 +66,7 @@ from .errors import (
 from .inputs import (
     AcceptanceInput,
     ContactInput,
+    DepositorAnswerInput,
     DocumentInput,
     LineInput,
     NewRequest,
@@ -89,6 +98,7 @@ from .two_person import (
 
 __all__ = [
     "ACCEPTANCE",
+    "ANSWER_UNIQUE",
     "CONTACT",
     "LINE",
     "MAX_COOLANT_KG",
@@ -101,10 +111,13 @@ __all__ = [
     "SIGNATURES",
     "AcceptanceExists",
     "AcceptanceInput",
+    "ApproveAgain",
     "ConfirmOwnApproval",
     "ConfirmOwnPreparation",
     "ContactErased",
     "ContactInput",
+    "DepositorAnswerExists",
+    "DepositorAnswerInput",
     "DestinationRefused",
     "DocumentInput",
     "InvalidDistribution",
@@ -112,11 +125,13 @@ __all__ = [
     "ManagerRequired",
     "NewRequest",
     "NotEnoughVials",
+    "NothingToApproveAgain",
     "NumberTaken",
     "PermitEnded",
     "PermitInput",
     "PreparationChanged",
     "PreparedMeanwhile",
+    "RequestAwaitsConfirmation",
     "RequestBlocked",
     "RequesterInput",
     "ReservedMeanwhile",
@@ -127,11 +142,13 @@ __all__ = [
     "WrongState",
     "_move",
     "acceptance_record",
+    "depositor_answer_record",
     "document_type",
     "normalised",
     "permit_add",
     "permit_end",
     "request_approve",
+    "request_approve_again",
     "request_cancel",
     "request_confirm_shipment",
     "request_prepare_shipment",
@@ -141,4 +158,5 @@ __all__ = [
     "request_withdraw_shipment",
     "requester_create",
     "requester_update",
+    "requests_cancel_for_deaccession_locked",
 ]

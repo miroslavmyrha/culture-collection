@@ -779,3 +779,286 @@ trail: ADR 0009, amendment of the same day.
 
 Revisit when: a shipment goes in parts, or a document must be corrected after it was sent (a
 correction would be a new document that names the one it replaces, never a change).
+
+## Amendment 2026-10-27: how a strain is grown (#79)
+
+A strain records its growth conditions and a passage records the ones it used. Walkthroughs V9
+(look up the medium and temperature to grow a strain) and T6 (revive a vial to start a
+subculture) had nowhere to read or write them. The sources agree that they belong to the strain
+record: the OECD Best Practice Guidelines for BRCs (2007) list culture medium and growth
+conditions in the minimum data set (General Best Practice Guideline 10.2; the microorganism
+domain, section 7 and Table 2), and the WFCC Guidelines, 3rd ed. (2010), section 11.1, include
+growth medium and temperature in the minimum strain record.
+
+- **A new app, `growth`**, so that `strains` and `lineage` both point at it without a cycle.
+  `growth.GrowthMedium(lab, name, composition_reference, retired_at)`: the lab's list of media.
+  The name is unique per lab in any case. The reference is free text for the number in a public
+  catalogue, such as a DSMZ medium number. A medium is never deleted (a trigger refuses it), it
+  is retired with a reason, and a retired row never changes. A strain or passage that names a
+  retired medium keeps it, and nothing new is given one.
+- **Four columns on `Strain` and on `Passage`** (the abstract `GrowthConditions`):
+  `growth_medium` (protected FK, null), `growth_temperature_low_c` and
+  `growth_temperature_high_c` (whole degrees, both null or both set, 0 to 125 and low <= high;
+  one value is a range with both ends equal, as CCM and ATCC print it), and `growth_atmosphere`
+  (empty or one of `aerobic`, `microaerophilic`, `anaerobic`). The range limit of 125 is a bound
+  on typing errors that the hyperthermophiles fit: the highest growth temperature known is
+  122 C (Methanopyrus kandleri, Takai et al., PNAS 105, 2008). The atmosphere words are the ones
+  the collections print: DSMZ MediaDive ("aerobic", "anaerobic"), CCM ("microaerophilic", e.g.
+  Campylobacter sputorum, Medium 50, 37 C), ATCC product sheets ("Atmosphere: Anaerobic"). No
+  finer vocabulary (CO2 percentages, capnophilic) is invented: a collection that needs one
+  adds it from its own source. Both constraints are built from the Python constants.
+- **Writes.** `growth.services.medium_create`, `medium_update` and `medium_retire` need
+  `MANAGE_MEDIA` (curator, so also manager) and record `medium_created`, `medium_changed` and
+  `medium_retired` (reason required). `strains.services.strain_set_growth` needs
+  `MANAGE_STRAINS`, records `strain_growth_changed` with the changed fields and a required
+  reason, and records nothing when nothing changed. `passage_subculture` and `vial_revive` take
+  an optional growth and copy the strain's current conditions when none is given. Passage 0
+  (the deposit) has none: nobody grew it here. The passage table is insert-only, so what it
+  recorded cannot change; a later correction of the strain does not rewrite its history.
+- **Lock order unchanged**: lab, then the strain, the vial and so on. The medium is read again
+  under the lab lock; one of another lab is a field error, and a trigger holds the same rule
+  for rows written past the services. The two new reason-required event types extend the audit
+  CHECK in the usual two migrations (add NOT VALID, then VALIDATE).
+
+Revisit when: a collection needs a medium per growth phase, a recorded growth result, or a
+finer atmosphere vocabulary.
+
+## Amendment 2026-10-27: deaccession (#20)
+
+A strain leaves the collection without losing its history (D8: `active` or `restricted` >
+`deaccessioned`, terminal). Walkthrough C10 (deaccession a strain that no longer grows) had no
+screen for it: the strain list filtered by "Deaccessioned", nothing set it. The design is the lab
+domain study (s3, section 7) and the duties the sources ask at deaccession (s11).
+
+- **The strain records how it left**: `deaccessioned_at`, `deaccessioned_by`, a cause
+  (`deaccession_cause`: `non_viable`, `contaminated`, `misidentified`, `duplicate`,
+  `depositor_request`, `legal`, `lost`) and a reason in words (`deaccession_reason`, names
+  nobody). The study called the code the reason; here it is the cause, because `reason` is the
+  free text everywhere else in the app. A check constraint holds all four set if and only if the
+  status is deaccessioned (`strains_strain_deaccession_iff_status`). The row, its number and its
+  history stay (D2: a number is never given again).
+- **A quarantine pest records its final use** (`final_use`: `destruction`, `collection`,
+  `storage`), the words of Regulation (EU) 2019/829, Annex I (h) ("the final use of the specified
+  material on completion of the specified activity e.g.; destruction, collection or storage").
+  Only a strain with an active `quarantine_pest` restriction has one; the service and the strain
+  trigger both refuse it missing and refuse it on any other strain.
+- **One transaction, lock order lab, strain, requests, vials** (`strains.services`): every open
+  request with a line of the strain (submitted or approved) is cancelled with the reason, which
+  names the strain (`distribution.services.requests_cancel_for_deaccession_locked`); the
+  reservations of its vials end as `deaccessioned`, those of the request's other strains as
+  `cancelled` with their vials available again; the strain's vials still held (available,
+  reserved, quarantined) become `to_destroy` where they are (`lineage.services.
+  strain_vials_leave_locked`), one `vial_status_changed` each and one
+  `vials_marked_for_destruction` batch event. A final use of `collection` or `storage` keeps the
+  material: its vials are not marked, a reserved one is available again. Distributed vials stay
+  as they went. A request awaiting the confirmation of its shipment is refused
+  (`request_awaits_confirmation`, 409): the edge `awaiting_confirmation > cancelled` does not
+  exist, so one of its two people withdraws the preparation first.
+- **Request lines are not cancelled one by one.** Lines have no status, and a request ships all
+  its lines at once (#88), so the whole open request is cancelled, also its lines of other
+  strains; the curator enters a new request for the others. Decided 2026-10-27: a cancellation
+  of single lines would touch the gates, the shipment, the documents and their triggers. The
+  final use of a quarantine pest decides its vials (destruction marks them, collection and
+  storage keep them), as Regulation (EU) 2019/829 Art. 5(d) allows, decided the same day.
+- **Terminal.** The strain services refuse every change of a deaccessioned strain
+  (`strain_deaccessioned`, 409): reclassification, risk group, growth, a new restriction. The
+  end of a restriction still works, because its vials wait for destruction and stay regulated.
+  The strain trigger refuses any change of the status or of the deaccession once deaccessioned,
+  a deaccession from any status but active or restricted, and an INSERT of a deaccessioned
+  strain. `request_submit` refuses a deaccessioned strain (`strain_deaccessioned` on the line).
+- **What people see.** The strain list leaves deaccessioned strains out unless the status filter
+  asks for them; their page stays reachable by link and by number. The page shows how the strain
+  left and, from `GET .../strains/<id>/shipments/` (paginated, `distribution.view`), where its
+  distributed vials went: request, institution, country, day and how many, for a notice to the
+  recipients after a contamination or a misidentification (s3, section 7).
+- **Who.** A strain that is not regulated is deaccessioned by one person with `strains.manage`
+  (curator and up): the curator walkthrough holds the task (C10), and curators accession strains.
+  A regulated one takes two people (ADR 0009, amendment of the same day).
+
+Out of scope, for a later issue: the destruction itself (method, who, a witness, the VRAT/RAT
+register entry), `to_destroy > destroyed` with the placement closed.
+
+Migration impact: additive. `strains` 0008 adds the five nullable or defaulted columns with their
+two check constraints (a scan of `strains_strain` under its lock, small) and the proposal table;
+0009 attaches its row audit and its trigger and replaces the strain guard of 0003, now also on
+INSERT; `audit` 0026 adds the four event types to `audit_auditevent_reason_required` NOT VALID and
+0027 validates it. Reversible while no strain is deaccessioned and no proposal exists:
+`migrate strains 0007` and `migrate audit 0025`.
+
+Revisit when: a single line of a request must be cancelled, the destruction record lands, or a
+strain must come back (a deaccession entered in error).
+
+## Amendment 2026-10-28: the depositor's answer for a use on request (#144)
+
+Walkthrough C9 (answer a request for commercial research) found a use the terms leave
+`on_request` could only be rejected or left waiting: a manager approved over the finding "once
+the depositor agreed, and says so in the reason", so the depositor's answer lived only in a
+sentence. The lab domain study asks for more (s3, section 6, the approval rule: "the intended use
+is `permit` in the active terms (or `on_request` with a recorded depositor approval)").
+
+- **The record** (`distribution.DepositorAnswer`): one per request line (one-to-one), only for a
+  line whose pinned terms leave the request's use on request: the answer (`agreed`, yes or no),
+  the Czech day the depositor gave it (`answered_on`, never after `permit_today()`), and the
+  evidence: the depositor's letter or e-mail as a `distribution.Document` (PDF, PNG or JPEG,
+  frozen with its SHA-256 like a signed MTA) and/or a note that names nobody; a check constraint
+  asks for at least one. Who recorded it and when. Curators and managers record it
+  (`distribution.manage`, as they record an MTA acceptance) while the request waits for a
+  decision. Never changed or deleted. A wrong answer is not corrected in place: the request is
+  cancelled and entered again, as with terms replaced after entry (a frozen record changes only
+  by a new row).
+- **The gates.** `use_on_request` becomes a blocker while no answer is recorded (it was a
+  manager finding). A yes removes it for that line only. A recorded no is
+  `use_declined_by_depositor`, a blocker. A yes changes no other finding: a regulated line still
+  needs a manager and a reason (ADR 0009). Who may approve is never lowered: before, a manager
+  approved a use on request on a reason alone; now nobody approves it without the depositor's
+  yes, and with it the other findings decide as before.
+- **A no rejects the request** in the same transaction, by the person who recorded it, with the
+  reason the service writes from the answer: "The depositor declined `<use>` of `<strain>`
+  (answer of `<day>`): `<note>`". Lines are not rejected one by one (amendment of 2026-10-27): a
+  new request for the other strains starts again.
+- **The database holds it.** The trigger of `distribution_depositoranswer` refuses UPDATE and
+  DELETE and, on insert, asks the line, its request and the document to be of the row's lab, the
+  request to be submitted, and the pinned terms' decision for the request's use to be
+  `on_request`. That last rule is written twice, in the trigger and in the service
+  (`not_on_request`): a test builds every decision a terms use may have and asserts both agree
+  (ADR 0010, proposed). The approval itself stays a service rule: the request trigger holds the
+  status edges and a decision written once, and no gate of the policy (terms, MTA acceptance,
+  permits) is in SQL; this one does not start that. The runtime role has SELECT and INSERT.
+- **Who reads what.** Every member reads the answer, its day, the note and who recorded it on the
+  request (they name nobody); the file only those who read requesters
+  (`distribution.view_requesters`), as a signed MTA: a letter names its writer.
+- **Events.** `depositor_answer_recorded` on the request line, with its strain (D13): the answer,
+  the day, the note and the file's public id and SHA-256. A no adds `request_rejected` with the
+  reason. Home shows it to those who read requests.
+
+Migration impact: additive. `distribution` 0012 creates the table; 0013 attaches its row audit
+and the trigger. Reversible while no answer exists: `migrate distribution 0011`. The stricter gate
+needs no migration: a request already waiting with a use on request is blocked until its answer
+is recorded (seed_dev's request for commercial research is one).
+
+Revisit when: depositors answer through a portal, an answer recorded in error must be withdrawn
+without cancelling the request, or a depositor gives a standing consent for a use that should
+cover many requests.
+
+## Amendment 2026-10-31: a found vial of a strain whose material was destroyed (#150)
+
+A deaccession that destroys the material marks the strain's held vials (available, reserved,
+quarantined) to destroy (amendment of 2026-10-27). A vial lost at that moment is not held, so it
+stayed lost, and `lost > available` (D7) brought it back once found: neither the service nor the
+vial trigger looked at the strain. It could not be shipped (`request_submit` refuses a
+deaccessioned strain), but it never reached the vials to destroy either. Decided 2026-10-31: a
+found vial of such a strain goes straight to destruction.
+
+- **Material destroyed** means the strain is `deaccessioned` with a final use other than
+  `collection` or `storage` (`strains.models.KEEPS_MATERIAL`), also with none: a strain that is
+  not a quarantine pest records no final use, and its deaccession marks its vials
+  (`strains.services._leave`). Both are fixed once the strain is deaccessioned (strain trigger,
+  `strains` 0009). One predicate, `lineage.models.material_destroyed`; the trigger and the screen
+  repeat it.
+- **Its vials' edges** are `lineage.models.EDGES_MATERIAL_DESTROYED`: the D7 edges without the
+  held states as targets, and one edge no other vial has, `lost > to_destroy`. So a vial of such
+  a strain never becomes available, reserved or quarantined from any state, and a found one is
+  marked to destroy with the reason, where it was found (no placement: it left its box when it
+  was lost). The destruction itself is still a later record (amendment of 2026-10-27).
+- **The material kept** (`collection`, `storage`): nothing changes, a found vial is available
+  again, and `lost > to_destroy` stays refused. The vial is in the collection as the
+  deaccession left its other vials.
+- **Both refuse it.** `vial_transition` reads the strain with the vial under the lab lock, which
+  a deaccession holds too, and refuses an edge the strain's material no longer takes with
+  `strain_material_destroyed` (400 on `status`, "Mark a found vial to destroy."). The vial
+  trigger reads the strain through the batch and refuses the same.
+  `lineage/tests/test_vial_states.py` tries all 81 pairs through the service and the trigger for
+  a strain in the collection, one whose material was destroyed and one whose material was kept.
+- **The screen** offers a found vial of such a strain only "To destroy" and says why in the
+  dialog; the strain page passes how the strain left to the Material tab.
+
+Migration impact: `lineage` 0009 replaces the vial trigger function (its body before is in 0004,
+which 0009's reverse restores). No data changes. A vial of such a strain that a person already
+marked available stays available: the trigger checks only a change of status, so its next
+state is never a held one. Reversible: `migrate lineage 0008`.
+
+Revisit when: the destruction record lands (a found vial may then need its own witness or
+reason), or a deaccession entered in error must bring a strain's vials back.
+
+## Amendment 2026-11-03: the destruction of material is a record (#160)
+
+Until now a person took a vial from to destroy to destroyed with a reason, one vial at a time:
+no method, no day apart from the moment of the change, nothing an authority asks of a
+destruction. The destruction study (2026-11-02) read what the law asks per regime and the owner
+decided the record. Destroyed is now set only by it, for every strain:
+
+- **One record per strain per destruction** (`lineage.DestructionRecord`, decision Q3): the
+  VRAT/RAT register keeps one sheet per agent (decree 474/2002 Sb., § 5(3) c)) and its column 7
+  ("Druh a číslo dokladu") cites one document. Its vials are rows of
+  `lineage.DestructionVial`, each marked to destroy when the record takes it; a vial is in one
+  valid record at most. Records of one autoclave cycle share a `run`, a text the lab names it by
+  (the smaller option of Q3, open below).
+- **What it holds**: the lab, the strain, a number per lab and year (`2026/7`, the document
+  number part 2's protocol prints), the Czech day of the destruction (not in the future, not
+  before a vial was marked; decree 209/2004 Sb., § 8(8) h) "datum likvidace"), a method code
+  (`autoclave`, `chemical`, `incineration`, `other` with its description; required for every
+  strain, decision Q5), the method in words, how the inactivation was verified (a text,
+  decision Q4), an outside firm with the number of its handover document (decision Q9) and
+  whether the lab inactivated the material before it, the run, the reason, the witness, the
+  quarantine permit it used, who recorded it and when, who confirmed it and when, and when its
+  vials went destroyed (`completed_at`). Free text names no person; people are user references
+  (ADR 0005, decision Q10).
+- **The vials go destroyed and leave their places in the same transaction** as the record's
+  completion: at recording for a strain without restrictions, at the confirmation for a
+  regulated one (ADR 0009, amendment of the same day). Each vial records its status change with
+  the closed place, and one `vials_destroyed` sums them, with the record's reason.
+- **Entered in error, never changed** (decree 474/2002 Sb., § 5(4): a correction keeps the
+  original readable): a wrong record stays, marked, with the reason. A record waiting for its
+  confirmation leaves its vials to destroy, for a new record. A completed one leaves them
+  destroyed: the material is gone. A confirmed record is entered in error by a manager.
+- **The edges.** `lineage.models.EDGES` keeps `to_destroy > destroyed`; no state change takes
+  it (`vial_transition` refuses with `destruction_needs_record`, and the status input no longer
+  offers destroyed). The vial guard (`lineage` 0014) allows the edge, and a deferred constraint
+  trigger refuses at commit a destroyed vial without a record completed at the same moment, as
+  the reservation and the shipment are held (distribution 0003, 0005). The record's own deferred
+  trigger refuses a record without vials, a completed one whose vials are not destroyed with it,
+  and a waiting one whose vials are not to destroy. The record's guard refuses DELETE and every
+  UPDATE but the confirmation (once, while it waits) and the entry in error (once).
+- **Home** lists vials marked to destroy and in no record for curators, as before, and records
+  that wait for a confirmation for managers.
+
+What part 2 (the frozen protocol of a VRAT or RAT record and the yearly export for SÚJB) needs is
+in the record: the agent (the strain's restriction reference), the quantity (its vials), the day,
+the number for column 7, the method for the note, the verification, the firm and its document,
+who recorded, witnessed and confirmed it, and the stock after it, which is the count of the
+strain's vials held at `completed_at` (vials never disappear, so it is a query, not a stored
+column). The largest number of vials held at any moment in a year (decision Q8, SÚJB's form)
+is a running count over the vials' status changes in the audit trail.
+
+A VRAT's witness is a member who handles vials and was on the lab's VRAT access list (#167) at
+the destruction, read at the end of its Czech day (decided 2026-11-03, ADR 0009). A RAT, like a
+VRAT, goes to an outside firm only inactivated in the lab (decided the same day, ADR 0009).
+
+Open, the smaller option chosen until the owner decides: the method codes (four, `other` with
+words); verification as a text (not an indicator type and result); the witness may also be the
+confirmer; the run as a text (not a row); a performer apart from the recorder (WHO LBM4's
+"operator name") not recorded; a completed record entered in error has no correcting record that
+takes its vials (they stay destroyed).
+
+Migration impact: `lineage` 0013 and 0014 add the two tables, their row audit and triggers, and
+replace the vial guard, which reads the VRAT access list of `labs` 0006 for a VRAT's witness;
+`audit` 0032 and 0033 add four event types to the reason constraint (NOT VALID, then VALIDATE).
+A vial destroyed before stays so: a constraint trigger checks only rows written after it
+exists. Reversible: `migrate lineage 0012`, `migrate audit 0031`.
+
+## Amendment 2026-11-04: UN 3245 for a GMO line (#173)
+
+The shipment record takes a third transport class, `un3245` ("UN 3245, Genetically modified
+micro-organisms"), and a fifth basis, `gmo_not_infectious`, which is the only basis it rests on.
+The pair is held by the check constraint of a package (`distribution.models.package_constraints`,
+`BASES`), for a preparation and a shipment alike, and the service checks the class against the
+strains of the request: a request with a line of a strain with an active GMO restriction is never
+exempt, and `un3245` is refused for a request with no such line
+(`distribution.services.shipment._check_gmo`). `not_subject` and `un3373` keep their bases.
+Category A (UN 2814, UN 2900) is still no choice. Why, and what the class rests on: ADR 0009,
+amendment of the same day.
+
+Migration impact: `distribution` 0015 replaces the `class_and_basis` check of
+`distribution_shipment` and `distribution_shipmentpreparation`; the old rows keep their classes,
+because the new condition only adds a third pair. Reversible: `migrate distribution 0014` once no
+row holds `un3245`.

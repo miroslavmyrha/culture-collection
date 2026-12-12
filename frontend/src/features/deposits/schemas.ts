@@ -21,8 +21,6 @@ export type CountryCode = Schemas['CountryCode']
 export type Role = Schemas['Role']
 export type TermsBody = Schemas['TermsInputRequest']
 
-/** Curators and managers handle depositors and deposits (deposits.view, deposits.manage). */
-export const canHandleDeposits = (role: Role | undefined): boolean => role === 'curator' || role === 'manager'
 /** Only managers publish an MTA version (deposits.manage_mta). The server decides; this hides. */
 export const canPublishMta = (role: Role | undefined): boolean => role === 'manager'
 
@@ -103,7 +101,10 @@ export const mtaSchema = z.object({
     .trim()
     .regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,19}$/, 'Use up to 20 letters, digits and hyphens, for example STD'),
   title: required('Enter the title').max(200, 'Use at most 200 characters'),
-  text: z.string().refine((value) => value.trim().length > 0, 'Enter the text of the agreement').refine((value) => value.length <= 100_000, 'Use at most 100000 characters'),
+  text: z
+    .string()
+    .refine((value) => value.trim().length > 0, 'Enter the text of the agreement')
+    .refine((value) => value.length <= 100_000, 'Use at most 100000 characters'),
 })
 export type MtaForm = z.input<typeof mtaSchema>
 
@@ -172,11 +173,13 @@ export const receiveSchema = z
       .string()
       .trim()
       .regex(/^\d{0,5}$/, 'Enter a whole number, or leave it empty'),
+    // #172: where the material was sent from; a VRAT or RAT from abroad is notified to SÚJB.
+    // Required (decision of 2026-12-09): the Czech Republic too.
+    sent_from: z.custom<CountryCode | ''>((v) => v !== '' && isCountry(v), 'Choose the country it was sent from'),
     terms: termsSchema,
   })
   .superRefine((value, ctx) => {
-    if (value.condition !== 'intact' && !value.condition_note)
-      ctx.addIssue({ code: 'custom', path: ['condition_note'], message: 'Say what was wrong with it' })
+    if (value.condition !== 'intact' && !value.condition_note) ctx.addIssue({ code: 'custom', path: ['condition_note'], message: 'Say what was wrong with it' })
   })
 export type ReceiveForm = z.input<typeof receiveSchema>
 export type ReceiveValues = z.output<typeof receiveSchema>
@@ -204,3 +207,19 @@ export function termsForm(terms: Terms): TermsForm {
     mat_uses: [...terms.mat_uses],
   }
 }
+
+/** #172: a notice of a deposit from abroad: to SÚJB of a VRAT or RAT, to the ministry of a GMO import. */
+export type ImportNoticeKind = Schemas['DepositBorderNoticeKind']
+export const importNoticeSchema = z
+  .object({
+    kind: z.enum(['sujb_import', 'ministry_gmo_import']),
+    notified_on: isoDay,
+    reference: required('Enter the reference').max(100, 'Use at most 100 characters'),
+    content: z.string().trim().max(2000, 'Use at most 2000 characters'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === 'ministry_gmo_import' && !v.content)
+      ctx.addIssue({ code: 'custom', path: ['content'], message: 'Say what the notice told the ministry: the GMOs, their quantity and the entry point' })
+  })
+export type ImportNoticeForm = z.input<typeof importNoticeSchema>
+export type ImportNoticeValues = z.output<typeof importNoticeSchema>

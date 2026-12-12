@@ -11,6 +11,7 @@ from cultures.audit.registry import (
     REQUEST_SHIPMENT_WITHDRAWN,
     REQUEST_SHIPPED,
 )
+from cultures.core.constraints import save_arbitrated
 from cultures.labs.access import Access
 from cultures.labs.permissions import Perm
 
@@ -28,7 +29,12 @@ from ._shared import (
     _defer_reservation_checks,
     _locked_request,
     _move,
-    _save,
+)
+from .border import (
+    carrier_needed,
+    check_carrier_informed,
+    check_carrier_input,
+    check_gmo_notice,
 )
 from .errors import (
     ConfirmOwnApproval,
@@ -41,7 +47,7 @@ from .inputs import (
     ShipmentInput,
 )
 from .shipment import (
-    _check_exempt,
+    _check_class,
     _checked_shipment,
     _exhaust_emptied,
     _gates_today,
@@ -54,6 +60,16 @@ from .shipment import (
 )
 
 # The two-person shipment of a regulated request (#89, ADR 0009).
+
+
+def _carrier_changes(preparation: ShipmentPreparation) -> dict[str, list[object]]:
+    """The carrier's information of a VRAT shipment (#172), when the preparation holds it."""
+    if preparation.carrier_informed_on is None:
+        return {}
+    return {
+        "carrier_informed_on": [None, preparation.carrier_informed_on.isoformat()],
+        "carrier_information": [None, preparation.carrier_information],
+    }
 
 
 def _open_preparation(locked: DistributionRequest) -> ShipmentPreparation:
@@ -78,14 +94,24 @@ def request_prepare_shipment(
         _gates_today(locked)
         if not _regulated(strains):
             raise ShipInOneStep
-        _check_exempt(data.classification_basis, strains)
+        _check_class(data.transport_class, data.classification_basis, strains)
+        check_carrier_input(strains, data.carrier_informed_on, data.carrier_information)
+        carrier = (
+            {
+                "carrier_informed_on": data.carrier_informed_on,
+                "carrier_information": data.carrier_information,
+            }
+            if carrier_needed(strains)
+            else {}
+        )
         preparation = ShipmentPreparation(
             **_package(data, locked.lab_id),
+            **carrier,
             request=locked,
             prepared_by=access.user,
             prepared_at=timezone.now(),
         )
-        _save(preparation, {ONE_OPEN_PREPARATION: PreparedMeanwhile()})
+        save_arbitrated(preparation, {ONE_OPEN_PREPARATION: PreparedMeanwhile()})
         locked.status = RequestStatus.AWAITING_CONFIRMATION
         locked.save(update_fields=["status", "updated_at"])
         record_event(
@@ -97,6 +123,7 @@ def request_prepare_shipment(
                     "status": [old, RequestStatus.AWAITING_CONFIRMATION],
                     "preparation": [None, str(preparation.public_id)],
                     **_package_changes(preparation),
+                    **_carrier_changes(preparation),
                 },
                 lab_id=locked.lab_id,
             ),
@@ -121,9 +148,13 @@ def request_confirm_shipment(
             raise ConfirmOwnApproval
         if prepared.prepared_by_id == access.user.pk:
             raise ConfirmOwnPreparation
+        if locked.finding_decisions.filter(decided_by=access.user).exists():
+            raise ConfirmOwnApproval  # a second approval is an approval too (#263)
         lines, strains = _locked_strains(locked)
         today = _gates_today(locked)
-        _check_exempt(prepared.classification_basis, strains)
+        _check_class(prepared.transport_class, prepared.classification_basis, strains)
+        check_carrier_informed(prepared, strains)
+        check_gmo_notice(locked, strains, today)
         now = timezone.now()
         _defer_reservation_checks(shipment=True)
         shipment = Shipment.objects.create(

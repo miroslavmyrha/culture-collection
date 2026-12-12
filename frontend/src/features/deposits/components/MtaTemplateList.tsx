@@ -2,6 +2,7 @@ import { LoadError } from '@/components/LoadError'
 import { StaleNotice } from '@/components/StaleNotice'
 import { Link, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@/components/ui'
 import { useMtaList } from '../api/queries'
+import { day } from '@/lib/dates'
 
 /** Every version of every MTA of the lab, the newest of each code first. Texts are frozen. */
 export function MtaTemplateList({ labId }: { labId: string }) {
@@ -11,10 +12,21 @@ export function MtaTemplateList({ labId }: { labId: string }) {
     return <LoadError what="the MTA templates" error={list.error} onRetry={() => void list.refetch()} />
   }
   const stale = <StaleNotice what="the MTA templates" query={list} />
-  if (list.data.count === 0) return <>{stale}<Typography>The lab has no MTA template yet.</Typography></>
+  if (list.data.count === 0)
+    return (
+      <>
+        {stale}
+        <Typography>The lab has no MTA template yet.</Typography>
+      </>
+    )
   return (
     <>
       {stale}
+      {list.data.count > list.data.results.length && (
+        <Typography sx={{ mb: 1 }}>
+          Showing the first {list.data.results.length} of {list.data.count} MTA templates.
+        </Typography>
+      )}
       <TableContainer component={Paper} variant="outlined">
         <Table aria-label="MTA templates">
           <TableHead>
@@ -35,7 +47,7 @@ export function MtaTemplateList({ labId }: { labId: string }) {
                 </TableCell>
                 <TableCell sx={{ overflowWrap: 'break-word' }}>{t.title}</TableCell>
                 <TableCell sx={{ fontFamily: 'monospace' }}>{t.text_sha256.slice(0, 12)}…</TableCell>
-                <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(t.created_at).toLocaleDateString('sv')}</TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{day(t.created_at)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

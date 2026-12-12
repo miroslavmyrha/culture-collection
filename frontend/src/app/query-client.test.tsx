@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { Notifications } from '@/components/Notifications'
 import { api, ApiError, unwrap } from '@/lib/api'
 import { problem } from '@/test/factories'
 import { mockApiError } from '@/test/mockApi'
@@ -25,7 +26,12 @@ function SaveButton({ handlesError = false }: { handlesError?: boolean }) {
 }
 
 async function clickSave(handlesError?: boolean) {
-  await renderWithProviders(<SaveButton handlesError={handlesError} />)
+  await renderWithProviders(
+    <>
+      <SaveButton handlesError={handlesError} />
+      <Notifications />
+    </>,
+  )
   await userEvent.setup().click(screen.getByRole('button', { name: 'Save' }))
 }
 
@@ -60,7 +66,7 @@ describe('401 routing', () => {
     const client = makeQueryClient({ onUnauthorized })
     mockApiError('get', '/api/v1/auth/csrf/', 401, problem(401))
     mockApiError('post', '/api/v1/auth/logout/', 401, problem(401))
-    await client.fetchQuery({ queryKey: ['h'], queryFn: () => unwrap(api.GET('/api/v1/auth/csrf/')) }).catch(() => undefined)
+    await client.query({ queryKey: ['h'], queryFn: () => unwrap(api.GET('/api/v1/auth/csrf/')) }).catch(() => undefined)
     await client
       .getMutationCache()
       .build(client, { mutationFn: () => unwrap(api.POST('/api/v1/auth/logout/')) })

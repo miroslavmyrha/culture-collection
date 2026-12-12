@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { api, ensureCsrf, unwrap } from '@/lib/api'
+import { sharedKeys } from '@/lib/shared-keys'
 import { vialKeys } from './keys'
 
 type Schemas = components['schemas']
+type GrowthBody = Schemas['GrowthInputRequest']
 
 // Each dialog shows its own failure (meta.handlesError), so the global message stays quiet.
 // onSuccess returns the invalidation of the strain's material and of the box grids (a vial may
@@ -31,9 +33,10 @@ export function usePreserve(labId: string, strainId: string) {
   )
 }
 
+/** The conditions are sent only when they differ from the strain's: left out, the server records the strain's. */
 export function useSubculture(labId: string, strainId: string) {
-  return useStrainWrite(labId, strainId, (sourcePassage: string) =>
-    unwrap(api.POST('/api/v1/labs/{lab_public_id}/passages/', { params: lab(labId), body: { source_passage: sourcePassage } })),
+  return useStrainWrite(labId, strainId, ({ sourcePassage, growth }: { sourcePassage: string; growth: GrowthBody | undefined }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/passages/', { params: lab(labId), body: { source_passage: sourcePassage, ...(growth ? { growth } : {}) } })),
   )
 }
 
@@ -43,15 +46,38 @@ export function usePlace(labId: string, strainId: string) {
   )
 }
 
+/** Several vials in no box into one box at once (#77), all or nothing. */
+export function usePlaceMany(labId: string, strainId: string) {
+  return useStrainWrite(labId, strainId, ({ boxId, placements }: { boxId: string; placements: Schemas['PlacementInputRequest'][] }) =>
+    unwrap(
+      api.POST('/api/v1/labs/{lab_public_id}/boxes/{public_id}/place/', { params: { path: { lab_public_id: labId, public_id: boxId } }, body: { placements } }),
+    ),
+  )
+}
+
 export function useSetVialStatus(labId: string, strainId: string) {
   return useStrainWrite(labId, strainId, ({ vialId, ...body }: Schemas['VialStatusInputRequest'] & { vialId: string }) =>
     unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/status/', { params: vial(labId, vialId), body })),
   )
 }
 
+/** Records that the loss of a VRAT or RAT vial was reported to the police (#159), managers only. */
+export function useReportLoss(labId: string, strainId: string) {
+  return useStrainWrite(labId, strainId, ({ vialId, ...body }: Schemas['LossReportInputRequest'] & { vialId: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/loss-report/', { params: vial(labId, vialId), body })),
+  )
+}
+
+/** Records that the loss of a VRAT or quarantine pest vial was notified to its authority as an escape (#184), managers only. */
+export function useNotifyEscape(labId: string, strainId: string) {
+  return useStrainWrite(labId, strainId, ({ vialId, ...body }: Schemas['EscapeNoticeInputRequest'] & { vialId: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/escape-notice/', { params: vial(labId, vialId), body })),
+  )
+}
+
 export function useRevive(labId: string, strainId: string) {
-  return useStrainWrite(labId, strainId, (vialId: string) =>
-    unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/revive/', { params: vial(labId, vialId) })),
+  return useStrainWrite(labId, strainId, ({ vialId, growth }: { vialId: string; growth: GrowthBody | undefined }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/revive/', { params: vial(labId, vialId), body: growth ? { growth } : {} })),
   )
 }
 
@@ -64,7 +90,12 @@ export function useRecordCheck(labId: string, strainId: string) {
 
 export function useEnterCheckInError(labId: string, strainId: string) {
   return useStrainWrite(labId, strainId, ({ checkId, reason }: { checkId: string; reason: string }) =>
-    unwrap(api.POST('/api/v1/labs/{lab_public_id}/batch-checks/{public_id}/enter-in-error/', { params: { path: { lab_public_id: labId, public_id: checkId } }, body: { reason } })),
+    unwrap(
+      api.POST('/api/v1/labs/{lab_public_id}/batch-checks/{public_id}/enter-in-error/', {
+        params: { path: { lab_public_id: labId, public_id: checkId } },
+        body: { reason },
+      }),
+    ),
   )
 }
 
@@ -82,13 +113,16 @@ export function useDecideBatch(labId: string, strainId: string) {
  * Reveals where a vial of a regulated strain is (ADR 0009). Each call is a new request and a new
  * entry in the audit trail; the answer stays in the component that asked, never in the cache:
  * gcTime 0 removes the mutation, and the location in its data, once that component is gone.
+ * The reveal adds a row to the lab's reveal log (#83), which holds no location: it is refreshed.
  */
 export function useRevealLocation(labId: string) {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: async (vialId: string) => {
       await ensureCsrf()
       return unwrap(api.POST('/api/v1/labs/{lab_public_id}/vials/{public_id}/reveal-location/', { params: vial(labId, vialId) }))
     },
+    onSuccess: () => qc.invalidateQueries({ queryKey: sharedKeys.reveals(labId) }),
     gcTime: 0,
     meta: { handlesError: true },
   })
@@ -122,4 +156,46 @@ export function useFindVial(labId: string) {
       unwrap(api.GET('/api/v1/labs/{lab_public_id}/vials/', { params: { path: { lab_public_id: labId }, query: { code, limit: 2 } } })),
     meta: { handlesError: true },
   })
+}
+
+/**
+ * The destruction record (#160): recorded, confirmed or entered in error. It changes the strain's
+ * vials and their boxes, and what waits on Home (vials to destroy, a record to confirm).
+ */
+function useDestructionWrite<T, R>(labId: string, strainId: string, write: (input: T) => Promise<R>) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: T) => {
+      await ensureCsrf()
+      return write(input)
+    },
+    meta: { handlesError: true },
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: vialKeys.strain(labId, strainId) }),
+        qc.invalidateQueries({ queryKey: vialKeys.boxGrids(labId) }),
+        qc.invalidateQueries({ queryKey: sharedKeys.overview() }),
+      ]),
+  })
+}
+
+const destruction = (labId: string, recordId: string) => ({ path: { lab_public_id: labId, public_id: recordId } })
+
+export function useRecordDestruction(labId: string, strainId: string) {
+  return useDestructionWrite(labId, strainId, (body: Schemas['DestructionInputRequest']) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/destructions/', { params: lab(labId), body })),
+  )
+}
+
+/** A manager other than the recorder confirms a regulated strain's record: its vials are destroyed then. */
+export function useConfirmDestruction(labId: string, strainId: string) {
+  return useDestructionWrite(labId, strainId, (recordId: string) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/destructions/{public_id}/confirm/', { params: destruction(labId, recordId) })),
+  )
+}
+
+export function useDestructionInError(labId: string, strainId: string) {
+  return useDestructionWrite(labId, strainId, ({ recordId, reason }: { recordId: string; reason: string }) =>
+    unwrap(api.POST('/api/v1/labs/{lab_public_id}/destructions/{public_id}/enter-in-error/', { params: destruction(labId, recordId), body: { reason } })),
+  )
 }

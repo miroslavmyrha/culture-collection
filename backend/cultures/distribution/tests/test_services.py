@@ -9,17 +9,20 @@ from collections.abc import Callable
 from datetime import date, timedelta
 
 import pytest
+from django.utils import timezone
 
 from cultures.audit.context import AuditContext, MissingAuditContext
 from cultures.audit.models import AuditEvent
 from cultures.audit.registry import EVENT_TYPES
 from cultures.biosafety.policy import permit_today
 from cultures.core.exceptions import DomainError, Forbidden, RuleViolation
+from cultures.core.testing import run_before
 from cultures.deposits import services as deposits
 from cultures.deposits.models import Contact, Deposit, DepositTerms, MtaTemplate
 from cultures.deposits.tests.support import DUAL_USE, terms
-from cultures.distribution import services
+from cultures.distribution import policy, services
 from cultures.distribution.models import (
+    BorderNoticeKind,
     LinePermit,
     PermitKind,
     RequestCounter,
@@ -29,6 +32,7 @@ from cultures.distribution.models import (
     ReservationEnd,
     VialReservation,
 )
+from cultures.distribution.services import border
 from cultures.labs.access import access_for
 from cultures.labs.models import Lab, Membership
 from cultures.labs.permissions import Role
@@ -268,6 +272,7 @@ def test_a_permit_does_not_end_before_it_started(
     ("kind", "changes", "attr"),
     [
         (PermitKind.SUJB_VRAT, {"covers": " "}, "covers"),
+        (PermitKind.SUJB_RAT_NOTICE, {"covers": " "}, "covers"),
         (PermitKind.PLANT_HEALTH_LOA, {"quantity_allowed": None}, "quantity_allowed"),
         (PermitKind.PLANT_HEALTH_LOA, {"sendings_allowed": 0}, "sendings_allowed"),
         (PermitKind.SUJB_RAT_NOTICE, {"quantity_allowed": 3}, "quantity_allowed"),
@@ -281,8 +286,16 @@ def test_a_permit_does_not_end_before_it_started(
             {"endorsement_reference": "E/1", "endorsed_on": date(2026, 1, 2)},
             "endorsement_reference",
         ),
-        (PermitKind.PLANT_HEALTH_LOA, {"endorsement_reference": "E/1"}, "endorsed_on"),
-        (PermitKind.PLANT_HEALTH_LOA, {"endorsed_on": date(2026, 1, 2)}, "endorsement_reference"),
+        (
+            PermitKind.PLANT_HEALTH_LOA,
+            {"endorsement_reference": "E/1", "endorsed_on": None},
+            "endorsed_on",
+        ),
+        (
+            PermitKind.PLANT_HEALTH_LOA,
+            {"endorsement_reference": "", "endorsed_on": date(2026, 1, 2)},
+            "endorsement_reference",
+        ),
         (PermitKind.SUJB_RAT_NOTICE, {"issuer": " "}, "issuer"),
         (PermitKind.SUJB_RAT_NOTICE, {"issuer_country": "XX"}, "issuer_country"),
         (PermitKind.SUJB_RAT_NOTICE, {"reference": ""}, "reference"),
@@ -296,6 +309,7 @@ def test_a_permit_does_not_end_before_it_started(
         ),
     ],
 )
+@pytest.mark.rule("R-DIST-05")
 def test_permit_errors_name_their_field_and_change_nothing(
     *,
     as_curator: AuditContext,
@@ -589,6 +603,7 @@ def test_a_blocker_refuses_the_approval_and_names_every_finding(
     assert "9" in error.detail and "MTA STD version 1" in error.detail
 
 
+@pytest.mark.rule("R-DIST-03")
 def test_a_regulated_line_needs_a_manager_and_a_reason(
     *,
     as_curator: AuditContext,
@@ -758,7 +773,21 @@ SCENARIOS: dict[str, Callable[..., object]] = {
             document=services.DocumentInput(PDF),
         ),
     ),
+    "depositor_answer_record": lambda a, f: services.depositor_answer_record(
+        access=a,
+        request=f["on_request"],
+        data=services.DepositorAnswerInput(
+            line_id=f["on_request_line"],
+            agreed=True,
+            answered_on=date(2026, 10, 2),
+            note="The depositor's e-mail of the same day.",
+        ),
+    ),
     "request_approve": lambda a, f: services.request_approve(access=a, request=f["accepted"]),
+    # A manager's step (#263): the approver's access, not the curator's.
+    "request_approve_again": lambda a, f: services.request_approve_again(
+        access=f["approver_access"], request=f["approve_again"], reason="r"
+    ),
     "request_reject": lambda a, f: services.request_reject(
         access=a, request=f["request"], reason="r"
     ),
@@ -779,14 +808,47 @@ SCENARIOS: dict[str, Callable[..., object]] = {
     "request_withdraw_shipment": lambda a, f: services.request_withdraw_shipment(
         access=a, request=f["awaiting"], reason="r"
     ),
+    "request_border_notice": lambda a, f: border.request_border_notice(
+        access=a,
+        request=f["gmo_abroad"],
+        kind=BorderNoticeKind.MINISTRY_GMO,
+        notified_on=permit_today(),
+        reference="MZP/1",
+        content="1 vial, exit at Rozvadov.",
+    ),
+    "deposit_border_notice": lambda a, f: border.deposit_border_notice(
+        access=a, deposit=f["rat_import"], notified_on=permit_today(), reference="SUJB/1"
+    ),
 }
-NOT_A_WRITE = {"document_type", "normalised"}
+NOT_A_WRITE = {
+    "document_type",
+    "normalised",
+    # #172: the checks and the reads of the border notices; they write nothing.
+    "abroad",
+    "gmo_leaves_from",
+    "check_gmo_notice",
+    "carrier_needed",
+    "check_carrier_input",
+    "check_carrier_informed",
+    "exports_owed",
+    "imports_owed",
+    "crossed_on",
+    "sujb_last_day",
+    "request_due",
+    "deposit_due",
+    "gmo_import_last_day",
+    "check_gmo_import_notice",
+    "gmo_import_open",
+}
+# The deaccession's step (#20): no role check of its own, written under the locks of
+# strains.services; its effects are tested in test_deaccession.py.
+STRAIN_STEPS = {"requests_cancel_for_deaccession_locked"}
 
 
 def test_every_service_has_a_scenario_here() -> None:
     found = public_services(services)
     assert {"request_submit", "request_approve"} <= found
-    assert found - NOT_A_WRITE == set(SCENARIOS)
+    assert found - NOT_A_WRITE - STRAIN_STEPS == set(SCENARIOS)
 
 
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
@@ -808,7 +870,10 @@ def test_a_curator_demoted_since_the_request_began_is_refused(
     *, name: str, as_curator: AuditContext, curator: User, lab: Lab, world: dict[str, object]
 ) -> None:
     access = access_for(curator)  # built while the curator was one
-    Membership.objects.filter(user=curator, lab=lab).update(role=Role.TECHNICIAN)
+    # The approver too: a manager's step (request_approve_again) runs with the approver's access.
+    Membership.objects.filter(user__in=[curator, world["approver"]], lab=lab).update(
+        role=Role.TECHNICIAN
+    )
     refused(Forbidden, "permission_denied", lambda: SCENARIOS[name](access, world))
 
 
@@ -889,3 +954,110 @@ def test_the_cancellation_and_rejection_events_require_their_reason() -> None:
         "request_shipment_withdrawn",
     }
     assert {c for c in required if EVENT_TYPES[c].reason_required} == required
+
+
+# What the decisions record and say (#308): each event's change and reason, each refusal's text.
+
+
+def test_the_decision_events_carry_their_change_and_reason(
+    as_curator: AuditContext, curator: User, lab: Lab, requester: Requester, supply: Supply
+) -> None:
+    strain = supply(risk_group=2)
+    work = add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT)
+    request = submit(curator, lab, requester, [(strain, 2)])
+    accept_mtas(curator, request)
+    start = last_pk()
+    services.request_approve(access=access_for(curator), request=request)  # no reason given
+    request.refresh_from_db()
+    assert request.decision_reason == ""
+    vials = [str(v.public_id) for v in reserved(request)]
+    line = AuditEvent.objects.get(pk__gt=start, event_type="request_line_reserved")
+    assert line.changes == {"vials": [None, vials], "permits": [None, [str(work.public_id)]]}
+    approved = AuditEvent.objects.get(pk__gt=start, event_type="request_approved")
+    assert approved.changes["status"] == ["submitted", "approved"]
+    assert set(approved.changes) == {"status", "findings"}
+
+    start = last_pk()
+    services.request_cancel(access=access_for(curator), request=request, reason="Withdrawn.")
+    released = AuditEvent.objects.get(pk__gt=start, event_type="request_line_released")
+    assert (released.changes, released.reason) == ({"vials": [vials, None]}, "Withdrawn.")
+    cancelled = AuditEvent.objects.get(pk__gt=start, event_type="request_cancelled")
+    assert cancelled.changes == {"status": ["approved", "cancelled"]}
+
+    other = submit(curator, lab, requester, [(strain, 1)])
+    services.request_reject(access=access_for(curator), request=other, reason="No laboratory.")
+    rejected = AuditEvent.objects.get(event_type="request_rejected")
+    assert rejected.changes == {"status": ["submitted", "rejected"]}
+
+
+@pytest.mark.rule("R-DIST-03")
+def test_a_regulated_approval_keeps_its_reason_in_the_event_and_says_what_is_missing(
+    *,
+    as_curator: AuditContext,
+    curator: User,
+    manager: User,
+    lab: Lab,
+    requester: Requester,
+    supply: Supply,
+    mockia: Taxon,
+) -> None:
+    request = submit(curator, lab, requester, [(supply(mockia, restrictions=[DUAL_USE]), 1)])
+    accept_mtas(curator, request)
+    error = refused(RuleViolation, "reason_required", lambda: approve(manager, request), "reason")
+    assert error.detail == "Say why the findings allow it."
+    approve(manager, request, reason="Dual-use inside the EU: no licence needed.")
+    event = AuditEvent.objects.get(event_type="request_approved")
+    assert event.reason == "Dual-use inside the EU: no licence needed."
+
+    waiting = submit(curator, lab, requester, [(supply(), 1)])
+
+    def again() -> object:
+        with as_actor(manager):
+            return services.request_approve_again(
+                access=access_for(manager), request=waiting, reason="Checked again."
+            )
+
+    error = refused(services.WrongState, "request_state", again)
+    assert error.detail == "A submitted request is not approved again."
+
+
+def test_a_blocked_approval_names_its_findings_one_after_another(
+    as_curator: AuditContext, curator: User, lab: Lab, requester: Requester, supply: Supply
+) -> None:
+    request = submit(curator, lab, requester, [(supply(), 9)])
+    blockers = policy.evaluate(request, permit_today()).blockers
+    assert len(blockers) >= 2
+    error = refused(services.RequestBlocked, "request_blocked", lambda: approve(curator, request))
+    assert error.detail == " ".join(f.sentence for f in blockers)
+
+
+def test_approval_takes_only_vials_of_the_request_lab(
+    *,
+    as_curator: AuditContext,
+    curator: User,
+    lab: Lab,
+    other_lab: Lab,
+    requester: Requester,
+    supply: Supply,
+) -> None:
+    """A vial row of another lab on this lab's batch is never reserved: the vials chosen keep the
+    lab filter of the gates' count. One of the lab's own two goes between the count and the
+    choice, so the line is short and says how many are free."""
+    strain = supply(vials=2)
+    own = list(Vial.objects.filter(batch__strain=strain).order_by("pk"))
+    Vial.objects.create(lab=other_lab, batch=own[0].batch, seq=99)
+    request = submit(curator, lab, requester, [(strain, 2)])
+    accept_mtas(curator, request)
+
+    def taken() -> None:
+        Vial.objects.filter(pk=own[0].pk).update(
+            status=VialStatus.QUARANTINED, status_changed_at=timezone.now()
+        )
+
+    with run_before(services.decisions, "_chosen_vials", taken):
+        error = refused(
+            services.NotEnoughVials, "not_enough_vials", lambda: approve(curator, request)
+        )
+    assert error.detail == (
+        f"{strain.accession_number}: 1 vials are free now, the line asks for 2."
+    )

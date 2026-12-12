@@ -34,10 +34,18 @@ from cultures.storage.models import BoxType, StorageUnit, UnitKind, UnitStatus
 from cultures.storage.policy import may_store
 from cultures.storage.tests.conftest import MakeUnit, Tree
 from cultures.strains import services as strains
-from cultures.strains.models import Strain, StrainStatus
+from cultures.strains.models import Strain
 from cultures.users.models import User
 
-from .support import MakeBatch, new_batch, open_place, preserve, snapshot, vials_of
+from .support import (
+    MakeBatch,
+    deaccessioned_past_the_service,
+    new_batch,
+    open_place,
+    preserve,
+    snapshot,
+    vials_of,
+)
 from .test_checks import CHECK_SCENARIOS
 from .test_constraints import PATHS
 
@@ -194,7 +202,11 @@ def test_preserving_into_a_box_asks_may_store(
     code: str,
 ) -> None:
     strains.strain_set_risk_group(
-        access=access_for(curator), strain=regulated, risk_group=2, reason="reassessed"
+        access=access_for(curator),
+        strain=regulated,
+        risk_group=2,
+        basis="NV 361/2007 Sb., Příloha 7",
+        reason="reassessed",
     )
     targets = {
         "rack": tree.rack,
@@ -244,12 +256,14 @@ def test_a_box_of_another_lab_is_unknown(
     )
 
 
+# The changes are built when the test runs: a date taken while the tests are collected goes
+# stale when the run crosses midnight (CI on 2026-10-25 collected at 23:55 and ran after 00:00).
 @pytest.mark.parametrize(
     ("changes", "attr", "code"),
     [
-        ({"vial_count": 0}, "vial_count", "invalid"),
-        ({"vial_count": 201}, "vial_count", "invalid"),
-        ({"preserved_on": permit_today() + timedelta(days=1)}, "preserved_on", "invalid"),
+        (lambda: {"vial_count": 0}, "vial_count", "invalid"),
+        (lambda: {"vial_count": 201}, "vial_count", "invalid"),
+        (lambda: {"preserved_on": permit_today() + timedelta(days=1)}, "preserved_on", "invalid"),
     ],
 )
 def test_preservation_checks_its_input(
@@ -257,11 +271,11 @@ def test_preservation_checks_its_input(
     as_technician: AuditContext,
     technician: User,
     passage0: Passage,
-    changes: dict[str, Any],
+    changes: Callable[[], dict[str, Any]],
     attr: str,
     code: str,
 ) -> None:
-    refused(services.InvalidVial, code, lambda: preserve(technician, passage0, **changes), attr)
+    refused(services.InvalidVial, code, lambda: preserve(technician, passage0, **changes()), attr)
 
 
 def test_preserving_today_is_allowed(
@@ -273,9 +287,9 @@ def test_preserving_today_is_allowed(
 
 
 def test_a_deaccessioned_strain_is_not_preserved(
-    as_technician: AuditContext, technician: User, passage0: Passage
+    as_technician: AuditContext, technician: User, curator: User, passage0: Passage
 ) -> None:
-    Strain.objects.filter(pk=passage0.strain_id).update(status=StrainStatus.DEACCESSIONED)
+    deaccessioned_past_the_service(passage0.strain, curator)
     refused(services.StrainNotActive, "strain_not_active", lambda: preserve(technician, passage0))
 
 
@@ -295,7 +309,16 @@ def test_a_subculture_is_one_passage_more_and_an_event(
         strain.public_id,
         second.public_id,
     )
-    assert event.changes == {"number": [None, 2], "source_passage": [None, str(first.public_id)]}
+    assert event.changes == {
+        "number": [None, 2],
+        "source_passage": [None, str(first.public_id)],
+        **{
+            "growth_medium": [None, None],
+            "growth_temperature_low_c": [None, None],
+            "growth_temperature_high_c": [None, None],
+            "growth_atmosphere": [None, ""],
+        },
+    }
 
 
 def test_a_revival_consumes_the_vial_and_starts_a_passage(
@@ -323,7 +346,16 @@ def test_a_revival_consumes_the_vial_and_starts_a_passage(
         "status": ["available", "consumed"],
         "location": [{"box": str(tree.box.public_id), "row": 1, "col": 1}, None],
     }
-    assert recorded[1].changes == {"number": [None, 2], "source_vial": [None, str(vial.public_id)]}
+    assert recorded[1].changes == {
+        "number": [None, 2],
+        "source_vial": [None, str(vial.public_id)],
+        **{
+            "growth_medium": [None, None],
+            "growth_temperature_low_c": [None, None],
+            "growth_temperature_high_c": [None, None],
+            "growth_atmosphere": [None, ""],
+        },
+    }
     assert {e.strain_id for e in recorded} == {strain.public_id}
     refused(
         services.EdgeNotAllowed,
@@ -458,7 +490,11 @@ def test_placing_asks_may_store_under_the_lab_lock(
     )
     strain = vial.batch.strain
     # Raised past the cap of the freezer: the next placement of its vials is refused.
-    Strain.objects.filter(pk=strain.pk).update(risk_group=2)
+    Strain.objects.filter(pk=strain.pk).update(
+        risk_group=2,
+        risk_group_basis="NV 361/2007 Sb., Příloha 7",
+        risk_group_set_at=timezone.now(),
+    )
     refused(
         services.InvalidVial,
         "risk_group_above_cap",
@@ -475,10 +511,11 @@ def test_a_vial_that_leaves_closes_its_placement_in_the_same_event(
 ) -> None:
     access = access_for(technician)
     place(technician, vial, tree.box, 5, 5)
-    services.vial_transition(access=access, vial=vial, status=VialStatus.TO_DESTROY, reason=REASON)
-    assert open_place(vial) == (tree.box, 5, 5)  # still in the box until destroyed
+    services.vial_transition(access=access, vial=vial, status=VialStatus.QUARANTINED, reason=REASON)
+    assert open_place(vial) == (tree.box, 5, 5)  # a held state keeps its place
+    services.vial_transition(access=access, vial=vial, status=VialStatus.AVAILABLE, reason=REASON)
     start = last_pk()
-    services.vial_transition(access=access, vial=vial, status=VialStatus.DESTROYED, reason=REASON)
+    services.vial_transition(access=access, vial=vial, status=VialStatus.CONSUMED, reason=REASON)
     assert open_place(vial) is None
     (event,) = events(start)
     assert (event.event_type, event.reason, event.strain_id) == (
@@ -487,10 +524,10 @@ def test_a_vial_that_leaves_closes_its_placement_in_the_same_event(
         vial.batch.strain.public_id,
     )
     assert event.changes == {
-        "status": ["to_destroy", "destroyed"],
+        "status": ["available", "consumed"],
         "location": [{"box": str(tree.box.public_id), "row": 5, "col": 5}, None],
     }
-    assert VialPlacement.objects.get(vial=vial).removal_reason == "destroyed"
+    assert VialPlacement.objects.get(vial=vial).removal_reason == "consumed"
     vial.refresh_from_db()
     assert vial.status_changed_at is not None
 
@@ -614,7 +651,11 @@ def test_a_cap_does_not_go_below_what_a_unit_holds(
     as_technician: AuditContext, technician: User, curator: User, vial: Vial, tree: Tree
 ) -> None:
     access = access_for(curator)
-    Strain.objects.filter(pk=vial.batch.strain_id).update(risk_group=2)
+    Strain.objects.filter(pk=vial.batch.strain_id).update(
+        risk_group=2,
+        risk_group_basis="NV 361/2007 Sb., Příloha 7",
+        risk_group_set_at=timezone.now(),
+    )
     place(technician, vial, tree.box, 1, 1)
 
     def lower(unit: StorageUnit, name: str) -> object:
@@ -641,7 +682,11 @@ def test_a_unit_is_not_moved_under_a_lower_cap_than_it_holds(
     tree: Tree,
     make_unit: MakeUnit,
 ) -> None:
-    Strain.objects.filter(pk=vial.batch.strain_id).update(risk_group=2)
+    Strain.objects.filter(pk=vial.batch.strain_id).update(
+        risk_group=2,
+        risk_group_basis="NV 361/2007 Sb., Příloha 7",
+        risk_group_set_at=timezone.now(),
+    )
     place(technician, vial, tree.box, 1, 1)
     low = make_unit(UnitKind.FREEZER, "Freezer RG1", max_risk_group=1)
     refused(
@@ -666,6 +711,9 @@ SCENARIOS: dict[str, Callable[[Access, Passage, Vial, Tree], object]] = {
     "passage_subculture": lambda a, p, v, t: services.passage_subculture(access=a, parent=p),
     "vial_revive": lambda a, p, v, t: services.vial_revive(access=a, vial=v),
     "vial_place": lambda a, p, v, t: services.vial_place(access=a, vial=v, box=t.box, row=9, col=9),
+    "vials_place": lambda a, p, v, t: services.vials_place(
+        access=a, box=t.box, placements=[services.NewPlacement(vial=v, row=9, col=9)]
+    ),
     "vial_transition": lambda a, p, v, t: services.vial_transition(
         access=a, vial=v, status=VialStatus.QUARANTINED, reason=REASON
     ),
@@ -676,13 +724,17 @@ SCENARIOS: dict[str, Callable[[Access, Passage, Vial, Tree], object]] = {
 }
 # Reads and helpers: no lab to lock, nothing written.
 NOT_A_WRITE = {
+    "held_of_agent",
     "is_regulated",
+    "permit_entries",
+    "require_permit_scope",
     "kinds_text",
     "latest_checks",
     "location_of",
     "normalised",
     "not_passed",
     "position_label",
+    "required_for",
 }
 # Distribution's steps: written under its locks, walked by distribution/tests/test_services.py.
 DISTRIBUTION_STEPS = {
@@ -691,6 +743,62 @@ DISTRIBUTION_STEPS = {
     "vial_ship_locked",
     "batch_exhaust_if_emptied_locked",
 }
+# The deaccession's step (#20): written under its locks, walked by
+# strains/tests/test_lock_invariant.py and distribution/tests/test_deaccession.py.
+STRAIN_STEPS = {"strain_vials_leave_locked"}
+# The report of a loss (#159) needs a manager and a lost VRAT or RAT vial: its strain, demotion
+# and audit-context cases are in test_loss_reports.py.
+LOSS_REPORT = {"vial_loss_report", "vial_escape_notice"}
+# The notice of the end of the quarantine activity (#162) needs a manager and a quarantine pest
+# permit near its end: its refusals, event, Home item and triggers are in test_quarantine_end.py.
+QUARANTINE_END = {"quarantine_end_notice_record"}
+# The destruction record (#160) needs vials marked to destroy and, for its confirmation, a second
+# manager: its strain, demotion, event and audit-context cases are in test_destructions.py.
+DESTRUCTION = {"destruction_record", "destruction_confirm", "destruction_enter_in_error"}
+# The register (#171): written by the movements under their locks, signed, corrected and opened
+# by a keeper; its events, refusals and order in test_register.py.
+REGISTER = {
+    "moves_stock",
+    "register_movement_locked",
+    "register_line_sign",
+    "register_line_correct",
+    "register_open",
+    "register_transfer_locked",
+    "register_workplaces_locked",
+    "resolve_workplace",
+}
+# The GMO operating diary (#183): written by the movements and an accession under their locks,
+# by members, and signed, described and closed by a keeper; its events, refusals and triggers in
+# test_gmo_diary.py.
+GMO_DIARY = {
+    "diary_accession_locked",
+    "diary_movement_locked",
+    "diary_transfer_locked",
+    "gmo_diary_close",
+    "gmo_diary_describe",
+    "gmo_diary_entry_correct",
+    "gmo_diary_entry_sign",
+    "gmo_diary_entry_write",
+    "gmo_diary_open",
+    "keep_until",
+    "may_write",
+}
+# The register book (#355): opened by the register's steps under the movement's lock, its opening
+# page, signatures, close and handover by a keeper; tested in test_register_book.py.
+REGISTER_BOOK = {
+    "book_keep_until",
+    "open_book",
+    "register_book_close",
+    "register_book_handover",
+    "register_book_statutory_sign",
+    "statutory_designate",
+    "statutory_end",
+    "register_book_opening",
+    "register_book_sign",
+}
+# Retention (#356): an administrator's command on a record past its period, with no lab access
+# (no Access, no strain); tested in test_retention.py and its siblings.
+RETENTION = {"is_expired", "record_anonymise", "retention_overview", "years_after"}
 # Viewers may reveal (strains.view): the grant decides, tested in test_masking.py.
 VIEWER_MAY = {"vial_reveal_location"}
 
@@ -699,7 +807,20 @@ def test_every_service_has_a_scenario_here() -> None:
     """The check services have theirs in test_checks.py (their setup needs a batch)."""
     found = public_services(services)
     assert {"batch_preserve", "vial_place", "check_record"} <= found  # the walk found them
-    assert found - NOT_A_WRITE - DISTRIBUTION_STEPS == set(SCENARIOS) | set(CHECK_SCENARIOS)
+    assert (
+        found
+        - NOT_A_WRITE
+        - DISTRIBUTION_STEPS
+        - STRAIN_STEPS
+        - LOSS_REPORT
+        - QUARANTINE_END
+        - DESTRUCTION
+        - REGISTER
+        - GMO_DIARY
+        - REGISTER_BOOK
+        - RETENTION
+        == (set(SCENARIOS) | set(CHECK_SCENARIOS))
+    )
     assert not set(SCENARIOS) & set(CHECK_SCENARIOS)
 
 
@@ -782,7 +903,7 @@ def test_a_batch_number_taken_at_the_same_moment_is_a_conflict(
         )
 
     with (
-        run_before(services.passages, "_save", competitor),
+        run_before(services.passages, "save_arbitrated", competitor),
         pytest.raises(services.BatchNumberTaken),
     ):
         preserve(technician, passage0)

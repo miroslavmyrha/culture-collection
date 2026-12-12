@@ -3,12 +3,12 @@
 #   runtime  (default): production dependencies only, code owned by root and
 #            read-only for the app user, static files collected, gunicorn.
 # Run the runtime image with --read-only and a tmpfs on /tmp.
-# uv is pinned by version and digest; bump both together.
-ARG PYTHON_IMAGE=python:3.14-slim
+# Base images are pinned by version and digest (#262); bump both together. Dependabot
+# (.github/dependabot.yml) proposes each new digest as a pull request.
 
-FROM ghcr.io/astral-sh/uv:0.13.1@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 
-FROM ${PYTHON_IMAGE} AS base
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS base
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH="/venv/bin:$PATH"
 WORKDIR /app
 
@@ -32,13 +32,21 @@ CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 
 FROM base AS runtime
 COPY --from=build /venv /venv
+# supercronic runs the scheduled jobs of the scheduler service in deploy/compose.yaml (#180).
+# Version and checksum together: the sha256 of the release asset whose sha1 the release notes
+# publish. amd64 only, as the release images are.
+ADD --checksum=sha256:cc232108374e8e2b537045f2d5eaa1229f619db314c3ba6a14d38b35dc0aa123 --chmod=755 \
+    https://github.com/aptible/supercronic/releases/download/v0.2.51/supercronic-linux-amd64 \
+    /usr/local/bin/supercronic
 # Code stays owned by root: the app user can read it but not change it.
 COPY . .
 RUN python -m compileall -q /app \
     && DJANGO_SETTINGS_MODULE=config.settings.production \
        DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
        DJANGO_ALLOWED_HOSTS=build.invalid DJANGO_ADMIN_PATH=build-only/ \
-       DATABASE_URL=sqlite:////tmp/build.sqlite3 \
+       MFA_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
+       WEBAUTHN_ORIGINS=https://build.invalid WEBAUTHN_RP_ID=build.invalid \
+       DATABASE_URL=sqlite:////tmp/build.sqlite3 ERASURE_LIST=/tmp/build-erasures.jsonl \
        python manage.py collectstatic --noinput -v0 \
     && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 USER app

@@ -17,37 +17,56 @@ depositors, MTA templates and deposits):
   viewer each (`bac-manager` and so on);
 - dev-admin, staff and superuser, created through User.objects.create_superuser
   with a reason. dev-two-labs, curator in BAC and viewer in MYC. dev-no-lab, in
-  no lab. dev-inactive, a technician of ENV who was deactivated.
+  no lab. dev-inactive, a technician of ENV who was deactivated. reg-deputy, a second
+  manager of REG, who confirms the location grant of reg-manager (#267).
 - the permits: MYC holds a valid ÚKZÚZ permit and an ended one, REG a valid
   SÚJB permit, ENV an expired SÚJB permit, so the gates can be tried in each;
-- real taxa with their sources, and the invented ones the tests use;
+- real taxa with their sources. No invented taxon: a strain names the official list entries of
+  its organism by code (or one of four standard group 1 organisms), and the group, the entry it was
+  read in, the basis and the restrictions are read out of the list data files by script (#211,
+  biosafety.entry_seed; `python tools/seed_classification.py` shows what a code comes to). A
+  pest of plants that annex 7 does not list is group 1 by the same script, in the collection's
+  own words (#221);
+- the regulated scenarios: the dual-use strains live only in REG, the one lab with a VRAT
+  permit in force, because a dual-use agent there is also a VRAT one; its manager, curator and
+  technician have a VRAT security training and are on the access list of its workplace
+  (#329, #330). A Union quarantine pest
+  (Fusarium circinatum, entry B.2.2) lives in MYC, which holds the ÚKZÚZ permit: one request
+  for it went out to a station whose isolation facility is recorded, and one to a laboratory
+  without it stays refused (R-DIST-16, #221);
 - strains created through the strain services with the role of each lab's
-  curator, some reclassified, some restricted (invented taxa only, a GMO lab
+  curator, some reclassified, some restricted (the entries' own restrictions, a GMO lab
   strain aside);
+- each lab's list of media (names, and a DSMZ medium number where the DSMZ page names the
+  medium), one retired, and growth conditions on a few strains and on the
+  strain of MYC's deposit, which its passages take (#79);
 - depositors (invented people at example.org), MTA versions (published by each
   lab's manager) and deposits in every intake state, three of them accepted, which
-  makes their strains through the deposit services (the third, in BAC, an invented
-  dual-use strain that goes out in two steps, #89);
+  makes their strains through the deposit services (the third, in BAC, a strain that is
+  a RAT agent and goes out in two steps, #89);
 - three box types and a storage tree per lab (freezers and LN2 tanks, racks,
   boxes), added through the storage services with the curator's role: REG has
   a box capped lower than its freezer, ENV a freezer out of service;
 - batches of vials of the accepted deposits' strains, preserved by each lab's
   technician through the lineage services, most placed into a box in fill order,
-  one from a subculture (passage 1); REG's strain from its deposit is regulated
-  (a RAT, invented taxon), so its vials' places are masked, and reg-manager holds
+  one from a subculture (passage 1), MYC's second grown on other conditions than its strain's;
+  REG's strain from its deposit is regulated
+  (Clostridium tetani, a RAT agent), so its vials' places are masked, and reg-manager holds
   the lab's location grant to reveal them.
 - checks of those batches, recorded by each lab's technician (some consume the
   vial they name), and releases by the lab's curator: two BAC batches released,
   one freeze-dried BAC batch with a reduced viability check and nothing else yet,
-  the dual-use strain's batch released, and MYC's batch (invented taxon) held by a
+  the RAT strain's batch released, and MYC's batch (a yeast) held by a
   failed purity check.
 - requesters with their permits (invented institutions and references) and three requests
   waiting for a decision (#18): in BAC one a curator may approve and one whose use is on
   request to the depositor, so a manager approves it; in REG one blocked by a legal gate (a
-  RAT to a laboratory that never notified SÚJB, invented taxon). In BAC also one approved
-  by the curator, ready to ship (#88), and one of the dual-use strain approved by
+  RAT to a laboratory that never notified SÚJB). In BAC also one approved
+  by the curator, ready to ship (#88), and one of the RAT strain approved by
   bac-manager, ready for one person to prepare its shipment and another to confirm it (#89).
-Every user gets the same password. Every write goes through the services in one
+Every user gets the same password, and an authenticator app (TOTP, #176) with the secret
+DEV_TOTP_SECRET (a fixed development value by default), so a sign-in and the walkthroughs
+compute the second factor. Every write goes through the services in one
 transaction, inside an audit context (channel command, actor kind system,
 label command:seed_dev). A second run finds what exists and changes nothing.
 Strains are never deleted, so a strain is found by its lab and name as received.
@@ -70,12 +89,20 @@ from typing import Any
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from config.env import env_secret
+from config.env import env_secret, env_str
 from cultures.audit.context import audit_context, audited_atomic
 from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.audit.registry import LAB_CREATED
+from cultures.biosafety import entry_seed
 from cultures.biosafety import seeding as seed_biosafety
-from cultures.biosafety.models import AuthorisationKind, RestrictionKind
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    DestructionMethod,
+    GmoAuthorisation,
+    QuantityUnit,
+    RestrictionKind,
+)
+from cultures.biosafety.policy import permit_today
 from cultures.deposits import seeding as seed_deposits
 from cultures.deposits import services as deposits
 from cultures.deposits.models import (
@@ -87,9 +114,10 @@ from cultures.deposits.models import (
 from cultures.distribution import seeding
 from cultures.distribution import services as distribution
 from cultures.distribution.models import LegalForm, PermitKind
+from cultures.growth import seeding as seed_growth
 from cultures.labs import seeding as seed_labs
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab, Membership
+from cultures.labs.models import Lab, Membership, Workplace
 from cultures.labs.permissions import Role
 from cultures.lineage import seeding as seed_lineage
 from cultures.lineage.models import (
@@ -114,16 +142,21 @@ from cultures.users.models import User
 
 DATA = Path(__file__).with_name("seed_dev.json")
 LABEL = "command:seed_dev"
+# The second factor of every seeded user (#176): a public development value.
+DEV_TOTP_SECRET = "JBSWY3DPEHPK3PXPDEVSEEDSECRET234"  # noqa: S105
 # Labs these commands created are development data. Any other lab is somebody's.
 SEED_LABELS = frozenset({LABEL, "command:seed_e2e"})
 REASON = "development data"
 LAB_ROLES = (Role.MANAGER, Role.CURATOR, Role.TECHNICIAN, Role.VIEWER)
 ADMIN, TWO_LABS, NO_LAB, INACTIVE = "dev-admin", "dev-two-labs", "dev-no-lab", "dev-inactive"
+# A second manager of REG: confirms the location grant reg-manager proposed for themselves (#267).
+DEPUTY = "reg-deputy"
 # (username, lab code, role)
 EXTRA_MEMBERS = (
     (TWO_LABS, "BAC", Role.CURATOR),
     (TWO_LABS, "MYC", Role.VIEWER),
     (INACTIVE, "ENV", Role.TECHNICIAN),
+    (DEPUTY, "REG", Role.MANAGER),
 )
 
 
@@ -160,6 +193,16 @@ def foreign_labs() -> list[Lab]:
         for lab in Lab.objects.order_by("code")
         if created_by.get(lab.public_id) not in SEED_LABELS
     ]
+
+
+def _vrat_in_force(row: dict[str, Any]) -> bool:
+    """The seed row holds a VRAT permit that has not expired (an ended one is never seeded)."""
+    today = permit_today().isoformat()
+    return any(
+        permit["kind"] == AuthorisationKind.CZ_VRAT
+        and (permit.get("expires_on") is None or permit["expires_on"] >= today)
+        for permit in row["authorisations"]
+    )
 
 
 def staff(code: str, role: Role) -> Access:
@@ -220,58 +263,140 @@ class Command(BaseCommand):
                     "Use a development database, or pass --force to add the data next to them."
                 )
             with audited_atomic():
-                self.taxa = Counts()
-                self.strains = Counts()
-                self.units = Counts()
-                for row in data["box_types"]:
-                    seed_storage.box_type(row["name"], row["rows"], row["cols"])
-                for row in data["taxa"]:
-                    self.taxa.add(seed_taxa.taxon(taxon(row)))
+                self._reference(data)
                 seed_users.superuser(ADMIN, password)
                 lab_by_code = {row["code"]: self._lab(row, password) for row in data["labs"]}
                 self._extra_users(lab_by_code, password)
-                for row in data["strains"]:
-                    # Entered with the curator's role, never changed afterwards.
-                    created = seed_strains.strain(
-                        staff(row["lab"], Role.CURATOR),
-                        staff(row["lab"], Role.MANAGER),
-                        lab_by_code[row["lab"]],
-                        seed_strain(row, data["taxa"]),
-                    )
-                    self.strains.add(created)
+                self._second_factors(lab_by_code)
+                self._media(data, lab_by_code)
+                self._strains(data, lab_by_code)
                 self.deposits = Counts()
                 self._intake(data, lab_by_code)
-                for row in data["labs"]:
-                    # Added with the curator's role, never changed afterwards.
-                    units = [unit(u) for u in row["storage"]]
-                    curator = staff(row["code"], Role.CURATOR)
-                    self.units.add_counts(
-                        seed_storage.tree(curator, lab_by_code[row["code"]], units)
-                    )
-                self.batches = Counts()
-                for (code, deposit_name), rows in _by_deposit(data["batches"]).items():
-                    # The bench work, by the lab's technician.
-                    strain = seed_deposits.accepted_strain(lab_by_code[code], deposit_name)
-                    bench = staff(code, Role.TECHNICIAN)
-                    made = seed_lineage.batches(bench, strain, [batch(row) for row in rows])
-                    self.batches.add_counts(made)
-                self.checks = Counts()
-                for (code, deposit_name, number), rows in _by_batch(data["checks"]).items():
-                    checked = seed_lineage.batch_of(lab_by_code[code], deposit_name, number)
-                    bench = staff(code, Role.TECHNICIAN)
-                    made = seed_lineage.checks(bench, checked, [check(row) for row in rows])
-                    self.checks.add_counts(made)
-                for row in data["releases"]:
-                    released = seed_lineage.batch_of(
-                        lab_by_code[row["lab"]], row["deposit"], row["batch"]
-                    )
-                    seed_lineage.release(staff(row["lab"], Role.CURATOR), released, row["reason"])
-                for row in data["location_grants"]:
-                    self._location_grant(lab_by_code[row["lab"]], row)
+                self._deposit_growth(data, lab_by_code)
+                self._storage(data, lab_by_code)
+                self._batches(data, lab_by_code)
+                self._checks(data, lab_by_code)
+                self._releases(data, lab_by_code)
+                self._location_grants(data, lab_by_code)
                 self._distribution(data, lab_by_code)
         self._report(data)
 
+    # Reference data, strains and the bench work on them.
+
+    def _reference(self, data: dict[str, Any]) -> None:
+        """Box types and taxa: shared data with no lab."""
+        self.taxa = Counts()
+        for row in data["box_types"]:
+            seed_storage.box_type(row["name"], row["rows"], row["cols"])
+        for row in data["taxa"]:
+            self.taxa.add(seed_taxa.taxon(taxon(row)))
+
+    def _strains(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        """The strains of each lab, entered with the curator's role, never changed afterwards."""
+        self.strains = Counts()
+        for row in data["strains"]:
+            created = seed_strains.strain(
+                staff(row["lab"], Role.CURATOR),
+                staff(row["lab"], Role.MANAGER),
+                lab_by_code[row["lab"]],
+                seed_strain(row, data["taxa"]),
+            )
+            self.strains.add(created)
+
+    def _storage(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        """Each lab's storage tree, added with the curator's role, never changed afterwards."""
+        self.units = Counts()
+        for row in data["labs"]:
+            units = [unit(u) for u in row["storage"]]
+            curator = staff(row["code"], Role.CURATOR)
+            self.units.add_counts(seed_storage.tree(curator, lab_by_code[row["code"]], units))
+
+    def _batches(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        """The batches of each accepted deposit's strain, by the lab's technician."""
+        self.batches = Counts()
+        for (code, deposit_name), rows in _by_deposit(data["batches"]).items():
+            strain = seed_deposits.accepted_strain(lab_by_code[code], deposit_name)
+            bench = staff(code, Role.TECHNICIAN)
+            made = seed_lineage.batches(bench, strain, [batch(row) for row in rows])
+            self.batches.add_counts(made)
+
+    def _checks(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        """The checks of each batch, by the lab's technician."""
+        self.checks = Counts()
+        for (code, deposit_name, number), rows in _by_batch(data["checks"]).items():
+            checked = seed_lineage.batch_of(lab_by_code[code], deposit_name, number)
+            bench = staff(code, Role.TECHNICIAN)
+            made = seed_lineage.checks(bench, checked, [check(row) for row in rows])
+            self.checks.add_counts(made)
+
+    def _releases(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        """The releases a curator decided, each with its reason."""
+        for row in data["releases"]:
+            released = seed_lineage.batch_of(lab_by_code[row["lab"]], row["deposit"], row["batch"])
+            seed_lineage.release(staff(row["lab"], Role.CURATOR), released, row["reason"])
+
+    def _location_grants(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        """The grants to see where a regulated strain is stored (ADR 0009), per person."""
+        for row in data["location_grants"]:
+            self._location_grant(lab_by_code[row["lab"]], row)
+
+    # Growth media and the conditions a deposit's strain is grown under.
+
+    def _media(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        self.media = Counts()
+        for row in data["media"]:
+            # Added with the curator's role, never changed afterwards.
+            self.media.add(
+                seed_growth.medium(
+                    staff(row["lab"], Role.CURATOR), lab_by_code[row["lab"]], medium(row)
+                )
+            )
+
+    def _deposit_growth(self, data: dict[str, Any], lab_by_code: dict[str, Lab]) -> None:
+        for row in data["deposits"]:
+            if "growth" in row:
+                # How the strain a deposit made is grown, before its passages are made.
+                seed_strains.set_growth(
+                    staff(row["lab"], Role.CURATOR),
+                    seed_deposits.accepted_strain(lab_by_code[row["lab"]], row["name_as_received"]),
+                    growth_step(row),
+                )
+
     # Users and labs.
+
+    def _notices(self, lab: Lab, row: dict[str, Any]) -> None:
+        """The lab's notices and authorisations, each for one of its workplaces (#181, #182,
+        #184)."""
+        # #181: the lab's notices to SÚJB of the RAT it handles, one per workplace.
+        for notice in row.get("rat_notices", []):
+            seed_biosafety.rat_notice(
+                lab,
+                Workplace.objects.get(lab=lab, name=notice["workplace"]),
+                reference=notice["reference"],
+                notified_on=date.fromisoformat(notice["notified_on"]),
+                agents=tuple(notice["agents"]),
+            )
+        # #184: the lab's notices to the public health authority, one per workplace.
+        for notice in row.get("health_notices", []):
+            seed_biosafety.health_notice(
+                lab,
+                Workplace.objects.get(lab=lab, name=notice["workplace"]),
+                reference=notice["reference"],
+                notified_on=date.fromisoformat(notice["notified_on"]),
+                authority=notice["authority"],
+                highest_group=notice["highest_group"],
+            )
+        # #182: the lab's authorisations for contained use of its GMOs, one per workplace.
+        for gmo in row.get("gmo_authorisations", []):
+            seed_biosafety.gmo_authorisation(
+                lab,
+                Workplace.objects.get(lab=lab, name=gmo["workplace"]),
+                reference=gmo["reference"],
+                kind=gmo["kind"],
+                category=gmo["category"],
+                filed_on=date.fromisoformat(gmo["filed_on"]),
+                organisms=tuple((name, category) for name, category in gmo["organisms"]),
+            )
 
     def _lab(self, row: dict[str, Any], password: str) -> Lab:
         lab = seed_labs.lab(row["name"], row["code"])
@@ -279,11 +404,95 @@ class Command(BaseCommand):
             seed_labs.member(lab, seed_users.user(lab_username(lab.code, role), password), role)
         for permit in row["authorisations"]:
             seed_biosafety.authorisation(lab, authorisation(permit))
+        # #171: the workplaces of the lab's register and the member who keeps it, designated by
+        # the lab's manager.
+        for place in row.get("workplaces", []):
+            seed_labs.workplace(lab, place["name"], place["location"])
+        self._notices(lab, row)
+        if "register_keeper" in row:
+            keeper = User.objects.get(username=lab_username(lab.code, Role(row["register_keeper"])))
+            # #351: the register, destruction records and the VRAT access list keep the names of
+            # who signs, records, confirms and is listed, so the keeper, the manager and the
+            # technician of a lab with a register get invented ones (the keeper's as #183 gave).
+            keeper = seed_lineage.named(keeper, "Klára", "Příkladná")
+            for role, (first, last) in (
+                (Role.MANAGER, ("Martin", "Ukázkový")),
+                (Role.TECHNICIAN, ("Tomáš", "Vzorový")),
+            ):
+                seed_lineage.named(
+                    User.objects.get(username=lab_username(lab.code, role)), first, last
+                )
+            seed_labs.register_keeper(
+                lab,
+                keeper,
+                by=User.objects.get(username=lab_username(lab.code, Role.MANAGER)),
+                reason="Keeps the register of the lab (invented example).",
+            )
+            if _vrat_in_force(row):
+                self._vrat_access(lab)
+            # #354: who moves the lab's GMO or writes its diary holds a GMO training of the year.
+            if GmoAuthorisation.objects.filter(lab=lab).exists():
+                self._gmo_training(lab)
+            # #183: the diary of each GMO authorisation, its handling described and one inspection
+            # the keeper writes and signs.
+            for gmo in GmoAuthorisation.objects.filter(lab=lab).order_by("pk"):
+                seed_lineage.gmo_diary(
+                    gmo,
+                    keeper=keeper,
+                    writer=keeper,
+                    description=f"Contained use under {gmo.reference}.",
+                )
         return lab
+
+    def _gmo_training(self, lab: Lab) -> None:
+        """#354: the manager, curator and technician of a lab with a GMO authorisation hold a GMO
+        training that counts today, so they may move its GMO and write its diary."""
+        manager = User.objects.get(username=lab_username(lab.code, Role.MANAGER))
+        for role in (Role.MANAGER, Role.CURATOR, Role.TECHNICIAN):
+            seed_labs.gmo_training(
+                lab,
+                User.objects.get(username=lab_username(lab.code, role)),
+                by=manager,
+                topic="Contained use of GMOs and the operating rules (invented example)",
+                trainer="Expert adviser of the institute (invented example)",
+            )
+
+    def _vrat_access(self, lab: Lab) -> None:
+        """#329, #330: the manager, curator and technician of a lab with a VRAT permit in force
+        have a VRAT security training and are on the access list of each of its workplaces, so
+        they may handle its VRAT strains."""
+        manager = User.objects.get(username=lab_username(lab.code, Role.MANAGER))
+        for role in (Role.MANAGER, Role.CURATOR, Role.TECHNICIAN):
+            person = User.objects.get(username=lab_username(lab.code, role))
+            seed_labs.vrat_training(
+                lab,
+                person,
+                by=manager,
+                topic="Handling VRAT in the lab (invented example)",
+                trainer="Safety officer of the institute (invented example)",
+            )
+            for place in Workplace.objects.filter(lab=lab).order_by("pk"):
+                seed_labs.vrat_access(
+                    lab,
+                    person,
+                    place,
+                    by=manager,
+                    reason="Works with the lab's VRAT (invented example).",
+                )
+
+    def _second_factors(self, lab_by_code: dict[str, Lab]) -> None:
+        """A known TOTP for every user this seed signs in with (#176), and no one else's."""
+        secret = env_str("DEV_TOTP_SECRET", DEV_TOTP_SECRET)
+        names = [lab_username(code, role) for code in lab_by_code for role in LAB_ROLES]
+        for user in User.objects.filter(
+            username__in=[*names, ADMIN, TWO_LABS, NO_LAB, DEPUTY], is_active=True
+        ).order_by("pk"):
+            seed_users.totp(user, secret)
 
     def _extra_users(self, lab_by_code: dict[str, Lab], password: str) -> None:
         seed_users.user(TWO_LABS, password)
         seed_users.user(NO_LAB, password)
+        seed_users.user(DEPUTY, password)
         inactive = User.objects.filter(username=INACTIVE).first() or seed_users.user(
             INACTIVE, password
         )
@@ -323,11 +532,13 @@ class Command(BaseCommand):
             self.deposits.add(created)
 
     def _location_grant(self, lab: Lab, row: dict[str, Any]) -> None:
-        """ADR 0009: who may see where the lab's regulated strains are, granted by its manager."""
+        """ADR 0009: who may see where the lab's regulated strains are, proposed by its manager
+        and confirmed by the second manager the row names (#267)."""
         seed_labs.location_grant(
             lab,
             User.objects.get(username=row["user"]),
             granted_by=User.objects.get(username=lab_username(lab.code, Role.MANAGER)),
+            confirmed_by=User.objects.get(username=row["confirmed_by"]),
             reason=row["reason"],
         )
 
@@ -365,6 +576,10 @@ class Command(BaseCommand):
                         covers=permit.get("covers", ""),
                         risk_group=permit.get("risk_group"),
                         gmo_category=permit.get("gmo_category"),
+                        quantity_allowed=permit.get("quantity_allowed"),
+                        sendings_allowed=permit.get("sendings_allowed"),
+                        endorsement_reference=permit.get("endorsement_reference", ""),
+                        endorsed_on=day(permit.get("endorsed_on")),
                     )
                     for permit in row["permits"]
                 ),
@@ -410,6 +625,7 @@ class Command(BaseCommand):
         out = self.stdout.write
         out(f"Taxa: {self.taxa.created} created, {self.taxa.found} found.")
         out(f"Strains: {self.strains.created} created, {self.strains.found} found.")
+        out(f"Media: {self.media.created} created, {self.media.found} found.")
         out(f"Deposits: {self.deposits.created} created, {self.deposits.found} found.")
         out(f"Storage units: {self.units.created} created, {self.units.found} found.")
         out(f"Batches: {self.batches.created} created, {self.batches.found} found.")
@@ -427,7 +643,7 @@ class Command(BaseCommand):
 
 @dataclass(frozen=True)
 class StrainFacts:
-    risk_group: int
+    classified: entry_seed.Classified
     animal: Pathogenicity
     plant: Pathogenicity
 
@@ -448,19 +664,16 @@ def final_taxon(row: dict[str, Any]) -> str:
 
 
 def strain_facts(row: dict[str, Any], taxa: list[dict[str, Any]]) -> StrainFacts:
-    """A strain of a real taxon takes the risk group and pathogenicity verified for its
-    final taxon in the data file. Only an invented taxon's strain states its own."""
-    entry = accepted_entry(final_taxon(row), taxa)
-    if entry.get("invented"):
-        return StrainFacts(
-            row["risk_group"],
-            Pathogenicity(row["animal_pathogenicity"]),
-            Pathogenicity(row["plant_pathogenicity"]),
-        )
+    """The group, its entry and its basis of a strain come out of the official list data files by
+    the entry codes the row names (#211, biosafety.entry_seed): the row types no group, no
+    restriction kind and no entry title. The classification is of the strain's final taxon, which
+    the data entry of the taxon (accepted name) gives its pathogenicity.
+    """
+    taxon = accepted_entry(final_taxon(row), taxa)["name"]
     return StrainFacts(
-        entry["risk_group"],
-        Pathogenicity(entry.get("animal_pathogenicity", Pathogenicity.UNKNOWN)),
-        Pathogenicity(entry.get("plant_pathogenicity", Pathogenicity.UNKNOWN)),
+        entry_seed.classify(row["classification"], taxon),
+        Pathogenicity(row.get("animal_pathogenicity", Pathogenicity.UNKNOWN)),
+        Pathogenicity(row.get("plant_pathogenicity", Pathogenicity.UNKNOWN)),
     )
 
 
@@ -508,6 +721,13 @@ def authorisation(row: dict[str, Any]) -> seed_biosafety.SeedAuthorisation:
         expires_on=day(row["expires_on"]),
         ended_on=ended_on,
         end_reason=row["end_reason"] if ended_on is not None else "",
+        destruction_method=(
+            DestructionMethod(row["destruction_method"]) if row.get("destruction_method") else None
+        ),
+        agents=tuple(
+            seed_biosafety.NewAgent(a["entry"], Decimal(a["quantity"]), QuantityUnit(a["unit"]))
+            for a in row.get("agents", [])
+        ),
     )
 
 
@@ -517,7 +737,7 @@ def facts(row: dict[str, Any], taxa: list[dict[str, Any]]) -> seed_strains.SeedF
         taxon=row["taxon"],
         identified_on=date.fromisoformat(row["identified_on"]),
         identification_method=row["method"],
-        risk_group=known.risk_group,
+        classified=known.classified,
         animal_pathogenicity=known.animal,
         plant_pathogenicity=known.plant,
         isolation_source=row["isolation_source"],
@@ -544,8 +764,12 @@ def step(row: dict[str, Any]) -> seed_strains.Step:
             method=change["method"],
             reason=change["reason"],
         )
-    if "risk_group" in row:
-        return seed_strains.SetRiskGroup(risk_group=row["risk_group"], reason=row["reason"])
+    if "standard" in row:
+        known = entry_seed.standard(row["standard"])
+        assert known.risk_group is not None  # noqa: S101 (a standard organism states its group)
+        return seed_strains.SetRiskGroup(
+            risk_group=known.risk_group, basis=known.basis, reason=row["reason"]
+        )
     if "restriction_add" in row:
         return seed_strains.AddRestriction(
             restriction=restriction(row["restriction_add"]), reason=row["reason"]
@@ -555,7 +779,30 @@ def step(row: dict[str, Any]) -> seed_strains.Step:
         return seed_strains.EndRestriction(
             kind=ending["kind"], reference=ending["reference"], reason=row["reason"]
         )
+    if "growth" in row:
+        return growth_step(row)
     raise CommandError(f"Unknown step in {DATA.name}: {sorted(row)}")
+
+
+def seed_growth_of(row: dict[str, Any]) -> seed_growth.SeedGrowth:
+    return seed_growth.SeedGrowth(
+        medium=row.get("medium"),
+        temperature_low_c=row.get("temperature_low_c"),
+        temperature_high_c=row.get("temperature_high_c"),
+        atmosphere=row.get("atmosphere", ""),
+    )
+
+
+def growth_step(row: dict[str, Any]) -> seed_strains.SetGrowth:
+    return seed_strains.SetGrowth(growth=seed_growth_of(row["growth"]), reason=row["reason"])
+
+
+def medium(row: dict[str, Any]) -> seed_growth.SeedMedium:
+    return seed_growth.SeedMedium(
+        name=row["name"],
+        composition_reference=row.get("composition_reference", ""),
+        retire_reason=row.get("retire_reason", ""),
+    )
 
 
 def deposit(row: dict[str, Any], taxa: list[dict[str, Any]]) -> seed_deposits.SeedDeposit:
@@ -612,6 +859,7 @@ def batch(row: dict[str, Any]) -> seed_lineage.SeedBatch:
         cryoprotectant=row["cryoprotectant"],
         passage=row["passage"],
         box=tuple(row["box"]) if row["box"] else (),
+        growth=seed_growth_of(row["growth"]) if "growth" in row else None,
     )
 
 

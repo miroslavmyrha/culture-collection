@@ -21,8 +21,7 @@ export const labDetailOptions = (labId: string) =>
 export const memberListOptions = (labId: string, params: PageParams) =>
   queryOptions({
     queryKey: labKeys.memberList(labId, params),
-    queryFn: ({ signal }) =>
-      unwrap(api.GET('/api/v1/labs/{lab_public_id}/members/', { signal, params: { path: { lab_public_id: labId }, query: params } })),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/members/', { signal, params: { path: { lab_public_id: labId }, query: params } })),
     placeholderData: keepPreviousData,
   })
 
@@ -47,4 +46,37 @@ export const locationGrantsOptions = (labId: string) =>
 /** Only managers read the grants: for anybody else the request is not even sent. */
 export function useLocationGrants(labId: string, enabled: boolean) {
   return useQuery({ ...locationGrantsOptions(labId), enabled })
+}
+
+export const vratAccessOptions = (labId: string) =>
+  queryOptions({
+    queryKey: labKeys.vratAccess(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/vrat-access/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+/** Only managers read the VRAT access list: for anybody else the request is not even sent. */
+export function useVratAccess(labId: string, enabled = true) {
+  return useQuery({ ...vratAccessOptions(labId), enabled })
+}
+
+export const trainingsOptions = (labId: string) =>
+  queryOptions({
+    queryKey: labKeys.trainings(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/trainings/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+/** Only managers read the trainings (#330). */
+export function useTrainings(labId: string, enabled = true) {
+  return useQuery({ ...trainingsOptions(labId), enabled })
+}
+
+export const workplacesOptions = (labId: string) =>
+  queryOptions({
+    queryKey: labKeys.workplaces(labId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/storage-units/workplaces/', { signal, params: { path: { lab_public_id: labId } } })),
+  })
+
+/** The lab's workplaces, each with its own VRAT access list (#329). */
+export function useWorkplaces(labId: string, enabled = true) {
+  return useQuery({ ...workplacesOptions(labId), enabled })
 }

@@ -19,17 +19,19 @@ count: an inactive user keeps the membership but cannot manage anybody.
 
 Deactivating users (cultures.users.services) holds their rows locked and calls
 users_deactivation_check, which locks every lab they belong to and refuses to
-leave a lab without an active manager. membership_create locks the new
-member's user row, so no membership appears for a user while the user is
-being deactivated. The admin names a replacement first: there is no forced
+leave a lab without an active manager, then vrat_access_end_for_users, which
+ends their open VRAT access entries under the same lab locks. membership_create
+locks the new member's user row, so no membership appears for a user while the
+user is being deactivated. The admin names a replacement first: there is no forced
 deactivation (ADR 0006). One exception to the order: the admin lab form runs
 lab_update before its inline adds members (ADR 0006, known limits).
 """
 
 from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import date
 
-from django.db import IntegrityError, transaction
-from django.db.models import Model, Q
+from django.db.models import Q
 from django.utils import timezone
 
 from cultures.audit.context import audited_atomic, current_context
@@ -38,30 +40,55 @@ from cultures.audit.registry import (
     LAB_CREATED,
     LAB_UPDATED,
     LOCATION_GRANT_ADDED,
+    LOCATION_GRANT_CONFIRMED,
     LOCATION_GRANT_REVOKED,
     MEMBER_ADDED,
     MEMBER_REMOVED,
     MEMBER_ROLE_CHANGED,
+    REGISTER_KEEPER_DESIGNATED,
+    REGISTER_KEEPER_ENDED,
+    TRAINING_RECORDED,
+    TRAINING_WITHDRAWN,
+    VRAT_ACCESS_ENDED,
+    VRAT_ACCESS_GRANTED,
+    WORKPLACE_CREATED,
 )
+from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import DomainError, Forbidden, NotFound, RuleViolation
 from cultures.users.models import User
+from cultures.users.names import full_name, signing_name
 
 from .access import Access
+from .locks import lock_lab, require_committed
 from .models import (
     LAB_CODE_UNIQUE,
     LAB_NAME_UNIQUE,
     LOCATION_GRANT_OPEN_UNIQUE,
     MEMBERSHIP_UNIQUE,
+    REGISTER_KEEPER_OPEN_UNIQUE,
+    VRAT_ACCESS_OPEN_UNIQUE,
+    WORKPLACE_NAME_UNIQUE,
     Lab,
     LocationGrant,
     Membership,
+    RegisterKeeper,
+    Training,
+    TrainingKind,
+    VratAccess,
+    Workplace,
 )
-from .permissions import Perm, Role, may_grant, role_has
+from .permissions import Perm, Role, may_grant
+from .selectors import czech_day, is_trained
 
 LAB = "lab"
 MEMBERSHIP = "membership"
 LOCATION_GRANT = "location_grant"
+VRAT_ACCESS = "vrat_access"
+TRAINING = "training"
+TRAINER_MAX = 300
 LEFT_THE_LAB = "The member left the lab."
+DEACTIVATED = "The account was deactivated."
+ERASED = "The account was erased."
 
 
 class DuplicateLab(DomainError):
@@ -91,23 +118,6 @@ class GrantAboveOwnRole(Forbidden):
     default_detail = "You cannot grant or change a role above your own."
 
 
-def _save(obj: Model, errors: dict[str, DomainError]) -> None:
-    """The unique constraints are the final arbiter: a check before saving can race."""
-    try:
-        with transaction.atomic():  # a savepoint, so the outer transaction stays usable
-            obj.save()
-    except IntegrityError as exc:
-        diag = getattr(exc.__cause__, "diag", None)
-        error = errors.get(str(getattr(diag, "constraint_name", "")))
-        if error is not None:
-            raise error from exc
-        raise
-
-
-def _lock_lab(lab_id: int) -> Lab:
-    return Lab.objects.select_for_update().get(pk=lab_id)
-
-
 def _lock_active_user(user: User) -> None:
     """The user row, so a deactivation of this user waits for us or we see its result."""
     locked = User.objects.select_for_update(no_key=True).filter(pk=user.pk, is_active=True)
@@ -123,9 +133,10 @@ def _user_id(user: User) -> str:
 
 
 def lab_create(*, name: str, code: str) -> Lab:
+    name = name.strip()  # trimmed as the database asks (#40), from a command too
     with audited_atomic():
         lab = Lab(name=name, code=code)
-        _save(lab, _lab_errors())
+        save_arbitrated(lab, _lab_errors())
         record_event(
             LAB_CREATED,
             Change(LAB, lab.public_id, {"name": [None, name], "code": [None, code]}, lab_id=lab.pk),
@@ -134,8 +145,9 @@ def lab_create(*, name: str, code: str) -> Lab:
 
 
 def lab_update(*, lab: Lab, name: str, code: str) -> Lab:
+    name = name.strip()
     with audited_atomic():
-        locked = _lock_lab(lab.pk)
+        locked = lock_lab(lab.pk)
         changes = {
             field: [old, new]
             for field, old, new in (("name", locked.name, name), ("code", locked.code, code))
@@ -144,7 +156,7 @@ def lab_update(*, lab: Lab, name: str, code: str) -> Lab:
         if not changes:
             return locked
         locked.name, locked.code = name, code
-        _save(locked, _lab_errors())
+        save_arbitrated(locked, _lab_errors())
         record_event(LAB_UPDATED, Change(LAB, locked.public_id, changes, lab_id=locked.pk))
     return locked
 
@@ -163,9 +175,9 @@ def membership_create(*, lab: Lab, user: User, role: Role) -> Membership:
     """Lock order: the user, then the lab (callers that hold the lab lock took the user first)."""
     with audited_atomic():
         _lock_active_user(user)
-        _lock_lab(lab.pk)
+        lock_lab(lab.pk)
         membership = Membership(lab=lab, user=user, role=role)
-        _save(membership, {MEMBERSHIP_UNIQUE: AlreadyMember(attr="username")})
+        save_arbitrated(membership, {MEMBERSHIP_UNIQUE: AlreadyMember(attr="username")})
         record_event(
             MEMBER_ADDED,
             Change(
@@ -209,6 +221,10 @@ def membership_delete(*, membership: Membership) -> None:
         public_id, lab_id, role = locked.public_id, locked.lab_id, locked.role
         user = _user_id(locked.user)
         _revoke_open_grant(lab_id, locked.user, LEFT_THE_LAB)
+        # Before the delete: the guard at commit (labs 0006) finds no open entry of a member gone.
+        _end_open_vrat_access(lab_id, locked.user, LEFT_THE_LAB)
+        # #353: the register's designation goes with the membership, as the VRAT access does.
+        _end_open_keeper(lab_id, locked.user, LEFT_THE_LAB)
         locked.delete()
         record_event(
             MEMBER_REMOVED,
@@ -220,7 +236,7 @@ def membership_delete(*, membership: Membership) -> None:
 
 def _locked_membership(membership: Membership) -> Membership:
     """The lab first, then the row, both locked. Gone in the meantime: NotFound."""
-    _lock_lab(membership.lab_id)
+    lock_lab(membership.lab_id)
     locked = (
         Membership.objects.select_for_update(of=("self",))
         .select_related("user")
@@ -258,7 +274,7 @@ def users_deactivation_check(*, users: Collection[User]) -> None:
         .distinct()
     )
     for lab_id in list(lab_ids):
-        lab = _lock_lab(lab_id)
+        lab = lock_lab(lab_id)
         leaving = Membership.objects.filter(lab_id=lab_id, user_id__in=user_ids)
         if leaving.filter(role=Role.MANAGER, user__is_active=True).exists():
             _keep_a_manager(lab_id, leaving=Q(user_id__in=user_ids), detail=_last_manager_of(lab))
@@ -290,15 +306,15 @@ def labs_left_without_manager(*, users: Collection[User]) -> list[Lab]:
 def member_add(*, access: Access, lab: Lab, user: User, role: Role) -> Membership:
     with audited_atomic():
         _lock_active_user(user)  # users before labs
-        _lock_lab(lab.pk)
-        _check_grant(_grantor_role(access, lab.pk), role)
+        lock_lab(lab.pk)
+        _check_grant(require_committed(access, lab.pk, Perm.MANAGE_MEMBERS), role)
         return membership_create(lab=lab, user=user, role=role)
 
 
 def member_change_role(*, access: Access, membership: Membership, role: Role) -> Membership:
     with audited_atomic():
-        _lock_lab(membership.lab_id)
-        grantor = _grantor_role(access, membership.lab_id)
+        lock_lab(membership.lab_id)
+        grantor = require_committed(access, membership.lab_id, Perm.MANAGE_MEMBERS)
         _check_grant(grantor, role)
         _check_grant(grantor, _current_role(membership))
         return membership_set_role(membership=membership, role=role)
@@ -306,24 +322,12 @@ def member_change_role(*, access: Access, membership: Membership, role: Role) ->
 
 def member_remove(*, access: Access, membership: Membership) -> None:
     with audited_atomic():
-        _lock_lab(membership.lab_id)
-        _check_grant(_grantor_role(access, membership.lab_id), _current_role(membership))
+        lock_lab(membership.lab_id)
+        _check_grant(
+            require_committed(access, membership.lab_id, Perm.MANAGE_MEMBERS),
+            _current_role(membership),
+        )
         membership_delete(membership=membership)
-
-
-def _grantor_role(access: Access, lab_id: int) -> Role:
-    """The grantor's role as committed now (caller holds the lab lock), not as the request began.
-
-    A grantor deactivated or demoted after the request built its access object is refused.
-    """
-    role = (
-        Membership.objects.filter(lab_id=lab_id, user=access.user, user__is_active=True)
-        .values_list("role", flat=True)
-        .first()
-    )
-    if role is None or not role_has(Role(role), Perm.MANAGE_MEMBERS):
-        raise Forbidden
-    return Role(role)
 
 
 def _current_role(membership: Membership) -> Role:
@@ -340,7 +344,8 @@ def _check_grant(grantor: Role, role: Role) -> None:
 
 
 # Location grants (ADR 0009, amendment of 2026-10-19): who may see where a lab's regulated
-# strains are stored. Granted and revoked by the lab's managers, part of no role.
+# strains are stored. Proposed by one of the lab's managers, confirmed by another who is not the
+# holder (#267), revoked by any of them; part of no role.
 
 
 class GrantExists(DomainError):
@@ -367,6 +372,22 @@ class GrantRevoked(DomainError):
     default_detail = "This grant has been revoked already."
 
 
+class GrantConfirmed(DomainError):
+    status_code = 409
+    default_code = "grant_confirmed"
+    default_detail = "This grant has been confirmed already."
+
+
+class ConfirmOwnProposal(RuleViolation):
+    default_code = "confirm_own_proposal"
+    default_detail = "Another manager confirms a grant you proposed."
+
+
+class ConfirmOwnGrant(RuleViolation):
+    default_code = "confirm_own_grant"
+    default_detail = "Another manager confirms a grant of your own."
+
+
 def _reason(reason: str) -> str:
     text = reason.strip()
     if not text:
@@ -381,6 +402,7 @@ def holds_location_grant(*, lab_id: int, user: User) -> bool:
     return LocationGrant.objects.filter(
         lab_id=lab_id,
         user=user,
+        confirmed_at__isnull=False,
         revoked_at__isnull=True,
         user__is_active=True,
         user__memberships__lab_id=lab_id,
@@ -390,11 +412,12 @@ def holds_location_grant(*, lab_id: int, user: User) -> bool:
 def location_grant_add(
     *, access: Access, lab: Lab, membership: Membership, reason: str
 ) -> LocationGrant:
-    """A manager lets a member of the lab see regulated locations, with a reason."""
+    """A manager proposes that a member of the lab see regulated locations, with a reason. It
+    reveals nothing until another manager confirms it (location_grant_confirm)."""
     reason = _reason(reason)
     with audited_atomic():
-        _lock_lab(lab.pk)
-        _grantor_role(access, lab.pk)
+        lock_lab(lab.pk)
+        require_committed(access, lab.pk, Perm.MANAGE_MEMBERS)
         member = (
             Membership.objects.filter(pk=membership.pk, lab_id=lab.pk)
             .select_related("user")
@@ -405,7 +428,7 @@ def location_grant_add(
         grant = LocationGrant(
             lab_id=lab.pk, user=member.user, granted_by=access.user, reason=reason
         )
-        _save(grant, {LOCATION_GRANT_OPEN_UNIQUE: GrantExists()})
+        save_arbitrated(grant, {LOCATION_GRANT_OPEN_UNIQUE: GrantExists()})
         record_event(
             LOCATION_GRANT_ADDED,
             Change(
@@ -419,22 +442,60 @@ def location_grant_add(
     return grant
 
 
-def location_grant_revoke(*, access: Access, grant: LocationGrant, reason: str) -> LocationGrant:
-    """A manager ends a grant, with a reason. The row stays."""
+def location_grant_confirm(*, access: Access, grant: LocationGrant, reason: str) -> LocationGrant:
+    """A second manager confirms a proposed grant, with a reason (#267): not the one who
+    proposed it and not its holder, so nobody lets themselves see regulated locations alone."""
     reason = _reason(reason)
     with audited_atomic():
-        _lock_lab(grant.lab_id)
-        _grantor_role(access, grant.lab_id)
-        locked = (
-            LocationGrant.objects.select_for_update(of=("self",))
-            .select_related("user")
-            .filter(pk=grant.pk)
-            .first()
+        lock_lab(grant.lab_id)
+        require_committed(access, grant.lab_id, Perm.MANAGE_MEMBERS)
+        locked = _locked_grant(grant)
+        if locked.confirmed_at is not None:
+            raise GrantConfirmed
+        if locked.granted_by_id == access.user.pk:
+            raise ConfirmOwnProposal
+        if locked.user_id == access.user.pk:
+            raise ConfirmOwnGrant
+        locked.confirmed_by, locked.confirmed_at = access.user, timezone.now()
+        locked.save(update_fields=["confirmed_by", "confirmed_at", "updated_at"])
+        record_event(
+            LOCATION_GRANT_CONFIRMED,
+            Change(
+                LOCATION_GRANT,
+                locked.public_id,
+                {
+                    "user": [None, _user_id(locked.user)],
+                    "confirmed_by": [None, _user_id(access.user)],
+                },
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
         )
-        if locked is None:
-            raise NotFound
-        if locked.revoked_at is not None:
-            raise GrantRevoked
+    return locked
+
+
+def _locked_grant(grant: LocationGrant) -> LocationGrant:
+    """The open grant, locked: caller holds the lab lock."""
+    locked = (
+        LocationGrant.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(pk=grant.pk, lab_id=grant.lab_id)
+        .first()
+    )
+    if locked is None:
+        raise NotFound
+    if locked.revoked_at is not None:
+        raise GrantRevoked
+    return locked
+
+
+def location_grant_revoke(*, access: Access, grant: LocationGrant, reason: str) -> LocationGrant:
+    """A manager ends a grant, or withdraws a proposed one, with a reason. The row stays."""
+    reason = _reason(reason)
+    with audited_atomic():
+        lock_lab(grant.lab_id)
+        require_committed(access, grant.lab_id, Perm.MANAGE_MEMBERS)
+        locked = _locked_grant(grant)
         _end(locked, reason)
     return locked
 
@@ -466,3 +527,442 @@ def _end(grant: LocationGrant, reason: str) -> None:
         ),
         reason=reason,
     )
+
+
+# The VRAT access list (act 281/2002 Sb., § 14a(4), ADR 0009 amendment of 2026-11-03): who has
+# access to the lab's highly risky agents. Put on it and taken off it by the lab's managers, each
+# with a reason; part of no role. Only an active member is on it: leaving the lab, a deactivation
+# and an erasure end the entry in the same transaction. Separate from the location grant.
+
+
+class NotAMember(DomainError):
+    """The same field error as an unknown or inactive user (UnknownUser)."""
+
+    default_code = "invalid_user"
+    default_detail = "No active member of this lab with this username."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "username") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class AlreadyOnList(DomainError):
+    default_code = "already_on_list"
+    default_detail = "This member is on the VRAT access list already."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "username") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class VratAccessEnded(DomainError):
+    status_code = 409
+    default_code = "vrat_access_ended"
+    default_detail = "This entry of the VRAT access list has ended already."
+
+
+class UnknownWorkplace(DomainError):
+    default_code = "invalid_workplace"
+    default_detail = "Choose a workplace of this lab."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "workplace") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class TrainingRequired(RuleViolation):
+    """Act 281/2002 Sb., § 14a(6): everyone with access to a VRAT is trained every year (#330)."""
+
+    default_code = "training_required"
+    default_detail = (
+        "This member holds no VRAT security training of the lab from the last year: record the"
+        " training first (act 281/2002 Sb., § 14a(6))."
+    )
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "username") -> None:
+        super().__init__(detail, attr=attr)
+
+
+def vrat_access_grant(
+    *, access: Access, lab: Lab, user: User, reason: str, workplace: Workplace
+) -> VratAccess:
+    """A manager puts an active member of the lab on the VRAT access list of one of its
+    workplaces (#329), with a reason. Only a member trained in VRAT security within the year
+    (#330, selectors.is_trained) goes on it.
+
+    Lock order: the user's row (a deactivation of this user waits for us, or we see it
+    inactive), then the lab (a removal of the member waits, or we see it gone)."""
+    reason = _reason(reason)
+    with audited_atomic():
+        _lock_active_user(user)
+        lock_lab(lab.pk)
+        require_committed(access, lab.pk, Perm.MANAGE_MEMBERS)
+        if not Membership.objects.filter(lab_id=lab.pk, user=user).exists():
+            raise NotAMember
+        if workplace.lab_id != lab.pk:
+            raise UnknownWorkplace
+        if not is_trained(user=user, lab_id=lab.pk, day=_today()):
+            raise TrainingRequired
+        # The list names the person and who put them on (act 281/2002 Sb. § 14a(4)); both names
+        # stay on the entry through an erasure (#351).
+        entry = VratAccess(
+            lab_id=lab.pk,
+            workplace=workplace,
+            user=user,
+            granted_by=access.user,
+            reason=reason,
+            person_name=signing_name(user, "username"),
+            granted_by_name=signing_name(access.user),
+        )
+        save_arbitrated(entry, {VRAT_ACCESS_OPEN_UNIQUE: AlreadyOnList()})
+        record_event(
+            VRAT_ACCESS_GRANTED,
+            Change(
+                VRAT_ACCESS,
+                entry.public_id,
+                {
+                    "user": [None, _user_id(user)],
+                    "workplace": [None, str(workplace.public_id)],
+                },
+                lab_id=lab.pk,
+            ),
+            reason=reason,
+        )
+    return entry
+
+
+def vrat_access_end(*, access: Access, entry: VratAccess, reason: str) -> VratAccess:
+    """A manager takes a person off the lab's VRAT access list, with a reason. The row stays."""
+    reason = _reason(reason)
+    with audited_atomic():
+        lock_lab(entry.lab_id)
+        require_committed(access, entry.lab_id, Perm.MANAGE_MEMBERS)
+        locked = (
+            VratAccess.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=entry.pk)
+            .first()
+        )
+        if locked is None:
+            raise NotFound
+        if locked.ended_at is not None:
+            raise VratAccessEnded
+        _end_vrat_access(locked, reason)
+    return locked
+
+
+def vrat_access_end_for_users(*, users: Collection[User], reason: str) -> int:
+    """End every open VRAT access entry of these users, before they become inactive or erased.
+
+    Caller holds the users' rows locked (cultures.users.services). Locks the labs of the open
+    entries by pk (users_deactivation_check took them already: taking them again changes
+    nothing), then the entries. Returns how many ended.
+    """
+    user_ids = [user.pk for user in users]
+    open_entries = VratAccess.objects.filter(user_id__in=user_ids, ended_at__isnull=True)
+    lab_ids = sorted(set(open_entries.values_list("lab_id", flat=True)))
+    if not lab_ids:
+        return 0
+    for lab_id in lab_ids:
+        lock_lab(lab_id)
+    entries = list(
+        open_entries.select_for_update(of=("self",)).select_related("user").order_by("pk")
+    )
+    for entry in entries:
+        _end_vrat_access(entry, reason)
+    return len(entries)
+
+
+def _end_open_vrat_access(lab_id: int, user: User, reason: str) -> None:
+    """With the membership: caller holds the lab lock."""
+    entry = (
+        VratAccess.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(lab_id=lab_id, user=user, ended_at__isnull=True)
+        .first()
+    )
+    if entry is not None:
+        _end_vrat_access(entry, reason)
+
+
+def _end_vrat_access(entry: VratAccess, reason: str) -> None:
+    entry.ended_at = timezone.now()
+    entry.ended_by = current_context().actor
+    # Kept as it is now, empty for a command or a person without a recorded name: ending an access
+    # is never held back for a missing name (#351).
+    entry.ended_by_name = full_name(entry.ended_by) if entry.ended_by else ""
+    entry.end_reason = reason
+    entry.save(update_fields=["ended_at", "ended_by", "ended_by_name", "end_reason", "updated_at"])
+    record_event(
+        VRAT_ACCESS_ENDED,
+        Change(
+            VRAT_ACCESS,
+            entry.public_id,
+            {"user": [_user_id(entry.user), _user_id(entry.user)], "ended": [False, True]},
+            lab_id=entry.lab_id,
+        ),
+        reason=reason,
+    )
+
+
+# --- Trainings (#330): act 281/2002 Sb., § 14a(6) for VRAT, act 78/2004 Sb., § 19 g) for GMO. --
+
+
+class InvalidTraining(DomainError):
+    default_code = "invalid"
+
+
+class TrainingWithdrawn(DomainError):
+    status_code = 409
+    default_code = "training_withdrawn"
+    default_detail = "This training was withdrawn already."
+
+
+@dataclass(frozen=True)
+class NewTraining:
+    kind: str
+    trained_on: date
+    topic: str
+    trainer: str
+
+
+def _today() -> date:
+    return czech_day(timezone.now())
+
+
+def _checked_training(data: NewTraining) -> NewTraining:
+    if data.kind not in TrainingKind.values:
+        raise InvalidTraining("Choose what the training was about.", attr="kind")
+    if data.trained_on > _today():
+        raise InvalidTraining("A training is recorded once it took place.", attr="trained_on")
+    topic, trainer = data.topic.strip(), data.trainer.strip()
+    if not topic:
+        raise InvalidTraining("Say what the training covered.", attr="topic")
+    if not trainer:
+        raise InvalidTraining("Name who trained.", attr="trainer")
+    if len(trainer) > TRAINER_MAX:
+        raise InvalidTraining("Use at most 300 characters.", code="max_length", attr="trainer")
+    return NewTraining(data.kind, data.trained_on, topic, trainer)
+
+
+def training_record(*, access: Access, lab: Lab, user: User, data: NewTraining) -> Training:
+    """A manager records a training a member of the lab took, with its day, topic and trainer.
+    The record names the person and who recorded it (#351): both need a recorded name."""
+    data = _checked_training(data)
+    with audited_atomic():
+        _lock_active_user(user)
+        lock_lab(lab.pk)
+        require_committed(access, lab.pk, Perm.MANAGE_MEMBERS)
+        if not Membership.objects.filter(lab_id=lab.pk, user=user).exists():
+            raise NotAMember
+        training = Training.objects.create(
+            lab_id=lab.pk,
+            user=user,
+            kind=data.kind,
+            trained_on=data.trained_on,
+            topic=data.topic,
+            trainer=data.trainer,
+            recorded_by=access.user,
+            person_name=signing_name(user, "username"),
+            recorded_by_name=signing_name(access.user),
+        )
+        record_event(
+            TRAINING_RECORDED,
+            Change(
+                TRAINING,
+                training.public_id,
+                {
+                    "user": [None, _user_id(user)],
+                    "kind": [None, data.kind],
+                    "trained_on": [None, data.trained_on.isoformat()],
+                },
+                lab_id=lab.pk,
+            ),
+        )
+    return training
+
+
+def training_withdraw(*, access: Access, training: Training, reason: str) -> Training:
+    """A manager withdraws a training recorded in error, with a reason. It never counted; the row
+    stays."""
+    reason = _reason(reason)
+    with audited_atomic():
+        lock_lab(training.lab_id)
+        require_committed(access, training.lab_id, Perm.MANAGE_MEMBERS)
+        locked = (
+            Training.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=training.pk)
+            .first()
+        )
+        if locked is None:
+            raise NotFound
+        if locked.withdrawn_at is not None:
+            raise TrainingWithdrawn
+        locked.withdrawn_at = timezone.now()
+        locked.withdrawn_by = access.user
+        locked.withdrawn_by_name = full_name(access.user)
+        locked.withdraw_reason = reason
+        locked.save(
+            update_fields=[
+                "withdrawn_at",
+                "withdrawn_by",
+                "withdrawn_by_name",
+                "withdraw_reason",
+                "updated_at",
+            ]
+        )
+        record_event(
+            TRAINING_WITHDRAWN,
+            Change(
+                TRAINING,
+                locked.public_id,
+                {
+                    "user": [_user_id(locked.user), _user_id(locked.user)],
+                    "withdrawn": [False, True],
+                },
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
+        )
+    return locked
+
+
+# --- The register's workplaces and keepers (#171): staff in admin, commands. -------------------
+
+
+class WorkplaceTaken(DomainError):
+    default_code = "workplace_taken"
+    default_detail = "The lab has a workplace of this name already."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "name") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class AlreadyKeeper(DomainError):
+    default_code = "already_keeper"
+    default_detail = "This member keeps the register already."
+
+    def __init__(self, detail: str | None = None, *, attr: str | None = "user") -> None:
+        super().__init__(detail, attr=attr)
+
+
+class KeeperEnded(DomainError):
+    status_code = 409
+    default_code = "keeper_ended"
+    default_detail = "This designation has ended already."
+
+
+def workplace_create(*, lab: Lab, name: str, location: str) -> Workplace:
+    """A workplace of the lab, its name and place as the permit or the notice names them (act
+    281/2002 Sb., § 16 odst. 2). Never changed: another name or place is a new workplace."""
+    name, location = " ".join(name.split()), location.strip()
+    if not name:
+        raise RuleViolation("Give the workplace's name.", attr="name")
+    if not location:
+        raise RuleViolation("Give where the workplace is.", attr="location")
+    with audited_atomic():
+        lock_lab(lab.pk)
+        workplace = Workplace(lab_id=lab.pk, name=name, location=location)
+        save_arbitrated(workplace, {WORKPLACE_NAME_UNIQUE: WorkplaceTaken()})
+        record_event(
+            WORKPLACE_CREATED,
+            Change(
+                "workplace",
+                workplace.public_id,
+                {"name": [None, name], "location": [None, location]},
+                lab_id=lab.pk,
+            ),
+        )
+    return workplace
+
+
+def register_keeper_designate(*, lab: Lab, user: User, by: User, reason: str) -> RegisterKeeper:
+    """Staff (`by`) designate an active member of the lab to keep its VRAT and RAT register
+    (decree 474/2002 Sb., § 4 odst. 1), with a reason."""
+    reason = _reason(reason)
+    with audited_atomic():
+        _lock_active_user(user)
+        lock_lab(lab.pk)
+        if not Membership.objects.filter(lab_id=lab.pk, user=user).exists():
+            raise NotAMember(attr="user")
+        keeper = RegisterKeeper(lab_id=lab.pk, user=user, designated_by=by, reason=reason)
+        save_arbitrated(keeper, {REGISTER_KEEPER_OPEN_UNIQUE: AlreadyKeeper()})
+        record_event(
+            REGISTER_KEEPER_DESIGNATED,
+            Change(
+                "register_keeper",
+                keeper.public_id,
+                {"user": [None, _user_id(user)]},
+                lab_id=lab.pk,
+            ),
+            reason=reason,
+        )
+    return keeper
+
+
+def register_keeper_end(*, keeper: RegisterKeeper, reason: str) -> RegisterKeeper:
+    """Staff end a designation, with a reason. The row stays: the lines it signed name it."""
+    reason = _reason(reason)
+    with audited_atomic():
+        lock_lab(keeper.lab_id)
+        locked = (
+            RegisterKeeper.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=keeper.pk)
+            .first()
+        )
+        if locked is None:
+            raise NotFound
+        if locked.ended_at is not None:
+            raise KeeperEnded
+        _end_keeper(locked, reason)
+    return locked
+
+
+def _end_keeper(keeper: RegisterKeeper, reason: str) -> None:
+    """Caller holds the lab lock and the keeper's row."""
+    keeper.ended_at = timezone.now()
+    keeper.ended_by = current_context().actor
+    keeper.end_reason = reason
+    keeper.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
+    record_event(
+        REGISTER_KEEPER_ENDED,
+        Change(
+            "register_keeper",
+            keeper.public_id,
+            {"user": [_user_id(keeper.user), None]},
+            lab_id=keeper.lab_id,
+        ),
+        reason=reason,
+    )
+
+
+def _end_open_keeper(lab_id: int, user: User, reason: str) -> None:
+    """With the membership (#353): caller holds the lab lock."""
+    keeper = (
+        RegisterKeeper.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(lab_id=lab_id, user=user, ended_at__isnull=True)
+        .first()
+    )
+    if keeper is not None:
+        _end_keeper(keeper, reason)
+
+
+def register_keepers_end_for_users(*, users: Collection[User], reason: str) -> int:
+    """End every open register designation of these users, before they become inactive (#353):
+    a designation is for an active member of the lab (decree 474/2002 Sb., § 4 odst. 1), and a
+    person active again is no keeper without a new one. Caller holds the users' rows locked;
+    locks the labs by pk, then the designations. Returns how many ended."""
+    open_keepers = RegisterKeeper.objects.filter(
+        user_id__in=[user.pk for user in users], ended_at__isnull=True
+    )
+    lab_ids = sorted(set(open_keepers.values_list("lab_id", flat=True)))
+    if not lab_ids:
+        return 0
+    for lab_id in lab_ids:
+        lock_lab(lab_id)
+    keepers = list(
+        open_keepers.select_for_update(of=("self",)).select_related("user").order_by("pk")
+    )
+    for keeper in keepers:
+        _end_keeper(keeper, reason)
+    return len(keepers)

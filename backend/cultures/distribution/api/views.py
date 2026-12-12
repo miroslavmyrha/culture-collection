@@ -8,6 +8,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import Serializer
@@ -16,6 +17,7 @@ from cultures.biosafety.policy import permit_today
 from cultures.core.api import ScopedViewSetMixin
 from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
 from cultures.core.errors import ProblemSerializer
+from cultures.core.parsers import LimitedJSONParser
 from cultures.deposits.models import Use
 from cultures.distribution import policy, selectors, services
 from cultures.distribution.filters import PermitFilter, RequesterFilter, RequestFilter
@@ -35,15 +37,20 @@ from cultures.distribution.models import (
     SignerRole,
     TransportClass,
 )
+from cultures.distribution.services import border
 from cultures.labs import selectors as labs
 from cultures.labs.access import access_of
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm
+from cultures.lineage.api.serializers import VialOutputSerializer, vial_context
+from cultures.lineage.selectors import walk_order
 
 from .serializers import (
     AcceptanceInputSerializer,
     ApproveInputSerializer,
+    BorderNoticeInputSerializer,
     ConfirmInputSerializer,
+    DepositorAnswerInputSerializer,
     PermitEndInputSerializer,
     PermitInputSerializer,
     PermitOutputSerializer,
@@ -61,13 +68,14 @@ from .serializers import (
 INVALID = OpenApiResponse(
     ProblemSerializer,
     "Invalid input, named by its field: an unknown requester, strain or MTA version, a strain"
-    " without terms (no_terms), a file that is empty, too large or not a PDF, PNG or JPEG, a"
+    " without terms (no_terms), a line whose terms do not leave the use on request"
+    " (not_on_request), a file that is empty, too large or not a PDF, PNG or JPEG, a"
     " shipment field (not_exempt: a pathogen is not exempt as non-pathogenic)",
 )
 STATE = OpenApiResponse(
     ProblemSerializer,
     "request_state: the request is no longer in the state the action starts from;"
-    " acceptance_exists; permit_ended; contact_erased; not_enough_vials;"
+    " acceptance_exists; depositor_answer_exists; permit_ended; contact_erased; not_enough_vials;"
     " vial_reserved_meanwhile; request_number_taken; preparation_changed: another prepared"
     " shipment is open than the one confirmed; preparation_exists",
 )
@@ -84,7 +92,8 @@ RULE = OpenApiResponse(ProblemSerializer, "reason_required")
 SHIP_REFUSED = OpenApiResponse(
     ProblemSerializer,
     "shipment_blocked: a gate of the policy blocks the shipment on the ship day (the detail"
-    " lists them); second_person_required: a regulated line is prepared and confirmed by a"
+    " lists them); approve_again: a finding that asks for a manager arose after the"
+    " approval; second_person_required: a regulated line is prepared and confirmed by a"
     " second person; ship_in_one_step: no line is regulated, so nothing is prepared",
 )
 NOT_YOURS = OpenApiResponse(
@@ -99,6 +108,10 @@ def _input(serializer: type[Serializer[None]], view: Any, request: Request) -> A
     data = serializer(data=request.data, context=view.get_serializer_context())
     data.is_valid(raise_exception=True)
     return data.validated_data
+
+
+# The views that take a file read multipart; every other view reads JSON only (#41).
+UPLOAD_PARSERS = [MultiPartParser, LimitedJSONParser]
 
 
 def _content(upload: UploadedFile[bytes]) -> services.DocumentInput:
@@ -138,6 +151,8 @@ def _shipment(values: dict[str, Any]) -> services.ShipmentInput:
         coolant=Coolant(values["coolant"]),
         coolant_kg=values["coolant_kg"],
         tracking_number=values["tracking_number"],
+        carrier_informed_on=values["carrier_informed_on"],
+        carrier_information=values["carrier_information"],
     )
 
 
@@ -208,6 +223,8 @@ class RequesterViewSet(LabNested):
 # record and end them; nothing is deleted.
 @extend_schema(parameters=[LAB_PARAMETER])
 class PermitViewSet(LabNested):
+    # A permit is created with its document; ending one is JSON (#41).
+    parser_classes = UPLOAD_PARSERS
     action_perms = {
         "list": Perm.VIEW_REQUESTERS,
         "retrieve": Perm.VIEW_REQUESTERS,
@@ -336,13 +353,18 @@ class RequestViewSet(LabNested):
         "retrieve": Perm.VIEW_DISTRIBUTION,
         "create": Perm.MANAGE_DISTRIBUTION,
         "approve": Perm.MANAGE_DISTRIBUTION,
+        "approve_again": Perm.MANAGE_DISTRIBUTION,
         "reject": Perm.MANAGE_DISTRIBUTION,
         "cancel": Perm.MANAGE_DISTRIBUTION,
         "acceptances": Perm.MANAGE_DISTRIBUTION,
+        "depositor_answers": Perm.MANAGE_DISTRIBUTION,
         "ship": Perm.MANAGE_DISTRIBUTION,
         "prepare_shipment": Perm.MANAGE_DISTRIBUTION,
         "confirm_shipment": Perm.MANAGE_DISTRIBUTION,
         "withdraw_shipment": Perm.MANAGE_DISTRIBUTION,
+        "border_notice": Perm.MANAGE_DISTRIBUTION,
+        # Vials and their places: what the lab's vial list needs (#143).
+        "vials": Perm.VIEW_STRAINS,
     }
     filterset_class = RequestFilter
 
@@ -353,7 +375,7 @@ class RequestViewSet(LabNested):
 
     def scoped_queryset(self) -> QuerySet[Any]:
         access = access_of(self.request)
-        if self.action == "list":
+        if self.action in ("list", "vials"):
             return selectors.request_list(access=access, lab=self.lab)
         return selectors.request_detail(access=access, lab=self.lab)
 
@@ -373,10 +395,32 @@ class RequestViewSet(LabNested):
         context = self.get_serializer_context()
         if fresh.status == RequestStatus.SUBMITTED:
             context["findings"] = policy.evaluate(fresh, permit_today()).findings
+        elif fresh.status in (RequestStatus.APPROVED, RequestStatus.AWAITING_CONFIRMATION):
+            # What stands before the shipment: a blocker, or a finding since the approval (#263).
+            evaluation = policy.evaluate(fresh, permit_today())
+            context["findings"] = (*evaluation.blockers, *policy.undecided(evaluation, fresh))
         return Response(RequestDetailOutputSerializer(fresh, context=context).data, status=code)
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return self._answer(self.get_object())  # loaded through request_detail already
+
+    @extend_schema(responses={200: VialOutputSerializer(many=True)})
+    # Every reserved vial in one answer (at most 20 lines of 50), no page and no request filter.
+    @action(
+        detail=True, methods=["get"], url_path="vials", pagination_class=None, filter_backends=[]
+    )
+    def vials(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """The vials reserved for the request with their places, in the order one walk through
+        the storage picks them up (#143). Shown as the lab's vial list shows them: a regulated
+        vial's place is masked for every reader, and a holder of the location grant reveals it
+        through the vial's reveal-location action (ADR 0009)."""
+        target: DistributionRequest = self.get_object()
+        access = access_of(request)
+        rows = walk_order(selectors.reserved_vials(access=access, lab=self.lab, request=target))
+        context = vial_context(
+            self.get_serializer_context(), lab=self.lab, user=access.user, vials=rows
+        )
+        return Response(VialOutputSerializer(rows, many=True, context=context).data)
 
     @extend_schema(
         request=RequestInputSerializer,
@@ -422,6 +466,32 @@ class RequestViewSet(LabNested):
         services.request_approve(access=access_of(request), request=target, reason=values["reason"])
         return self._detail(target)
 
+    # A manager approves an approved request again for the findings since the approval (#263).
+    @extend_schema(
+        request=ReasonInputSerializer,
+        responses={
+            200: RequestDetailOutputSerializer,
+            (400, PROBLEM): INVALID,
+            (403, PROBLEM): OpenApiResponse(
+                ProblemSerializer, "manager_approval_required: only a manager approves again"
+            ),
+            (409, PROBLEM): OpenApiResponse(
+                ProblemSerializer,
+                "wrong_state: the request is not approved; nothing_to_approve_again: every"
+                " finding was decided",
+            ),
+            (422, PROBLEM): RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="approve-again")
+    def approve_again(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        target: DistributionRequest = self.get_object()
+        values = _input(ReasonInputSerializer, self, request)
+        services.request_approve_again(
+            access=access_of(request), request=target, reason=values["reason"]
+        )
+        return self._detail(target)
+
     @extend_schema(
         request=ReasonInputSerializer,
         responses={
@@ -462,7 +532,7 @@ class RequestViewSet(LabNested):
             (409, PROBLEM): STATE,
         },
     )
-    @action(detail=True, methods=["post"], url_path="acceptances")
+    @action(detail=True, methods=["post"], url_path="acceptances", parser_classes=UPLOAD_PARSERS)
     def acceptances(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         target: DistributionRequest = self.get_object()
         values = _input(AcceptanceInputSerializer, self, request)
@@ -478,6 +548,36 @@ class RequestViewSet(LabNested):
                 authorised_signatory=values["authorised_signatory"],
                 accepted_on=values["accepted_on"],
                 document=_content(values["file"]),
+            ),
+        )
+        return self._detail(target, status.HTTP_201_CREATED)
+
+    @extend_schema(
+        request={"multipart/form-data": DepositorAnswerInputSerializer},
+        responses={
+            201: RequestDetailOutputSerializer,
+            (400, PROBLEM): INVALID,
+            (409, PROBLEM): STATE,
+        },
+    )
+    # What the depositor answered for a line whose terms leave the use on request (#144). A no
+    # rejects the request with the answer as the reason.
+    @action(
+        detail=True, methods=["post"], url_path="depositor-answers", parser_classes=UPLOAD_PARSERS
+    )
+    def depositor_answers(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        target: DistributionRequest = self.get_object()
+        values = _input(DepositorAnswerInputSerializer, self, request)
+        upload = values["file"]
+        services.depositor_answer_record(
+            access=access_of(request),
+            request=target,
+            data=services.DepositorAnswerInput(
+                line_id=values["line"].pk,
+                agreed=values["agreed"],
+                answered_on=values["answered_on"],
+                note=values["note"],
+                document=None if upload is None else _content(upload),
             ),
         )
         return self._detail(target, status.HTTP_201_CREATED)
@@ -530,6 +630,29 @@ class RequestViewSet(LabNested):
         values = _input(ConfirmInputSerializer, self, request)
         services.request_confirm_shipment(
             access=access_of(request), request=target, preparation=values["preparation"]
+        )
+        return self._detail(target)
+
+    @extend_schema(
+        request=BorderNoticeInputSerializer,
+        responses={
+            200: RequestDetailOutputSerializer,
+            (400, PROBLEM): INVALID,
+            (409, PROBLEM): STATE,
+            (422, PROBLEM): RULE,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="border-notice")
+    def border_notice(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        target: DistributionRequest = self.get_object()
+        values = _input(BorderNoticeInputSerializer, self, request)
+        border.request_border_notice(
+            access=access_of(request),
+            request=target,
+            kind=values["kind"],
+            notified_on=values["notified_on"],
+            reference=values["reference"],
+            content=values["content"],
         )
         return self._detail(target)
 

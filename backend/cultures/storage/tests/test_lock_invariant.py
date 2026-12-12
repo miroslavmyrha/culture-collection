@@ -15,6 +15,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from cultures.audit.context import AuditContext
+from cultures.labs import services as labs
 from cultures.labs.access import Access, access_for
 from cultures.labs.tests.test_lock_invariant import first, locks, public_services
 from cultures.storage import services
@@ -48,6 +49,12 @@ SCENARIOS: dict[str, Scenario] = {
         lambda: services.unit_set_status(
             access=a, unit=t.box, status=UnitStatus.RETIRED, reason="r"
         )
+    ),
+    "unit_set_workplace": lambda a, t, bt, make: partial(
+        services.unit_set_workplace,
+        access=a,
+        unit=t.freezer,
+        workplace=labs.workplace_create(lab=t.freezer.lab, name="Suite", location="Room 1"),
     ),
 }
 

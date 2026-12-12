@@ -1,13 +1,15 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import { axe, signedInAs, watchCsp } from './support.js'
+import { axe, runId, signedInAs, watchCsp } from './support.js'
 
 // Deposit intake against the real API (seed_e2e: e2e-curator and e2e-viewer in "E2E lab", the
-// depositor "E2E Depositor", MTA STD version 1, no permits). Each run adds deposits and strains:
+// depositor "E2E Depositor", MTA STD version 1, no valid permit). Each run adds deposits and strains:
 // numbers are never reused and nothing is deleted, so the tests find theirs by a name made
-// unique per run. B. subtilis is risk group 1 (LPSN, DSMZ); the permit gate is tried on the
-// invented Testella exempli. It works as the sessions auth.setup.ts signed in.
+// unique per run. B. subtilis 168 is a standard group 1 organism of the collection; the permit gate is tried on the
+// Brucella abortus (a VRAT agent of annex 7 and decree 474/2002 Sb.). It works as the sessions auth.setup.ts signed in.
 
-const RUN = Date.now().toString(36)
+const RUN = runId()
+// #169: what the risk group of a strain accepted here rests on. The seeded lab is test data.
+const BASIS = 'Seeded for the end-to-end tests (invented example).'
 
 async function as(browser: Browser, username: string, width = 1280) {
   const context = await browser.newContext({ storageState: signedInAs(username), viewport: { width, height: width === 320 ? 640 : 900 } })
@@ -17,7 +19,10 @@ async function as(browser: Browser, username: string, width = 1280) {
 
 async function openLab(page: Page) {
   await page.goto('/labs')
-  await page.getByRole('row', { name: /E2E lab/ }).getByRole('link', { name: 'E2E lab' }).click()
+  await page
+    .getByRole('row', { name: /E2E lab/ })
+    .getByRole('link', { name: 'E2E lab' })
+    .click()
   await expect(page.getByRole('heading', { level: 1, name: 'E2E lab' })).toBeVisible()
 }
 
@@ -57,6 +62,12 @@ test('a curator receives, checks and accepts a deposit by keyboard, and finds th
   await expect(form.getByRole('button', { name: 'Add a depositor' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(form.getByRole('textbox', { name: 'Received on' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  // #172: the country it was sent from, required; typing picks it in the native select.
+  const sentFrom = form.getByRole('combobox', { name: 'Sent from' })
+  await expect(sentFrom).toBeFocused()
+  await page.keyboard.type('Czechia')
+  await expect(sentFrom).toHaveValue('CZ')
   await page.keyboard.press('Tab')
   await page.keyboard.type(`B. subtilis e2e ${RUN}`)
   await page.keyboard.press('Tab')
@@ -107,6 +118,10 @@ test('a curator receives, checks and accepts a deposit by keyboard, and finds th
   await page.keyboard.press('Tab')
   await page.keyboard.type('1')
   await expect(accept.getByRole('combobox', { name: 'Risk group' })).toHaveValue('1')
+  // #169: the basis of the group follows it in the form and on Tab, and the accession needs it.
+  await page.keyboard.press('Tab')
+  await expect(accept.getByRole('textbox', { name: 'Risk group basis' })).toBeFocused()
+  await page.keyboard.type(BASIS)
   await accept.getByRole('combobox', { name: 'Country of origin' }).focus()
   await expect(accept.getByRole('combobox', { name: 'Country of origin' })).toHaveValue('CZ') // from the terms
   await accept.getByRole('button', { name: 'Accept and add the strain' }).focus()
@@ -116,15 +131,43 @@ test('a curator receives, checks and accepts a deposit by keyboard, and finds th
   await expect(strainLink).toBeVisible()
   await expect(page.getByRole('heading', { level: 2, name: 'Check and decision' })).toBeFocused()
   const number = (await strainLink.textContent()) ?? ''
+  const depositPath = new URL(page.url()).pathname
   await strainLink.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: number })).toBeVisible()
-  await expect(page.getByText(`B. subtilis e2e ${RUN}`)).toBeVisible()
+  await expect(page.getByText(`B. subtilis e2e ${RUN}`, { exact: true })).toBeVisible()
+  // The strain names the deposit it came from, linked for a curator (#154).
+  await expect(page.getByRole('link', { name: `Deposit B. subtilis e2e ${RUN}`, exact: true })).toHaveAttribute('href', depositPath)
 
   // In the strain list and the deposit list, found by the run's name.
   await page.goto(page.url().replace(/\/strains\/.*$/, `/strains?search=${RUN}`))
   await expect(page.getByRole('row', { name: new RegExp(RUN) }).getByRole('link', { name: number })).toBeVisible()
-  await page.goto(page.url().replace(/\/strains\?.*$/, `/deposits?search=${RUN}&status=accepted`))
+  // The filters for the origin and the depositor (#84): kept in the URL, narrowing the same list.
+  const filters = page.getByRole('form', { name: 'Filter strains' })
+  const mine = page.getByRole('row', { name: new RegExp(RUN) })
+  await filters.getByRole('combobox', { name: 'Country of origin' }).selectOption('DE')
+  await expect(page).toHaveURL(/country=DE/)
+  await expect(page.getByText(/No strain matches these filters/)).toBeVisible()
+  await filters.getByRole('combobox', { name: 'Country of origin' }).selectOption('CZ') // from the terms
+  await expect(page).toHaveURL(/country=CZ/)
+  await expect(mine.getByRole('link', { name: number })).toBeVisible()
+  const depositorFilter = filters.getByRole('combobox', { name: 'Depositor' })
+  await depositorFilter.focus()
+  await page.keyboard.type('E2E')
+  await page.getByRole('option', { name: /E2E Depositor/ }).click()
+  await expect(page).toHaveURL(/depositor=/)
+  await expect(mine.getByRole('link', { name: number })).toBeVisible()
+  await filters.getByRole('searchbox', { name: 'Isolation source' }).fill(`no such source ${RUN}`)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/isolation_source=/)
+  await expect(page.getByText(/No strain matches these filters/)).toBeVisible()
+  await page.reload()
+  await expect(filters.getByRole('combobox', { name: 'Depositor' })).toHaveValue('E2E Depositor, Example University')
+  await expect(filters.getByRole('combobox', { name: 'Country of origin' })).toHaveValue('CZ')
+  await expect(filters.getByRole('searchbox', { name: 'Isolation source' })).toHaveValue(`no such source ${RUN}`)
+  await filters.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page).not.toHaveURL(/depositor=|country=|isolation_source=/)
+  await page.goto(page.url().replace(/\/strains(\?.*)?$/, `/deposits?search=${RUN}&status=accepted`))
   await expect(page.getByRole('row', { name: new RegExp(RUN) })).toContainText(number)
   expect(violations()).toEqual([])
   await close()
@@ -134,16 +177,26 @@ async function receiveAndCheck(page: Page, name: string) {
   // The API through the page's own session: the screens are covered by the test above.
   const deposit = await page.evaluate(async (asReceived) => {
     await fetch('/api/v1/auth/csrf/')
-    const token = decodeURIComponent(/(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? '')
+    const token = decodeURIComponent(/(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? '')
     const lab = location.pathname.split('/')[2] ?? ''
     const headers = { 'Content-Type': 'application/json', 'X-CSRFToken': token }
     const depositors: { results: { public_id: string }[] } = await (await fetch(`/api/v1/labs/${lab}/depositors/?search=E2E`)).json()
-    const uses = ['research_noncommercial', 'research_commercial', 'teaching', 'diagnostics', 'production', 'reference_qc', 'patent_deposit_related', 'redistribution']
+    const uses = [
+      'research_noncommercial',
+      'research_commercial',
+      'teaching',
+      'diagnostics',
+      'production',
+      'reference_qc',
+      'patent_deposit_related',
+      'redistribution',
+    ]
     const body = {
       depositor: depositors.results[0]?.public_id,
-      received_on: new Date().toLocaleDateString('sv'),
+      received_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
       condition: 'intact',
       name_as_received: asReceived,
+      sent_from: 'CZ',
       terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
     }
     const created: { public_id: string } = await (await fetch(`/api/v1/labs/${lab}/deposits/`, { method: 'POST', headers, body: JSON.stringify(body) })).json()
@@ -157,16 +210,24 @@ async function receiveAndCheck(page: Page, name: string) {
 test('a VRAT strain is refused at acceptance while the lab holds no SÚJB permit, and the deposit stays in its check', async ({ browser }) => {
   const { page, close } = await as(browser, 'e2e-curator')
   await openLab(page)
-  await receiveAndCheck(page, `Testella exempli refused ${RUN}`)
+  await receiveAndCheck(page, `Bacillus subtilis refused ${RUN}`)
   const form = page.getByRole('form', { name: 'Accept the deposit' })
-  await form.getByRole('combobox', { name: 'Taxon' }).fill('exempli')
-  await page.getByRole('option', { name: /Testella exempli/ }).click()
+  const taxon = form.getByRole('combobox', { name: 'Taxon' })
+  await taxon.fill('abortus')
+  // #244: a click as the list appeared could land while its popper was still placed, and the
+  // pick was lost (the trace kept "abortus", the form then refused an empty taxon on the client).
+  // The keyboard picks the highlighted result wherever the list is, and the field must show it.
+  await expect(page.getByRole('option', { name: /Brucella abortus/ })).toBeVisible()
+  await taxon.press('ArrowDown')
+  await taxon.press('Enter')
+  await expect(taxon).toHaveValue(/^Brucella abortus/)
   await form.getByRole('textbox', { name: 'Identification method' }).fill('MALDI-TOF MS')
   await form.getByRole('combobox', { name: 'Risk group' }).selectOption('2')
+  await form.getByRole('textbox', { name: 'Risk group basis' }).fill(BASIS)
   await form.getByRole('button', { name: 'Add a restriction' }).click()
   const kind = form.getByRole('group', { name: 'Restriction 1' }).getByRole('combobox', { name: 'Kind' })
   await kind.selectOption('cz_vrat')
-  await form.getByRole('group', { name: 'Restriction 1' }).getByRole('textbox', { name: 'List entry' }).fill('Příloha 1, bod 2')
+  await form.getByRole('group', { name: 'Restriction 1' }).getByRole('textbox', { name: 'List entry' }).fill('annex-1 I.II 2')
   await form.getByRole('button', { name: 'Accept and add the strain' }).click()
   await expect(kind).toHaveAttribute('aria-invalid', 'true')
   await expect(kind).toHaveAccessibleDescription(/no valid SÚJB permit for highly risky agents \(VRAT\)/)
@@ -179,10 +240,10 @@ test('a VRAT strain is refused at acceptance while the lab holds no SÚJB permit
 test('a curator rejects a deposit with a reason: no strain, and the dialog passes axe', async ({ browser }) => {
   const { page, close } = await as(browser, 'e2e-curator')
   await openLab(page)
-  await receiveAndCheck(page, `Testella exempli rejected ${RUN}`)
+  await receiveAndCheck(page, `Bacillus subtilis rejected ${RUN}`)
   const reject = page.getByRole('button', { name: 'Reject the deposit' })
   await reject.click()
-  const dialog = page.getByRole('alertdialog', { name: `Reject Testella exempli rejected ${RUN}?` })
+  const dialog = page.getByRole('alertdialog', { name: `Reject Bacillus subtilis rejected ${RUN}?` })
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
   expect(await axe(page, '[role="alertdialog"]')).toEqual([])
   await dialog.getByRole('textbox', { name: 'Reason' }).fill('Mixed culture on the purity plate.')

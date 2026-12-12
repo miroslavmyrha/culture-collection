@@ -6,6 +6,7 @@ ScopedRelatedField, scoped to the lab in the URL: another lab's id, an unknown
 id and a malformed one give the same error.
 """
 
+from datetime import date
 from typing import Any
 
 from django.db.models import QuerySet
@@ -27,6 +28,9 @@ from cultures.deposits.models import (
     TermsUse,
     Use,
 )
+from cultures.distribution.api.serializers import BorderNoticeOutputSerializer
+from cultures.distribution.models import BorderNotice, BorderNoticeKind
+from cultures.distribution.services import border
 from cultures.labs.access import access_of
 from cultures.labs.models import Lab
 from cultures.strains.api.serializers import COUNTRY_CHOICES, REASON_HELP
@@ -184,6 +188,9 @@ class DepositDetailOutputSerializer(DepositListOutputSerializer):
     condition = serializers.ChoiceField(choices=Condition.choices, read_only=True)
     terms = serializers.SerializerMethodField()
     terms_history = TermsOutputSerializer(many=True, read_only=True)
+    border_notices = serializers.SerializerMethodField()
+    border_due = serializers.SerializerMethodField()
+    gmo_import_open = serializers.SerializerMethodField()
 
     class Meta(DepositListOutputSerializer.Meta):
         fields = (
@@ -193,10 +200,32 @@ class DepositDetailOutputSerializer(DepositListOutputSerializer):
             "depositor_passages",
             "decided_at",
             "rejection_reason",
+            "sent_from",
             "terms",
             "terms_history",
+            "border_notices",
+            "border_due",
+            "gmo_import_open",
         )
         read_only_fields = fields
+
+    @extend_schema_field(BorderNoticeOutputSerializer(many=True))
+    def get_border_notices(self, deposit: Deposit) -> list[dict[str, Any]]:
+        """The notices recorded for this deposit from abroad (#172): to the ministry of a GMO
+        import, to SÚJB of a VRAT or RAT, in the order recorded."""
+        notices = BorderNotice.objects.filter(deposit=deposit).order_by("recorded_at", "pk")
+        return [dict(BorderNoticeOutputSerializer(n).data) for n in notices]
+
+    @extend_schema_field(serializers.DateField(allow_null=True))
+    def get_border_due(self, deposit: Deposit) -> date | None:
+        """The last day of the notice to SÚJB the deposit owes now (#172), or null."""
+        return border.deposit_due(deposit)
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_gmo_import_open(self, deposit: Deposit) -> bool:
+        """Whether a notice to the ministry of a GMO import may be recorded now: a deposit from
+        abroad, not decided, without one (its acceptance as a GMO asks it, #172)."""
+        return border.gmo_import_open(deposit)
 
     @extend_schema_field(TermsOutputSerializer)
     def get_terms(self, deposit: Deposit) -> dict[str, Any]:
@@ -247,7 +276,26 @@ class DepositReceiveInputSerializer(serializers.Serializer[None]):
     depositor_passages = serializers.IntegerField(
         min_value=0, max_value=10_000, required=False, allow_null=True, default=None
     )
+    # #172: the country the material was sent from, the Czech Republic too. Required: an empty
+    # one reaches the service, which refuses it with the field's words.
+    sent_from = serializers.ChoiceField(
+        choices=COUNTRY_CHOICES, required=False, allow_blank=True, default=""
+    )
     terms = TermsInputSerializer()
+
+
+class DepositBorderNoticeInputSerializer(serializers.Serializer[None]):
+    """A notice of this deposit from abroad (#172): to SÚJB after a VRAT or RAT entered, or to
+    the ministry of a GMO import with what it said."""
+
+    kind = serializers.ChoiceField(
+        choices=[BorderNoticeKind.SUJB_IMPORT, BorderNoticeKind.MINISTRY_GMO_IMPORT],
+        required=False,
+        default=BorderNoticeKind.SUJB_IMPORT,
+    )
+    notified_on = serializers.DateField()
+    reference = serializers.CharField(max_length=100)
+    content = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
 
 
 class TermsReplaceInputSerializer(serializers.Serializer[None]):
@@ -257,3 +305,44 @@ class TermsReplaceInputSerializer(serializers.Serializer[None]):
 
 class RejectInputSerializer(serializers.Serializer[None]):
     reason = serializers.CharField(max_length=2000, help_text=REASON_HELP)
+
+
+# Catalogue import (#70).
+
+
+class CatalogueCheckInputSerializer(serializers.Serializer[None]):
+    file = serializers.FileField(
+        allow_empty_file=False, help_text="CSV UTF-8 in the template's columns."
+    )
+
+
+class CatalogueImportInputSerializer(serializers.Serializer[None]):
+    file = serializers.FileField(
+        allow_empty_file=False, help_text="The file the check returned the hash of."
+    )
+    sha256 = serializers.RegexField(r"^[0-9a-f]{64}$", help_text="The SHA-256 the check returned.")
+    reason = serializers.CharField(max_length=2000, help_text=REASON_HELP)
+
+
+class CatalogueRowErrorSerializer(serializers.Serializer[Any]):
+    row = serializers.IntegerField(help_text="The line of the file, the header being line 1.")
+    column = serializers.CharField(
+        help_text="The column, empty when the row as a whole is refused."
+    )
+    message = serializers.CharField()
+
+
+class CatalogueCheckOutputSerializer(serializers.Serializer[Any]):
+    sha256 = serializers.CharField()
+    rows = serializers.IntegerField()
+    row_errors = CatalogueRowErrorSerializer(many=True, source="errors")
+
+
+class CatalogueStrainSerializer(serializers.ModelSerializer[Strain]):
+    class Meta:
+        model = Strain
+        fields = ["public_id", "accession_number", "former_number"]
+
+
+class CatalogueImportOutputSerializer(serializers.Serializer[Any]):
+    strains = CatalogueStrainSerializer(many=True)

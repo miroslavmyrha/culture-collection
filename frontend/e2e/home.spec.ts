@@ -1,16 +1,20 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import { axe, signedInAs, watchCsp } from './support.js'
+import { axe, runId, signedInAs, watchCsp } from './support.js'
 
 // Home (#69) against the real API (seed_e2e: e2e-curator and e2e-viewer in "E2E lab", the
 // depositor "E2E Depositor"). The curator's test receives a deposit through the API with a name
 // unique to the run, follows it from Home, and rejects it at the end, so nothing it made keeps
 // waiting for the next run. The viewer's test changes nothing.
 
-const RUN = Date.now().toString(36)
+const RUN = runId()
 
 async function as(browser: Browser, username: string, options: { width?: number; colorScheme?: 'light' | 'dark' } = {}) {
   const width = options.width ?? 1280
-  const context = await browser.newContext({ storageState: signedInAs(username), viewport: { width, height: width === 320 ? 640 : 900 }, colorScheme: options.colorScheme ?? 'light' })
+  const context = await browser.newContext({
+    storageState: signedInAs(username),
+    viewport: { width, height: width === 320 ? 640 : 900 },
+    colorScheme: options.colorScheme ?? 'light',
+  })
   const page = await context.newPage()
   return { page, close: () => context.close() }
 }
@@ -22,8 +26,11 @@ async function call(page: Page, path: string, body?: Row): Promise<Row> {
   const answer = await page.evaluate(
     async ([url, payload]) => {
       await fetch('/api/v1/auth/csrf/')
-      const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
-      const init: RequestInit = payload === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(token) }, body: JSON.stringify(payload) }
+      const token = /(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
+      const init: RequestInit =
+        payload === undefined
+          ? {}
+          : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(token) }, body: JSON.stringify(payload) }
       const response = await fetch(url, init)
       return { status: response.status, text: await response.text() }
     },
@@ -39,19 +46,37 @@ const results = (json: Row): Row[] => {
   const list: unknown = json.results
   return Array.isArray(list) ? list.filter(isRow) : []
 }
-const USES = ['research_noncommercial', 'research_commercial', 'teaching', 'diagnostics', 'production', 'reference_qc', 'patent_deposit_related', 'redistribution']
+const USES = [
+  'research_noncommercial',
+  'research_commercial',
+  'teaching',
+  'diagnostics',
+  'production',
+  'reference_qc',
+  'patent_deposit_related',
+  'redistribution',
+]
 
 /** A deposit received today in the seeded lab, as the page's user: its lab and id. */
 async function receive(page: Page, name: string) {
   const lab = String(results(await call(page, '/api/v1/labs/?limit=200')).find((row) => row.name === 'E2E lab')?.public_id)
   const depositor = results(await call(page, `/api/v1/labs/${lab}/depositors/?search=E2E`))[0]
   const terms = { mta: null, abs_scope: 'not_in_scope', country_of_origin: 'CZ', uses: USES.map((use) => ({ use, decision: 'permit' })) }
-  const body = { depositor: depositor?.public_id, received_on: new Date().toLocaleDateString('sv'), condition: 'intact', name_as_received: name, terms }
+  const body = {
+    depositor: depositor?.public_id,
+    received_on: new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' }),
+    condition: 'intact',
+    name_as_received: name,
+    sent_from: 'CZ',
+    terms,
+  }
   const deposit = await call(page, `/api/v1/labs/${lab}/deposits/`, body)
   return { lab, id: String(deposit.public_id) }
 }
 
-test('a curator finds a waiting deposit on Home and follows it to the deposit, by keyboard; Home passes axe in both schemes and fits 320 px', async ({ browser }) => {
+test('a curator finds a waiting deposit on Home and follows it to the deposit, by keyboard; Home passes axe in both schemes and fits 320 px', async ({
+  browser,
+}) => {
   const { page, close } = await as(browser, 'e2e-curator')
   const violations = await watchCsp(page)
   await page.goto('/')
@@ -73,7 +98,10 @@ test('a curator finds a waiting deposit on Home and follows it to the deposit, b
   // The lab tabs count it among the deposits to check.
   await expect(page.getByRole('navigation', { name: 'Lab sections' }).getByRole('link', { name: /^Deposits, \d+ to check$/ })).toBeVisible()
 
-  for (const [width, colorScheme] of [[1280, 'dark'], [320, 'light']] as const) {
+  for (const [width, colorScheme] of [
+    [1280, 'dark'],
+    [320, 'light'],
+  ] as const) {
     const other = await as(browser, 'e2e-curator', { width, colorScheme })
     await other.page.goto('/')
     await expect(other.page.getByRole('region', { name: /^Deposits received/ }).getByRole('link', { name })).toBeVisible()

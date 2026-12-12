@@ -15,10 +15,13 @@ from typing import Any
 from cultures.audit.context import AuditContext, audit_context
 from cultures.audit.models import AuditEvent, Channel, RowChange
 from cultures.biosafety.policy import PERMIT_TIME_ZONE, permit_today
-from cultures.deposits.models import Contact, Use
+from cultures.deposits.models import Contact, Decision, Use
+from cultures.deposits.tests.support import ALL_PERMITTED
 from cultures.distribution import services
 from cultures.distribution.models import (
+    NAMES_AGENTS,
     ClassificationBasis,
+    DepositorAnswer,
     DistributionRequest,
     Document,
     LegalForm,
@@ -97,11 +100,16 @@ def permit_input(
         "document": services.DocumentInput(PDF),
         **changes,
     }
-    if kind in (PermitKind.SUJB_VRAT, PermitKind.SUJB_EXCEPTION, PermitKind.PLANT_HEALTH_LOA):
+    if kind in NAMES_AGENTS:
         values.setdefault("covers", "Mockia vulgaris")
     if kind == PermitKind.PLANT_HEALTH_LOA:
         values.setdefault("quantity_allowed", 10)
         values.setdefault("sendings_allowed", 2)
+        values.setdefault("issuer", "ÚKZÚZ")
+        # Endorsed by the state of origin (Art. 6(2)): without it nothing goes out (#173).
+        values.setdefault("endorsement_reference", "ÚKZÚZ/DEV/E/1 (invented example)")
+        values.setdefault("endorsed_on", date(2026, 1, 2))
+    if kind == PermitKind.PLANT_HEALTH_ISOLATION:
         values.setdefault("issuer", "ÚKZÚZ")
     if kind == PermitKind.GMO_CONTAINED_USE:
         values.setdefault("gmo_category", 2)
@@ -167,6 +175,32 @@ def accept_mtas(actor: User, request: DistributionRequest, **changes: Any) -> li
     return accepted
 
 
+# Terms that leave commercial research on request to the depositor (#144), every other use
+# permitted: what seed_dev's soil isolate DEP-1 has.
+ON_REQUEST_USES = tuple(
+    (use, Decision.ON_REQUEST if use == Use.RESEARCH_COMMERCIAL else decision)
+    for use, decision in ALL_PERMITTED
+)
+
+
+def answer(
+    actor: User, request: DistributionRequest, *, agreed: bool = True, **changes: Any
+) -> DepositorAnswer:
+    """The depositor's answer for the request's first line, with a file and a note."""
+    values: dict[str, Any] = {
+        "line_id": request.lines.order_by("pk").first().pk,  # type: ignore[union-attr]
+        "agreed": agreed,
+        "answered_on": date(2026, 10, 2),
+        "note": "The depositor's e-mail of the same day.",
+        "document": services.DocumentInput(PDF),
+        **changes,
+    }
+    with as_actor(actor):
+        return services.depositor_answer_record(
+            access=access_for(actor), request=request, data=services.DepositorAnswerInput(**values)
+        )
+
+
 def approve(actor: User, request: DistributionRequest, reason: str = "") -> DistributionRequest:
     with as_actor(actor):
         return services.request_approve(access=access_for(actor), request=request, reason=reason)
@@ -181,6 +215,9 @@ def shipment_input(**changes: Any) -> services.ShipmentInput:
         "responsible": services.ContactInput("Jan Odpovědný", phone="+420 555 000 111"),
         "carrier": "Example Courier (invented example)",
         "tracking_number": "EX123456789CZ",
+        # #172: kept only for a VRAT line, which asks them (act 281/2002 Sb., § 13 i)).
+        "carrier_informed_on": date(2020, 1, 2),
+        "carrier_information": "The courier signed the handling sheet (invented example).",
         **changes,
     }
     return services.ShipmentInput(**values)
@@ -255,6 +292,7 @@ TABLES = (
     RequestLine,
     LinePermit,
     MtaAcceptance,
+    DepositorAnswer,
     VialReservation,
     Vial,
     Shipment,

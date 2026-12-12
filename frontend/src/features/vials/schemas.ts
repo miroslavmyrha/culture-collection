@@ -1,5 +1,7 @@
 import { z } from 'zod'
+import { addIssues, type Rule } from '@/lib/rules'
 import type { components } from '@/api/schema'
+import { today } from '@/lib/dates'
 
 type Schemas = components['schemas']
 export type Passage = Schemas['PassageOutput']
@@ -22,6 +24,8 @@ export type CheckStage = Schemas['CheckStage']
 export type CheckMethod = Schemas['CheckMethod']
 export type CheckResult = Schemas['CheckResult']
 export type CheckUnit = Schemas['CheckUnit']
+export type Destruction = Schemas['DestructionOutput']
+export type DestructionMethod = Schemas['DestructionMethod']
 
 /**
  * The Material tab's URL (#72): a page of the strain's vials, of all batches or of one. A
@@ -71,14 +75,31 @@ export const VIAL_STATUS_LABELS: Record<VialStatus, string> = {
 
 /**
  * The states a person may set from each state (ADR 0008, D7, without reservation and dispatch,
- * which distribution records). The server checks the same edges; this only offers them.
+ * which distribution records, and without destroyed, which only a destruction record sets, #160).
+ * The server checks the same edges; this only offers them.
  */
 export const NEXT_STATES: Record<VialStatus, ManualStatus[]> = {
   available: ['quarantined', 'to_destroy', 'consumed', 'lost', 'entered_in_error'],
   reserved: ['to_destroy'],
   quarantined: ['available', 'to_destroy'],
-  to_destroy: ['destroyed'],
+  to_destroy: [],
   lost: ['available'],
+  consumed: [],
+  destroyed: [],
+  distributed: [],
+  entered_in_error: [],
+}
+/**
+ * The same for a vial whose strain was deaccessioned with its material destroyed (#150, ADR 0008
+ * amendment of 2026-10-31): no state the collection holds for use, and a found vial goes to
+ * destruction. The server checks the same edges (lineage.models.EDGES_MATERIAL_DESTROYED).
+ */
+export const NEXT_STATES_MATERIAL_DESTROYED: Record<VialStatus, ManualStatus[]> = {
+  available: ['to_destroy', 'consumed', 'lost', 'entered_in_error'],
+  reserved: ['to_destroy'],
+  quarantined: ['to_destroy'],
+  to_destroy: [],
+  lost: ['to_destroy'],
   consumed: [],
   destroyed: [],
   distributed: [],
@@ -87,9 +108,40 @@ export const NEXT_STATES: Record<VialStatus, ManualStatus[]> = {
 /** A vial in one of these is in no box. */
 export const OUT_OF_A_BOX: readonly VialStatus[] = ['consumed', 'destroyed', 'distributed', 'entered_in_error', 'lost']
 
-export const nextStates = (vial: Vial): ManualStatus[] =>
-  // Entered in error only while the state never changed (the server says so too).
-  NEXT_STATES[vial.status].filter((s) => s !== 'entered_in_error' || vial.status_changed_at === null)
+/** The final uses that keep a deaccessioned strain's material (strains.models.KEEPS_MATERIAL). */
+const KEEPS_MATERIAL: readonly string[] = ['collection', 'storage']
+
+/**
+ * The strain was deaccessioned and its material destroyed: every final use but collection and
+ * storage, and none (lineage.models.material_destroyed).
+ */
+export const strainMaterialDestroyed = (strain: { status: Schemas['StrainStatus']; deaccession: { final_use: string } | null }): boolean =>
+  strain.status === 'deaccessioned' && !KEEPS_MATERIAL.includes(strain.deaccession?.final_use ?? '')
+
+export const nextStates = (vial: Vial, materialDestroyed: boolean): ManualStatus[] =>
+  (materialDestroyed ? NEXT_STATES_MATERIAL_DESTROYED : NEXT_STATES)[vial.status].filter(
+    // Entered in error only while the state never changed (the server says so too).
+    (s) => s !== 'entered_in_error' || vial.status_changed_at === null,
+  )
+
+/** What the state dialog says when To destroy is offered (#160). */
+export const DESTROYED_BY_RECORD = 'A vial marked to destroy is destroyed with a destruction record, in the Destruction section of this tab.'
+
+/**
+ * Act 281/2002 Sb., § 5(5) (#159): whoever finds a loss of a highly risky (VRAT) or risky (RAT)
+ * agent reports it to the police. A strain with an active restriction of these kinds owes it for
+ * a lost vial (lineage.models.LOSS_REPORTED_KINDS); the server decides which loss owes one.
+ */
+const LOSS_REPORTED_KINDS: readonly string[] = ['cz_vrat', 'cz_rat']
+export const lossMustBeReported = (strain: { restrictions: readonly { kind: string }[] }): boolean =>
+  strain.restrictions.some((r) => LOSS_REPORTED_KINDS.includes(r.kind))
+
+/** What the state dialog says when Lost is chosen for such a vial. */
+export const LOSS_DUTY =
+  "Its strain is a highly risky or risky agent: whoever finds the loss reports it to the Police of the Czech Republic without undue delay (Act 281/2002 Sb., § 5(5)). Home lists the loss for the lab's managers until they record the report."
+
+/** Managers record that a loss was reported (distribution.approve_regulated). The server decides; this only hides. */
+export const canRecordLossReport = (role: Role | undefined): boolean => role === 'manager'
 
 /** D6: rows as letters, columns as numbers, both from 1. */
 export const rowLabel = (row: number) => String.fromCodePoint(64 + row)
@@ -121,8 +173,8 @@ export function passageTree(passages: readonly Passage[]): PassageNode[] {
   return roots
 }
 
-/** A box with the names of the units above it, for a select. */
-export type BoxChoice = { public_id: string; label: string; rows: number; cols: number }
+/** A box with the names of the units above it, for a select, and how many of its positions hold no vial. */
+export type BoxChoice = { public_id: string; label: string; rows: number; cols: number; free: number }
 
 /** The active boxes of a lab's tree, each named by its path ("Freezer A / Rack 1 / Box 1"). */
 export function boxChoices(units: readonly Unit[]): BoxChoice[] {
@@ -133,15 +185,17 @@ export function boxChoices(units: readonly Unit[]): BoxChoice[] {
   }
   return units
     .filter((u) => u.kind === 'box' && u.path_active && u.rows !== null && u.cols !== null)
-    .map((u) => ({ public_id: u.public_id, label: path(u).join(' / '), rows: u.rows ?? 0, cols: u.cols ?? 0 }))
+    .map((u) => ({ public_id: u.public_id, label: path(u).join(' / '), rows: u.rows ?? 0, cols: u.cols ?? 0, free: u.counts.free_positions }))
 }
+
+/** A box as a select offers it (#80): "Freezer A / Rack 1 / Box 1, 76 free". The path comes first, so typing it picks the box. */
+export const boxOption = (b: BoxChoice) => ({ value: b.public_id, label: `${b.label}, ${b.free} free` })
 
 export const locationText = (l: Location) => `${l.path.join(' / ')}, ${l.label}`
 
 // Forms. Limits mirror the backend; the server still decides and its errors map back.
 const required = (message: string) => z.string().trim().min(1, message)
 export const reasonSchema = required('Say why').max(2000, 'Use at most 2000 characters')
-const today = () => new Date().toLocaleDateString('sv')
 
 export const preserveSchema = z.object({
   passage: required('Choose the passage'),
@@ -157,6 +211,8 @@ export const preserveSchema = z.object({
     .transform(Number)
     .refine((n) => n >= 1 && n <= 200, 'A batch has 1 to 200 vials'),
   box: z.string(),
+  // #170: the lab stays within a quantity of its permit the app does not measure.
+  within_permit: z.boolean(),
 })
 export type PreserveForm = z.input<typeof preserveSchema>
 export type PreserveValues = z.output<typeof preserveSchema>
@@ -168,6 +224,7 @@ export const emptyPreserve = (passage = ''): PreserveForm => ({
   preserved_on: today(),
   vial_count: '',
   box: '',
+  within_permit: false,
 })
 
 const position = (message: string) => z.string().regex(/^\d+$/, message).transform(Number)
@@ -180,10 +237,36 @@ export type PlaceForm = z.input<typeof placeSchema>
 export type PlaceValues = z.output<typeof placeSchema>
 
 export const statusSchema = z.object({
-  status: z.enum(['available', 'consumed', 'quarantined', 'to_destroy', 'destroyed', 'lost', 'entered_in_error'], 'Choose the new state'),
+  status: z.enum(['available', 'consumed', 'quarantined', 'to_destroy', 'lost', 'entered_in_error'], 'Choose the new state'),
   reason: reasonSchema,
 })
 export type StatusForm = z.input<typeof statusSchema>
+
+/** The report of a loss to the police (#159): the day, the police reference, why. */
+export const lossReportSchema = z.object({
+  reported_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
+  reference: required('Give the reference the police gave the report').max(100, 'Use at most 100 characters'),
+  reason: reasonSchema,
+})
+export type LossReportForm = z.input<typeof lossReportSchema>
+
+/** A new report: reported today, unless the person says another day. */
+export const emptyLossReport = (): LossReportForm => ({ reported_on: today(), reference: '', reason: '' })
+
+/** Who is told of an escape (#184): SÚJB for a VRAT, ÚKZÚZ for a quarantine pest. */
+export type EscapeAuthority = components['schemas']['Issuer']
+export const AUTHORITY_NAMES: Record<EscapeAuthority, string> = { sujb: 'SÚJB', ukzuz: 'ÚKZÚZ' }
+
+/** The notice of an escape a lost vial owes (#184): the day it went and the authority's reference. */
+export const escapeNoticeSchema = z.object({
+  notified_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
+  reference: required('Give the reference the authority gave the notice').max(100, 'Use at most 100 characters'),
+  reason: reasonSchema,
+})
+export type EscapeNoticeForm = z.input<typeof escapeNoticeSchema>
+
+/** A new notice: made today, unless the person says another day. */
+export const emptyEscapeNotice = (): EscapeNoticeForm => ({ notified_on: today(), reference: '', reason: '' })
 
 /** What the scanner sends or a person types to find a vial: its barcode or its label. */
 export const findSchema = z.object({ code: required('Scan or type the label or barcode').max(200, 'Use at most 200 characters') })
@@ -260,27 +343,35 @@ export const formatValue = (value: string) => (value.includes('.') ? value.repla
 
 const NUMBER = /^\d+(\.\d{1,4})?([eE]\d{1,2})?$/
 
-export const checkSchema = z
-  .object({
-    kind: z.enum(['identity', 'purity', 'viability'], 'Choose the kind'),
-    stage: z.enum(['after_preservation', 'periodic', 'before_dispatch'], 'Choose the stage'),
-    checked_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
-    method: z.enum(['morphology', 'biochemical', 'maldi_tof', 'sequencing', 'streak_plate', 'microscopy', 'growth', 'plate_count', 'live_dead_stain', 'other'], 'Choose the method'),
-    method_detail: z.string().trim().max(200, 'Use at most 200 characters'),
-    result: z.enum(['pass', 'reduced', 'fail'], 'Choose the result'),
-    value: z.string().trim().refine((v) => v === '' || NUMBER.test(v), 'Enter a number, as 12.5 or 2.1e8'),
-    unit: z.enum(['', 'cfu_per_ml', 'percent']),
-    vial: z.string(),
-    note: z.string().trim().max(2000, 'Use at most 2000 characters'),
-  })
-  .superRefine((form, ctx) => {
-    if (!METHODS_BY_KIND[form.kind].includes(form.method)) ctx.addIssue({ code: 'custom', path: ['method'], message: 'Choose a method of this kind' })
-    if (form.method === 'other' && form.method_detail === '') ctx.addIssue({ code: 'custom', path: ['method_detail'], message: 'Describe the method' })
-    if (form.value !== '' && form.unit === '') ctx.addIssue({ code: 'custom', path: ['unit'], message: 'Choose the unit of the value' })
-    if (form.value === '' && form.unit !== '') ctx.addIssue({ code: 'custom', path: ['value'], message: 'Enter the value, or no unit' })
-    if (form.unit === 'percent' && NUMBER.test(form.value) && Number(form.value) > 100) ctx.addIssue({ code: 'custom', path: ['value'], message: 'A percentage is at most 100' })
-    if (form.result === 'reduced' && form.note === '') ctx.addIssue({ code: 'custom', path: ['note'], message: 'Say what was reduced' })
-  })
+const checkFields = z.object({
+  kind: z.enum(['identity', 'purity', 'viability'], 'Choose the kind'),
+  stage: z.enum(['after_preservation', 'periodic', 'before_dispatch'], 'Choose the stage'),
+  checked_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
+  method: z.enum(
+    ['morphology', 'biochemical', 'maldi_tof', 'sequencing', 'streak_plate', 'microscopy', 'growth', 'plate_count', 'live_dead_stain', 'other'],
+    'Choose the method',
+  ),
+  method_detail: z.string().trim().max(200, 'Use at most 200 characters'),
+  result: z.enum(['pass', 'reduced', 'fail'], 'Choose the result'),
+  value: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || NUMBER.test(v), 'Enter a number, as 12.5 or 2.1e8'),
+  unit: z.enum(['', 'cfu_per_ml', 'percent']),
+  vial: z.string(),
+  note: z.string().trim().max(2000, 'Use at most 2000 characters'),
+})
+
+const CHECK_RULES: readonly Rule<z.output<typeof checkFields>>[] = [
+  [(f) => !METHODS_BY_KIND[f.kind].includes(f.method), 'method', 'Choose a method of this kind'],
+  [(f) => f.method === 'other' && f.method_detail === '', 'method_detail', 'Describe the method'],
+  [(f) => f.value !== '' && f.unit === '', 'unit', 'Choose the unit of the value'],
+  [(f) => f.value === '' && f.unit !== '', 'value', 'Enter the value, or no unit'],
+  [(f) => f.unit === 'percent' && NUMBER.test(f.value) && Number(f.value) > 100, 'value', 'A percentage is at most 100'],
+  [(f) => f.result === 'reduced' && f.note === '', 'note', 'Say what was reduced'],
+]
+
+export const checkSchema = checkFields.superRefine((form, ctx) => addIssues(CHECK_RULES, form, ctx))
 export type CheckForm = z.input<typeof checkSchema>
 export type CheckValues = z.output<typeof checkSchema>
 
@@ -305,3 +396,100 @@ export function emptyCheck(batch: Batch): CheckForm {
 /** A release, a hold or a check entered in error: why, in a sentence. */
 export const decisionSchema = z.object({ reason: reasonSchema })
 export type DecisionForm = z.input<typeof decisionSchema>
+
+// The destruction record (#160). One record per strain per destruction; what it asks depends on
+// the strain's active restriction kinds (lineage.services.destructions.Required, decisions of the
+// destruction study). The server checks every rule again; this only asks for the fields.
+export const DESTRUCTION_METHOD_LABELS: Record<DestructionMethod, string> = {
+  autoclave: 'Autoclaving',
+  chemical: 'Chemical inactivation',
+  incineration: 'Incineration',
+  other: 'Other',
+}
+
+export type DestructionRules = {
+  /** A manager other than the recorder confirms it, and the vials go then (ADR 0009). */
+  confirmation: boolean
+  /** How the inactivation was verified. */
+  verification: boolean
+  /** A VRAT: the member present at the destruction. */
+  witness: boolean
+  /** A VRAT or RAT goes to an outside firm only inactivated in the lab (act 281/2002 Sb., § 13 h), § 17a). */
+  inactivatedBeforeHandover: boolean
+  /** A quarantine pest: the method its permit declares. */
+  declaredMethod: boolean
+}
+
+/** The rules of a strain with these active restriction kinds: the union of the kinds' rules. */
+export function destructionRules(kinds: readonly string[]): DestructionRules {
+  const regulated = kinds.length > 0
+  return {
+    confirmation: regulated,
+    verification: regulated,
+    witness: kinds.includes('cz_vrat'),
+    inactivatedBeforeHandover: kinds.includes('cz_vrat') || kinds.includes('cz_rat'),
+    declaredMethod: kinds.includes('quarantine_pest'),
+  }
+}
+
+/** Managers confirm a regulated strain's destruction (vials.confirm_destruction). The server decides; this only hides. */
+export const canConfirmDestruction = (role: Role | undefined): boolean => role === 'manager'
+
+const optionalText = (max: number) => z.string().trim().max(max, `Use at most ${max} characters`)
+
+const destructionFields = z.object({
+  vials: z.array(z.string()).min(1, 'Choose at least one vial'),
+  destroyed_on: z.iso.date('Enter a date as YYYY-MM-DD').refine((d) => d <= today(), 'This date is in the future'),
+  method: z.enum(['autoclave', 'chemical', 'incineration', 'other'], 'Choose how it was destroyed'),
+  method_detail: optionalText(200),
+  verification: optionalText(500),
+  outside: z.boolean(),
+  contractor: optionalText(200),
+  handover_document: optionalText(100),
+  inactivated_in_lab: z.boolean(),
+  run: optionalText(100),
+  witness: z.string(),
+  reason: reasonSchema,
+})
+
+const destructionIssues = (rules: DestructionRules): readonly Rule<z.output<typeof destructionFields>>[] => [
+  [(v) => v.method === 'other' && v.method_detail === '', 'method_detail', 'Describe the method'],
+  [(v) => rules.verification && v.verification === '', 'verification', 'Say how the inactivation was verified'],
+  [(v) => rules.witness && v.witness === '', 'witness', 'Choose the member who witnessed it'],
+  [(v) => v.outside && v.contractor === '', 'contractor', 'Name the firm'],
+  [(v) => v.outside && v.handover_document === '', 'handover_document', 'Give the number of the handover document'],
+  [
+    (v) => v.outside && rules.inactivatedBeforeHandover && !v.inactivated_in_lab,
+    'inactivated_in_lab',
+    'A highly risky or risky agent (VRAT, RAT) is inactivated in the lab before a firm takes it',
+  ],
+]
+
+export const destructionSchema = (rules: DestructionRules) => destructionFields.superRefine((v, ctx) => addIssues(destructionIssues(rules), v, ctx))
+export type DestructionForm = z.input<ReturnType<typeof destructionSchema>>
+export type DestructionValues = z.output<ReturnType<typeof destructionSchema>>
+
+export const emptyDestruction = (): DestructionForm => ({
+  vials: [],
+  destroyed_on: today(),
+  method: 'autoclave',
+  method_detail: '',
+  verification: '',
+  outside: false,
+  contractor: '',
+  handover_document: '',
+  inactivated_in_lab: true,
+  run: '',
+  witness: '',
+  reason: '',
+})
+
+/** What a record's row says of where it stands. */
+export function destructionState(d: Destruction): string {
+  // People by the names the record keeps (#351), their usernames when none was recorded.
+  const recorder = d.recorded_by_name || d.recorded_by
+  if (d.status === 'entered_in_error') return `Entered in error by ${d.entered_in_error_by_name || (d.entered_in_error_by ?? '')}: ${d.error_reason}`
+  if (d.awaits_confirmation) return `Waits for a manager other than ${recorder} to confirm`
+  if (d.confirmed_by) return `Destroyed. Recorded by ${recorder}, confirmed by ${d.confirmed_by_name || d.confirmed_by}`
+  return `Destroyed. Recorded by ${recorder}`
+}

@@ -1,5 +1,6 @@
 """seed_e2e: the data Playwright signs in with, the same locally and in CI."""
 
+from datetime import date
 from io import StringIO
 
 import pytest
@@ -10,6 +11,8 @@ from django.test import override_settings
 
 from cultures.audit.context import audit_context
 from cultures.audit.models import ActorKind, AuditEvent, Channel, RowChange
+from cultures.biosafety.models import LabAuthorisation
+from cultures.biosafety.policy import permit_today, valid_on
 from cultures.deposits.models import Deposit, MtaTemplate
 from cultures.distribution import services as distribution
 from cultures.distribution.models import DistributionRequest, Requester
@@ -19,10 +22,12 @@ from cultures.labs.management.commands.seed_e2e import (
     CURATOR,
     INSTITUTE,
     LAB_CODE,
+    OTHER_DEPUTY,
     OTHER_LAB_CODE,
     OTHER_MANAGER,
     OUTSIDER,
     READY_TO_PREPARE,
+    SOLO_LAB_CODE,
     TECHNICIAN,
     UNNOTIFIED,
     VIEWER,
@@ -56,18 +61,28 @@ def test_it_creates_the_user_the_lab_and_the_manager_membership() -> None:
     assert seed() == (
         "e2e-user manages E2E lab; e2e-curator, e2e-technician and e2e-viewer are its curator,"
         " technician and viewer;"
-        " e2e-colleague is in no lab; 10 taxa; a depositor, MTA STD and one accepted deposit;"
+        " e2e-colleague is in no lab; an ended permit; 11 taxa; a depositor, MTA STD and two"
+        " accepted deposits;"
         " 2 box types; E2E freezer > Rack 1 > Box 1; a regulated strain with two vials in"
         " Box R, revealed by e2e-user; a released batch of the seeded strain; two strains that"
         " may go out, two requesters and five requests, two approved, one of them regulated and"
         " approved by e2e-manager, who is in no lab; e2e-outsider views E2E other lab, which"
-        " e2e-other-manager manages\n"
+        " e2e-other-manager and e2e-other-deputy manage; e2e-user is the one member of E2E solo"
+        " lab, which holds a VRAT permit for one agent and a depositor\n"
     )
     user = User.objects.get(username="e2e-user")
     lab = Lab.objects.get(code=LAB_CODE)
     assert user.check_password(PASSWORD)
-    assert Membership.objects.get(user=user).lab == lab
-    assert Membership.objects.get(user=user).role == Role.MANAGER
+    assert Membership.objects.get(user=user, lab=lab).role == Role.MANAGER
+    # E2E solo lab: the e2e user, its manager, alone (#267).
+    solo = Lab.objects.get(code=SOLO_LAB_CODE)
+    assert list(solo.memberships.values_list("user__username", "role")) == [
+        ("e2e-user", Role.MANAGER)
+    ]
+    assert sorted(Membership.objects.filter(user=user).values_list("lab__code", flat=True)) == [
+        "E2E",
+        "E2S",
+    ]
     colleague = User.objects.get(username=COLLEAGUE)
     assert (colleague.is_active, colleague.has_usable_password()) == (True, False)
     assert not Membership.objects.filter(user=colleague).exists()
@@ -85,19 +100,20 @@ def test_it_creates_the_user_the_lab_and_the_manager_membership() -> None:
     assert approver.is_active
     assert approver.check_password(PASSWORD)
     assert not Membership.objects.filter(user=approver).exists()
-    # A viewer of another lab only, for the search test (#76), and that lab's manager, who
-    # never signs in.
+    # A viewer of another lab only, for the search test (#76), and that lab's two managers, who
+    # reset e2e-key in security-key.spec.ts (#176).
     other = Lab.objects.get(code=OTHER_LAB_CODE)
     outsider = User.objects.get(username=OUTSIDER)
     assert outsider.check_password(PASSWORD)
     assert [(m.lab, m.role) for m in Membership.objects.filter(user=outsider)] == [
         (other, Role.VIEWER)
     ]
-    other_manager = User.objects.get(username=OTHER_MANAGER)
-    assert not other_manager.has_usable_password()
-    assert [(m.lab, m.role) for m in Membership.objects.filter(user=other_manager)] == [
-        (other, Role.MANAGER)
-    ]
+    for name in (OTHER_MANAGER, OTHER_DEPUTY):
+        manager = User.objects.get(username=name)
+        assert manager.check_password(PASSWORD)
+        assert [(m.lab, m.role) for m in Membership.objects.filter(user=manager)] == [
+            (other, Role.MANAGER)
+        ]
     synonyms = dict(Taxon.objects.filter(status="synonym").values_list("name", "accepted__name"))
     assert synonyms == {"Vibrio subtilis": "Bacillus subtilis", "Bacillus coli": "Escherichia coli"}
     assert Taxon.objects.get(name="Bacillus subtilis").parent == Taxon.objects.get(name="Bacillus")
@@ -120,10 +136,10 @@ def test_it_creates_the_user_the_lab_and_the_manager_membership() -> None:
         ("box", "Box 1", "Rack 1"),
         ("box", "Box R", "Rack 1"),
     ]
-    regulated = Deposit.objects.get(lab=lab, name_as_received="Testella exempli e2e regulated")
+    regulated = Deposit.objects.get(lab=lab, name_as_received="Clostridium tetani e2e regulated")
     assert regulated.strain is not None
     assert list(regulated.strain.restrictions.values_list("kind", "reference")) == [
-        ("cz_rat", "Příloha 2 (invented example)")
+        ("cz_rat", "annex-2 I.II 3")
     ]
     vials = Vial.objects.filter(batch__strain=regulated.strain).order_by("seq")
     assert [(p.box.name, p.row, p.col) for v in vials for p in v.placements.all()] == [
@@ -131,7 +147,8 @@ def test_it_creates_the_user_the_lab_and_the_manager_membership() -> None:
         ("Box R", 1, 2),
     ]
     grant = LocationGrant.objects.get(lab=lab, revoked_at__isnull=True)
-    assert grant.user == user
+    assert (grant.user, grant.granted_by, grant.confirmed_by) == (user, user, approver)
+    assert not Membership.objects.filter(lab=lab, user=approver).exists()
     (released,) = Batch.objects.filter(strain=deposit.strain, status=BatchStatus.RELEASED)
     assert (released.purpose, released.vial_count_created) == ("distribution", 2)
     assert sorted(
@@ -160,9 +177,20 @@ SUPPLY_STRAIN = [
     *["batch_check_recorded"] * 3,
     "batch_status_changed",
 ]
+# #171: the RAT strain to distribute opens its register sheet, the batch is its receipt and the
+# vial used for the checks its issue.
+REGISTERED_SUPPLY_STRAIN = [
+    *SUPPLY_STRAIN[: SUPPLY_STRAIN.index("vials_created") + 1],
+    "register_sheet_opened",
+    *["register_line_written"] * 2,
+    "vial_status_changed",
+    "register_line_written",
+    *["batch_check_recorded"] * 3,
+    "batch_status_changed",
+]
 DISTRIBUTION = [
     *SUPPLY_STRAIN,
-    *SUPPLY_STRAIN,
+    *REGISTERED_SUPPLY_STRAIN,
     "requester_created",
     "recipient_permit_added",
     "requester_created",
@@ -202,17 +230,39 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "user_created",
         "member_added",
         "user_created",  # e2e-manager, in no lab until it approves
-        # E2E other lab with its manager and e2e-outsider, its viewer (#76)
+        "user_created",  # e2e-deputy, in no lab until reveals.spec.ts confirms a grant (#267)
+        # E2E other lab with its two managers (#176) and e2e-outsider, its viewer (#76)
         "lab_created",
         "user_created",
         "member_added",
         "user_created",
         "member_added",
+        "user_created",
+        "member_added",
+        # E2E solo lab, the e2e user its one member (#267)
+        "lab_created",
+        "member_added",
+        # e2e-signin (#176), then the authenticator apps of the ten users who sign in, then
+        # e2e-key, a viewer of E2E other lab, and its enrolment code: each with its event, as
+        # audit_reconcile asks
+        "user_created",
+        *["second_factor_added"] * 10,
+        "user_created",
+        "member_added",
+        "enrolment_code_issued",
+        # The lab's one permit, ended (#82)
+        "lab_authorisation_added",
+        "lab_authorisation_ended",
+        # E2E solo lab's permit with its one agent, and its depositor (#170)
+        "lab_authorisation_added",
+        "lab_authorisation_agents_recorded",
+        "depositor_created",
         *["taxon_created", "taxon_identifier_added"] * 2,
         "taxon_created",
         *["taxon_created", "taxon_identifier_added"] * 2,
         "taxon_created",
-        *["taxon_created"] * 4,  # Testella and Mockia, invented
+        *["taxon_created", "taxon_identifier_added"]
+        * 5,  # Clostridium and Brucella, 2 species each
         "depositor_created",
         "mta_template_published",
         "deposit_received",
@@ -220,9 +270,36 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "strain_created",
         "deposit_accepted",
         "passage_created",
+        "deposit_received",  # the K-12 strain
+        "deposit_check_started",
+        "strain_created",
+        "deposit_accepted",
+        "passage_created",
         "box_type_created",
         "box_type_created",
         *["storage_unit_created"] * 3,
+        "workplace_created",  # #171: the lab's one workplace and its register keeper
+        "rat_notice_added",  # #181: the lab's notice to SÚJB of its two RAT
+        "health_notice_added",  # #184: and its notice to the public health authority
+        "gmo_authorisation_added",  # #182: and its notification of contained use of its GMO
+        "register_keeper_designated",
+        "statutory_designated",  # #355: the curator represents the lab's statutory body
+        # #183: the manager gets an invented name (the diary keeps the names of who moves and
+        # signs); #351: e2e-technician too, for the VRAT access list; #330: e2e-technician's
+        # VRAT security training of today; then the curator's name, the GMO trainings of the
+        # manager, the curator and the technician (#354), and the notification's diary, its
+        # handling described, one inspection written and signed.
+        "user_changed",
+        "user_changed",
+        "training_recorded",
+        "user_changed",
+        "training_recorded",
+        "training_recorded",
+        "training_recorded",
+        "gmo_diary_opened",
+        "gmo_diary_described",
+        "gmo_diary_entry_written",
+        "gmo_diary_entry_signed",
         "deposit_received",
         "deposit_check_started",
         "strain_created",
@@ -234,7 +311,14 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "vials_created",
         *["vial_placed"] * 2,
         "vials_placed",
+        "register_book_opened",  # #355: the workplace's book, opened by its first sheet
+        "register_sheet_opened",  # #171: the regulated strain's sheet, its opening and receipt
+        *["register_line_written"] * 2,
+        # The e2e user's grant, confirmed by e2e-manager as a manager for that moment (#267)
+        "member_added",
         "location_grant_added",
+        "location_grant_confirmed",
+        "member_removed",
         "batch_created",
         *["vial_created"] * 2,
         "vials_created",
@@ -259,6 +343,17 @@ def test_one_requester_has_an_invented_seat_and_the_other_none() -> None:
         INSTITUTE: "E2E street 1, 602 00 Brno (invented example)",
         UNNOTIFIED: "",
     }
+
+
+@pytest.mark.usefixtures("env")
+def test_the_lab_holds_one_ended_permit_and_no_valid_one() -> None:
+    """The permits screen has a row to show; the deposit test's VRAT refusal still holds."""
+    seed()
+    lab = Lab.objects.get(code=LAB_CODE)
+    assert list(
+        LabAuthorisation.objects.filter(lab=lab).values_list("permit_reference", "ended_on")
+    ) == [("SÚJB/DEV/E2E/1 (invented example)", date(2025, 6, 30))]
+    assert not LabAuthorisation.objects.filter(valid_on(permit_today()), lab=lab).exists()
 
 
 @pytest.mark.usefixtures("env")
@@ -293,6 +388,8 @@ def test_it_resets_what_a_failed_e2e_run_left_behind() -> None:
         user=User.objects.create(username="helper"), lab=lab, role=Role.MANAGER
     )
     Membership.objects.filter(user=user).update(role=Role.VIEWER)
+    solo = Lab.objects.get(code=SOLO_LAB_CODE)
+    Membership.objects.create(user=colleague, lab=solo, role=Role.MANAGER)
     user.set_password("changed")
     user.is_active = False
     user.save()
@@ -304,7 +401,10 @@ def test_it_resets_what_a_failed_e2e_run_left_behind() -> None:
         ("user_activated", "reset the e2e data"),
         ("user_password_changed", "reset the e2e data"),
     ]
-    assert Membership.objects.get(user=user).role == Role.MANAGER
+    assert Membership.objects.get(user=user, lab=lab).role == Role.MANAGER
+    assert list(solo.memberships.values_list("user__username", "role")) == [
+        ("e2e-user", Role.MANAGER)
+    ]
     assert not Membership.objects.filter(user=colleague).exists()
 
 
@@ -329,7 +429,8 @@ def test_a_regulated_request_ready_to_prepare_is_entered_again_once_it_left_appr
 def test_the_username_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("E2E_USERNAME", "ci-user")
     seed()
-    assert Membership.objects.get(user__username="ci-user").role == Role.MANAGER
+    roles = Membership.objects.filter(user__username="ci-user").values_list("lab__code", "role")
+    assert sorted(roles) == [(LAB_CODE, Role.MANAGER), (SOLO_LAB_CODE, Role.MANAGER)]
 
 
 @pytest.mark.usefixtures("env")

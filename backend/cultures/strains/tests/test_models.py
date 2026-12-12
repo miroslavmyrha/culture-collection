@@ -10,6 +10,7 @@ from django.db.models.functions import Now
 from django.utils import timezone
 
 from cultures.biosafety.models import RestrictionKind
+from cultures.biosafety.selectors import list_entry
 from cultures.labs.models import Lab
 from cultures.strains.models import (
     RestrictionEndProposal,
@@ -58,6 +59,9 @@ def raw_strain(lab: Lab, taxon: Taxon, **fields: Any) -> Strain:
         "name_as_received": "raw",
         "taxon": taxon,
         "risk_group": 1,
+        # #169: the strain guard asks every new row what its group rests on and when.
+        "risk_group_basis": "raw",
+        "risk_group_set_at": timezone.now(),
         "animal_pathogenicity": "unknown",
         "plant_pathogenicity": "unknown",
         **fields,
@@ -121,6 +125,7 @@ def test_legacy_and_pending_strains_have_no_sequence_and_do_not_collide(
         ({"isolation_source": " soil"}, "strains_strain_isolation_source_trimmed"),
     ],
 )
+@pytest.mark.rule("R-RISK-01", "R-RISK-05")
 def test_a_strain_row_that_cannot_be_true_is_refused(
     lab: Lab, exempli: Taxon, fields: dict[str, Any], constraint: str
 ) -> None:
@@ -129,6 +134,7 @@ def test_a_strain_row_that_cannot_be_true_is_refused(
 
 
 @pytest.mark.parametrize("risk_group", [1, 2, 3, 4])
+@pytest.mark.rule("R-RISK-01")
 def test_risk_groups_one_to_four_are_stored(lab: Lab, exempli: Taxon, risk_group: int) -> None:
     """4 is a valid fact for the database; the services refuse it at accession (ADR 0009)."""
     assert raw_strain(lab, exempli, risk_group=risk_group).risk_group == risk_group
@@ -189,9 +195,13 @@ def test_an_identification_says_how_and_why(
 def restriction(strain: Strain, **fields: Any) -> StrainRestriction:
     values: dict[str, Any] = {
         "kind": RestrictionKind.CZ_RAT,
-        "reference": "Příloha 2, bod 1",
+        "reference": "annex-2 I.II 1",
         **fields,
     }
+    # #169: a dual-use row names an entry of the current reading of Annex I. These tests write
+    # rows straight to the table, so they resolve it the way the service does.
+    if values["kind"] == RestrictionKind.DUAL_USE and "list_entry" not in values:
+        values["list_entry"] = list_entry(RestrictionKind.DUAL_USE, values["reference"])
     return StrainRestriction.objects.create(lab=strain.lab, strain=strain, **values)
 
 
@@ -200,13 +210,15 @@ def restriction(strain: Strain, **fields: Any) -> StrainRestriction:
     [
         ({"kind": "toxin"}, "strains_restriction_kind_valid"),
         ({"reference": ""}, "strains_restriction_reference_trimmed"),
+        # Since #169 the entry is the arbiter and the trigger refuses first: no reference the
+        # annex does not hold can reach the pattern, because every entry code matches it.
         (
             {"kind": "dual_use", "reference": "1C350", "act": "(EU) 2025/2003"},
-            "strains_restriction_dual_use_entry",
+            "names an entry Annex I",
         ),
         (
             {"kind": "dual_use", "reference": "1C351.f", "act": "(EU) 2025/2003"},
-            "strains_restriction_dual_use_entry",
+            "names an entry Annex I",
         ),
         (
             {"kind": "dual_use", "reference": "1C351.c", "act": ""},
@@ -224,6 +236,7 @@ def restriction(strain: Strain, **fields: Any) -> StrainRestriction:
         ({"end_reason": "annex changed"}, "strains_restriction_end_has_reason"),
     ],
 )
+@pytest.mark.rule("R-KIND-01", "R-KIND-02", "R-KIND-03", "R-KIND-04")
 def test_a_restriction_has_the_fields_of_its_kind(
     make_strain: MakeStrain, fields: dict[str, Any], constraint: str
 ) -> None:
@@ -238,15 +251,17 @@ def test_a_restriction_has_the_fields_of_its_kind(
         {"kind": "dual_use", "reference": "1C351", "act": "(EU) 2025/2003"},
         {"kind": "dual_use", "reference": "1C351.a.12", "act": "(EU) 2025/2003"},
         {"kind": "dual_use", "reference": "1C354.c", "act": "(EU) 2025/2003"},
-        {"kind": "gmo", "reference": "notification 1", "gmo_category": 4},
+        {"kind": "gmo", "reference": "S. cerevisiae BY4741 (test GMO)", "gmo_category": 4},
     ],
 )
+@pytest.mark.rule("R-KIND-01", "R-KIND-04")
 def test_restrictions_of_the_right_shape_are_stored(
     make_strain: MakeStrain, fields: dict[str, Any]
 ) -> None:
     restriction(make_strain(), **fields)
 
 
+@pytest.mark.rule("R-KIND-05")
 def test_one_active_restriction_of_a_kind_and_entry_per_strain(
     make_strain: MakeStrain, curator: User, manager: User
 ) -> None:
@@ -311,7 +326,13 @@ def test_a_pending_strain_gets_its_number_once(lab: Lab, exempli: Taxon) -> None
 
 def test_other_strain_fields_may_change(make_strain: MakeStrain) -> None:
     strain = make_strain()
-    Strain.objects.filter(pk=strain.pk).update(risk_group=2, isolation_source="soil")
+    # A risk group comes with its basis and the time of the change (#174, migration 0012).
+    Strain.objects.filter(pk=strain.pk).update(
+        risk_group=2,
+        risk_group_basis="NV 361/2007 Sb., Příloha 7",
+        risk_group_set_at=timezone.now(),
+        isolation_source="soil",
+    )
     strain.refresh_from_db()
     assert (strain.risk_group, strain.isolation_source) == (2, "soil")
 
@@ -333,12 +354,13 @@ def test_an_identification_only_stops_being_current(make_strain: MakeStrain, moc
         StrainIdentification.objects.filter(pk=current.pk).delete()
 
 
+@pytest.mark.rule("R-KIND-06")
 def test_a_restriction_only_ends_once(
     make_strain: MakeStrain, curator: User, manager: User
 ) -> None:
     row = restriction(make_strain())
     with guarded("a restriction only ends, once"), transaction.atomic():
-        StrainRestriction.objects.filter(pk=row.pk).update(reference="Příloha 2, bod 9")
+        StrainRestriction.objects.filter(pk=row.pk).update(reference="annex-2 I.II 4")
     raw_end(row, curator, manager, "annex changed")
     for change in ({"end_reason": "other"}, {"ended_at": None, "end_reason": ""}):
         with guarded("a restriction only ends, once"), transaction.atomic():

@@ -9,6 +9,8 @@ export const loginSearchSchema = z.object({
   redirect: z.string().optional().catch(undefined),
   // Set by sign-out to confirm it on the login page.
   signedOut: z.boolean().optional().catch(undefined),
+  // Set by the 401 handler: the session ended while the user worked (#43).
+  sessionEnded: z.boolean().optional().catch(undefined),
 })
 
 export const loginRoute = createRoute({
@@ -16,7 +18,7 @@ export const loginRoute = createRoute({
   path: 'login',
   validateSearch: loginSearchSchema,
   beforeLoad: async ({ context, search }) => {
-    const me = await context.queryClient.ensureQueryData(meQueryOptions())
+    const me = await context.queryClient.query({ ...meQueryOptions(), staleTime: 'static' })
     if (me) throw redirect({ href: safeRedirect(search.redirect) })
   },
   component: lazyRouteComponent(() => import('@/pages/LoginPage'), 'LoginPage'),

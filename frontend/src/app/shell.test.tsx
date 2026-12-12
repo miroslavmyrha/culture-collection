@@ -10,8 +10,10 @@ const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const OTHER_ID = '00000000-0000-4000-8000-00000000000b'
 const STRAINS = '/api/v1/labs/{lab_public_id}/strains/'
 const signedIn = () => void mockApi('get', '/api/v1/auth/me/', makeMe({ username: 'lab-tech' }))
-const labs = () => mockApi('get', '/api/v1/labs/', page([makeLab({ public_id: LAB_ID, name: 'Mycology' }), makeLab({ public_id: OTHER_ID, name: 'Bacteriology' })]))
-const lab = (role: 'viewer' | 'curator' = 'viewer') => mockApi('get', '/api/v1/labs/{public_id}/', makeLab({ public_id: LAB_ID, name: 'Mycology', my_role: role }))
+const labs = () =>
+  mockApi('get', '/api/v1/labs/', page([makeLab({ public_id: LAB_ID, name: 'Mycology' }), makeLab({ public_id: OTHER_ID, name: 'Bacteriology' })]))
+const lab = (role: 'viewer' | 'curator' | 'manager' = 'viewer') =>
+  mockApi('get', '/api/v1/labs/{public_id}/', makeLab({ public_id: LAB_ID, name: 'Mycology', my_role: role }))
 const scheme = () => document.documentElement.getAttribute('data-color-scheme')
 
 /** jsdom has no matchMedia: the stub answers the prefers-color-scheme query. */
@@ -34,7 +36,7 @@ afterEach(() => {
 })
 
 async function openAccountMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: 'Account (lab-tech)' }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: 'Account (lab-tech)' }))
   return screen.findByRole('menu', { name: 'Account (lab-tech)' })
 }
 
@@ -124,7 +126,7 @@ describe('the search in the top bar (#76)', () => {
     signedIn()
     viewport(false)
     renderApp({ path: '/' })
-    await screen.findByRole('button', { name: 'Account (lab-tech)' }, { timeout: 5000 })
+    await screen.findByRole('button', { name: 'Account (lab-tech)' })
     const banner = screen.getByRole('banner')
     expect(within(banner).getByRole('combobox', { name: 'Search' })).toHaveAttribute('aria-keyshortcuts', '/')
     expect(within(banner).queryByRole('button', { name: 'Search' })).toBeNull()
@@ -135,7 +137,7 @@ describe('the search in the top bar (#76)', () => {
     viewport(true)
     const user = userEvent.setup()
     renderApp({ path: '/' })
-    await screen.findByRole('button', { name: 'Account (lab-tech)' }, { timeout: 5000 })
+    await screen.findByRole('button', { name: 'Account (lab-tech)' })
     const banner = screen.getByRole('banner')
     const button = within(banner).getByRole('button', { name: 'Search' })
     expect(within(banner).queryByRole('combobox', { name: 'Search' })).toBeNull()
@@ -152,7 +154,7 @@ describe('the lab picker', () => {
     mockApi('get', STRAINS, page([makeStrainRow()]))
     renderApp({ path: `/labs/${LAB_ID}/strains` })
     const user = userEvent.setup()
-    const picker = await screen.findByRole('button', { name: 'Lab Mycology' }, { timeout: 5000 })
+    const picker = await screen.findByRole('button', { name: 'Lab Mycology' })
     expect(picker).toHaveAttribute('aria-haspopup', 'menu')
     await user.click(picker)
     const menu = await screen.findByRole('menu', { name: 'Lab Mycology' })
@@ -168,7 +170,7 @@ describe('the lab picker', () => {
     mockApi('get', STRAINS, page([makeStrainRow()]))
     const { router } = renderApp({ path: `/labs/${LAB_ID}/strains` })
     const user = userEvent.setup()
-    const picker = await screen.findByRole('button', { name: 'Lab Mycology' }, { timeout: 5000 })
+    const picker = await screen.findByRole('button', { name: 'Lab Mycology' })
     picker.focus()
     await user.keyboard('{ArrowDown}')
     await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'Mycology' })).toHaveFocus()) // the checked one
@@ -184,7 +186,7 @@ describe('the lab picker', () => {
     mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
     const { router } = renderApp({ path: `/labs/${LAB_ID}` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Lab Mycology' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Lab Mycology' }))
     await user.click(await screen.findByRole('menuitem', { name: 'All labs' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/labs'))
   })
@@ -194,7 +196,7 @@ describe('the lab picker', () => {
     mockApi('get', '/api/v1/labs/', page([]))
     renderApp({ path: '/' })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: /^(Lab|Select a lab)/ }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: /^(Lab|Select a lab)/ }))
     expect(await screen.findByRole('menuitem', { name: 'You are in no lab' })).toHaveAttribute('aria-disabled', 'true')
   })
 })
@@ -206,7 +208,7 @@ describe('the lab tabs', () => {
     lab('viewer')
     mockApi('get', STRAINS, page([makeStrainRow()]))
     renderApp({ path: `/labs/${LAB_ID}/strains` })
-    const nav = await screen.findByRole('navigation', { name: 'Lab sections' }, { timeout: 5000 })
+    const nav = await screen.findByRole('navigation', { name: 'Lab sections' })
     const links = within(nav).getAllByRole('link')
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Strains', `/labs/${LAB_ID}/strains`],
@@ -216,14 +218,52 @@ describe('the lab tabs', () => {
     expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null, null])
   })
 
-  it('adds deposits, depositors and MTA templates for a curator', async () => {
+  it('adds deposits, depositors, MTA templates and the register for a curator (#171)', async () => {
     signedIn()
     labs()
     lab('curator')
     mockApi('get', STRAINS, page([]))
     renderApp({ path: `/labs/${LAB_ID}/strains` })
-    const nav = await screen.findByRole('navigation', { name: 'Lab sections' }, { timeout: 5000 })
-    await waitFor(() => expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates']))
+    const nav = await screen.findByRole('navigation', { name: 'Lab sections' })
+    await waitFor(() =>
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual(['Strains', 'Storage', 'Requests', 'Deposits', 'Depositors', 'MTA templates', 'Media', 'Register', 'GMO diaries']),
+    )
+  })
+
+  it('adds Classification, Permits and Reveals for a manager, after the curator sections (#82, #83, #169)', async () => {
+    signedIn()
+    labs()
+    lab('manager')
+    mockApi('get', STRAINS, page([]))
+    renderApp({ path: `/labs/${LAB_ID}/strains` })
+    const nav = await screen.findByRole('navigation', { name: 'Lab sections' })
+    await waitFor(() =>
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual([
+        'Strains',
+        'Storage',
+        'Requests',
+        'Deposits',
+        'Depositors',
+        'MTA templates',
+        'Media',
+        'Classification',
+        'Permits',
+        'Register',
+        'GMO diaries',
+        'Reveals',
+      ]),
+    )
+    expect(within(nav).getByRole('link', { name: 'Classification' })).toHaveAttribute('href', `/labs/${LAB_ID}/classification`)
+    expect(within(nav).getByRole('link', { name: 'Permits' })).toHaveAttribute('href', `/labs/${LAB_ID}/permits`)
+    expect(within(nav).getByRole('link', { name: 'Reveals' })).toHaveAttribute('href', `/labs/${LAB_ID}/reveals`)
   })
 
   it('counts on Requests and Deposits what waits for the person, from the overview (#69)', async () => {
@@ -231,9 +271,13 @@ describe('the lab tabs', () => {
     labs()
     lab('curator')
     mockApi('get', STRAINS, page([]))
-    const overview = mockApi('get', '/api/v1/me/overview/', makeOverview({ labs: [makeMyLab({ public_id: LAB_ID, role: 'curator', requests_to_decide: 3, deposits_to_check: 1 })] }))
+    const overview = mockApi(
+      'get',
+      '/api/v1/me/overview/',
+      makeOverview({ labs: [makeMyLab({ public_id: LAB_ID, role: 'curator', requests_to_decide: 3, deposits_to_check: 1 })] }),
+    )
     renderApp({ path: `/labs/${LAB_ID}/strains` })
-    const nav = await screen.findByRole('navigation', { name: 'Lab sections' }, { timeout: 5000 })
+    const nav = await screen.findByRole('navigation', { name: 'Lab sections' })
     // The pill is for the eye; the label is what a screen reader reads, after the visible name.
     const requests = await within(nav).findByRole('link', { name: 'Requests, 3 to decide' })
     expect(requests).toHaveTextContent(/^Requests3$/)
@@ -247,17 +291,27 @@ describe('the lab tabs', () => {
     labs()
     lab('viewer')
     mockApi('get', STRAINS, page([]))
-    mockApi('get', '/api/v1/me/overview/', makeOverview({ labs: [makeMyLab({ public_id: LAB_ID, role: 'viewer', requests_to_decide: null, open_requests: 4 })] }))
+    mockApi(
+      'get',
+      '/api/v1/me/overview/',
+      makeOverview({ labs: [makeMyLab({ public_id: LAB_ID, role: 'viewer', requests_to_decide: null, open_requests: 4 })] }),
+    )
     renderApp({ path: `/labs/${LAB_ID}/strains` })
-    const nav = await screen.findByRole('navigation', { name: 'Lab sections' }, { timeout: 5000 })
-    await waitFor(() => expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Strains', 'Storage', 'Requests']))
+    const nav = await screen.findByRole('navigation', { name: 'Lab sections' })
+    await waitFor(() =>
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual(['Strains', 'Storage', 'Requests']),
+    )
   })
 
   it('is not there outside a lab', async () => {
     signedIn()
     labs()
     renderApp({ path: '/labs' })
-    expect(await screen.findByRole('heading', { name: 'Labs' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Labs' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Lab sections' })).not.toBeInTheDocument()
   })
 
@@ -269,7 +323,7 @@ describe('the lab tabs', () => {
     mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/', [])
     const { router } = renderApp({ path: `/labs/${LAB_ID}/strains` })
     const user = userEvent.setup()
-    const nav = await screen.findByRole('navigation', { name: 'Lab sections' }, { timeout: 5000 })
+    const nav = await screen.findByRole('navigation', { name: 'Lab sections' })
     within(nav).getByRole('link', { name: 'Strains' }).focus()
     await user.tab()
     expect(within(nav).getByRole('link', { name: 'Storage' })).toHaveFocus()
@@ -289,7 +343,7 @@ describe('the lab tabs', () => {
     lab('curator')
     mockApi('get', STRAINS, page([]))
     renderApp({ path: `/labs/${LAB_ID}/strains` })
-    const nav = await screen.findByRole('navigation', { name: 'Lab sections' }, { timeout: 5000 })
+    const nav = await screen.findByRole('navigation', { name: 'Lab sections' })
     const row = within(nav).getAllByRole('link')[0]?.parentElement
     expect(row).toBeTruthy()
     if (!row) return

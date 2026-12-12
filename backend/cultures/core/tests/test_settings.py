@@ -23,10 +23,14 @@ from config.env import env_bool, env_int, env_secret
 BACKEND = Path(settings.BASE_DIR)
 GOOD_KEY = secrets.token_urlsafe(64)
 GOOD_ENV = {
+    "MFA_SECRET_KEY": "mfa-" + secrets.token_urlsafe(64),
+    "WEBAUTHN_ORIGINS": "https://app.example.com",
+    "WEBAUTHN_RP_ID": "app.example.com",
     "DJANGO_SECRET_KEY": GOOD_KEY,
     "DJANGO_ALLOWED_HOSTS": "app.example.com",
     "DJANGO_ADMIN_PATH": "ops-x7k2/",
     "DATABASE_URL": "postgres://u:p@db:5432/app",
+    "ERASURE_LIST": "/var/lib/cultures/erasures/erasures.jsonl",
 }
 
 
@@ -143,6 +147,32 @@ REFUSALS: list[tuple[dict[str, str], str]] = [
     ({"DJANGO_TRUSTED_PROXIES": "10.0.0.5/24"}, "DJANGO_TRUSTED_PROXIES"),
     ({"DJANGO_TRUSTED_PROXIES": "0.0.0.0/0"}, "would trust every client"),
     ({"LOG_FORMAT": "xml"}, "LOG_FORMAT"),
+    # The second factor (#176)
+    ({"MFA_SECRET_KEY": "short"}, "MFA_SECRET_KEY"),
+    ({"WEBAUTHN_ORIGINS": ""}, "WEBAUTHN_ORIGINS"),
+    ({"WEBAUTHN_ORIGINS": "http://app.example.com"}, "WEBAUTHN_ORIGINS"),
+    ({"WEBAUTHN_RP_ID": ""}, "WEBAUTHN_RP_ID"),
+    ({"ERASURE_LIST": ""}, "ERASURE_LIST"),
+    (
+        {"AUDIT_TIMESTAMP_BACKEND": "cultures.audit.timestamping.FakeAuthority"},
+        "AUDIT_TIMESTAMP_BACKEND",
+    ),
+    # The client of a real timestamp provider (#283)
+    (
+        {
+            "AUDIT_TIMESTAMP_BACKEND": "cultures.audit.timestamping.Rfc3161Authority",
+            "AUDIT_TIMESTAMP_URL": "http://tsa.example.org/tsr",
+            "AUDIT_TIMESTAMP_CA_FILE": "/run/secrets/tsa_roots.pem",
+        },
+        "AUDIT_TIMESTAMP_URL",
+    ),
+    (
+        {
+            "AUDIT_TIMESTAMP_BACKEND": "cultures.audit.timestamping.Rfc3161Authority",
+            "AUDIT_TIMESTAMP_URL": "https://tsa.example.org/tsr",
+        },
+        "AUDIT_TIMESTAMP_CA_FILE",
+    ),
 ]
 
 

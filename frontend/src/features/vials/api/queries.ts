@@ -34,12 +34,36 @@ export const vialPageOptions = (labId: string, strainId: string, page: VialPage)
       unwrap(
         api.GET('/api/v1/labs/{lab_public_id}/vials/', {
           signal,
-          params: { path: { lab_public_id: labId }, query: { strain: strainId, limit: page.limit, offset: page.offset, ...(page.batch ? { batch: page.batch } : {}), ...(page.vial ? { vial: page.vial } : {}) } },
+          params: {
+            path: { lab_public_id: labId },
+            query: {
+              strain: strainId,
+              limit: page.limit,
+              offset: page.offset,
+              ...(page.batch ? { batch: page.batch } : {}),
+              ...(page.vial ? { vial: page.vial } : {}),
+            },
+          },
         }),
       ),
     // The page before stays on screen while the next one loads.
     placeholderData: keepPreviousData,
   })
+
+/**
+ * The vials reserved for a request with their places, in the order one walk through the storage
+ * picks them up (#143). One answer, no pages: a request holds at most 20 lines of 50 vials.
+ */
+export const requestVialsOptions = (labId: string, requestId: string) =>
+  queryOptions({
+    queryKey: vialKeys.request(labId, requestId),
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/api/v1/labs/{lab_public_id}/requests/{public_id}/vials/', { signal, params: { path: { lab_public_id: labId, public_id: requestId } } })),
+  })
+
+export function useRequestVials(labId: string, requestId: string) {
+  return useQuery(requestVialsOptions(labId, requestId))
+}
 
 /** Every vial of one batch (at most 200): what a check of the batch may name. */
 export const batchVialsPage = (batchId: string): VialPage => ({ limit: MATERIAL_PAGE, offset: 0, batch: batchId })
@@ -49,7 +73,12 @@ export const checksOptions = (labId: string, strainId: string, batchId: string) 
   queryOptions({
     queryKey: vialKeys.checks(labId, strainId, batchId),
     queryFn: ({ signal }) =>
-      unwrap(api.GET('/api/v1/labs/{lab_public_id}/batch-checks/', { signal, params: { path: { lab_public_id: labId }, query: { batch: batchId, limit: MATERIAL_PAGE } } })),
+      unwrap(
+        api.GET('/api/v1/labs/{lab_public_id}/batch-checks/', {
+          signal,
+          params: { path: { lab_public_id: labId }, query: { batch: batchId, limit: MATERIAL_PAGE } },
+        }),
+      ),
   })
 
 /** Loaded when the batch's checks are opened, not with the page. */
@@ -86,6 +115,54 @@ export const boxGridOptions = (labId: string, boxId: string) =>
       unwrap(api.GET('/api/v1/labs/{lab_public_id}/boxes/{public_id}/', { signal, params: { path: { lab_public_id: labId, public_id: boxId } } })),
   })
 
-export function useBoxGrid(labId: string, boxId: string) {
-  return useQuery(boxGridOptions(labId, boxId))
+export function useBoxGrid(labId: string, boxId: string, enabled = true) {
+  return useQuery({ ...boxGridOptions(labId, boxId), enabled })
+}
+
+/** The strain's destruction records, newest first, entered in error included (#160): a strain has few. */
+export const destructionsOptions = (labId: string, strainId: string) =>
+  queryOptions({
+    queryKey: vialKeys.destructions(labId, strainId),
+    queryFn: ({ signal }) => unwrap(api.GET('/api/v1/labs/{lab_public_id}/destructions/', { signal, params: strainQuery(labId, strainId) })),
+  })
+
+export function useDestructions(labId: string, strainId: string) {
+  return useQuery(destructionsOptions(labId, strainId))
+}
+
+/** The strain's vials marked to destroy (at most 200 at once), loaded with the destruction dialog. */
+export function useVialsToDestroy(labId: string, strainId: string) {
+  return useQuery({
+    queryKey: vialKeys.toDestroy(labId, strainId),
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/api/v1/labs/{lab_public_id}/vials/', {
+          signal,
+          params: { path: { lab_public_id: labId }, query: { strain: strainId, status: 'to_destroy', limit: MATERIAL_PAGE } },
+        }),
+      ),
+  })
+}
+
+type Member = { public_id: string; username: string; first_name: string; last_name: string; role: string }
+const HANDLE_VIALS: readonly string[] = ['technician', 'curator', 'manager']
+
+/** A member who handles vials, as a witness select offers them: "alice (Alice Smith)". */
+export const witnessChoices = (data: { results: readonly Member[] }) =>
+  data.results
+    .filter((m) => HANDLE_VIALS.includes(m.role))
+    .map((m) => {
+      const name = `${m.first_name} ${m.last_name}`.trim()
+      return { value: m.public_id, label: name ? `${m.username} (${name})` : m.username, username: m.username }
+    })
+
+/** The lab's members who may witness a destruction (#160): a VRAT's record names one. */
+export function useWitnesses(labId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: vialKeys.witnesses(labId),
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/api/v1/labs/{lab_public_id}/members/', { signal, params: { path: { lab_public_id: labId }, query: { limit: MATERIAL_PAGE } } })),
+    select: witnessChoices,
+    enabled,
+  })
 }

@@ -3,12 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { allowConsole } from '@/test/console'
-import { makeBatch, makeCheck, makePassage, makeVial, page, problem, validationProblem } from '@/test/factories'
+import { makeBatch, makeCheck, makePassage, makeVial, noGrowth, page, problem, validationProblem } from '@/test/factories'
 import { holdApi, mockApi, mockApiError, recordRequests } from '@/test/mockApi'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/render'
 import type { Batch } from '../schemas'
 import { StrainMaterial } from './StrainMaterial'
+import { today as czechToday } from '@/lib/dates'
 
 const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const STRAIN_ID = '00000000-0000-4000-8000-0000000000d1'
@@ -52,7 +53,14 @@ const viability = makeCheck({
   note: 'A tenth of the count at preservation.',
   checked_on: '2026-10-03',
 })
-const wrong = makeCheck({ batch: pending.public_id, kind: 'purity', method: 'streak_plate', result: 'fail', status: 'entered_in_error', reason: 'recorded on the wrong batch' })
+const wrong = makeCheck({
+  batch: pending.public_id,
+  kind: 'purity',
+  method: 'streak_plate',
+  result: 'fail',
+  status: 'entered_in_error',
+  reason: 'recorded on the wrong batch',
+})
 const identity = makeCheck({ batch: pending.public_id, kind: 'identity', method: 'sequencing', performed_by: 'tech-two' })
 
 function mockMaterial(batches: Batch[] = [pending, ready, released, held]) {
@@ -61,11 +69,28 @@ function mockMaterial(batches: Batch[] = [pending, ready, released, held]) {
   mockApi('get', '/api/v1/labs/{lab_public_id}/vials/', page([vialOne, vialTwo, usedVial, otherBatchVial]))
   mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/', [])
   mockApi('get', CHECKS, page([viability, wrong, identity]))
+  mockApi('get', '/api/v1/labs/{lab_public_id}/destructions/', page([]))
 }
 
 const FIRST_PAGE = { limit: 50, offset: 0, batch: undefined }
 const render = ({ canHandle = true, canRelease = false } = {}) =>
-  renderWithProviders(<StrainMaterial labId={LAB_ID} strainId={STRAIN_ID} accession="MYC 42" canHandle={canHandle} canRelease={canRelease} vialPage={FIRST_PAGE} onVialPage={() => undefined} />)
+  renderWithProviders(
+    <StrainMaterial
+      labId={LAB_ID}
+      strainId={STRAIN_ID}
+      accession="MYC 42"
+      canHandle={canHandle}
+      canRelease={canRelease}
+      materialDestroyed={false}
+      restrictionKinds={[]}
+      canConfirmDestruction={false}
+      lossReported={false}
+      canReportLoss={false}
+      strainGrowth={noGrowth()}
+      vialPage={FIRST_PAGE}
+      onVialPage={() => undefined}
+    />,
+  )
 
 async function openChecks(number: number) {
   const user = userEvent.setup()
@@ -74,7 +99,7 @@ async function openChecks(number: number) {
   return { user, toggle }
 }
 
-describe('the checks of a batch', { timeout: 20_000 }, () => {
+describe('the checks of a batch', () => {
   it('shows each status with why it is not released, and how many vials may go out', async () => {
     mockMaterial()
     await render({ canHandle: false })
@@ -105,7 +130,11 @@ describe('the checks of a batch', { timeout: 20_000 }, () => {
     expect(panel).not.toBeNull()
     expect(within(panel ?? document.body).getByRole('heading', { level: 3 })).toHaveTextContent('Batch 1: Pending check')
     const latest = within(panel ?? document.body).getByRole('list', { name: 'Latest checks of batch 1' })
-    expect(within(latest).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Identity: Passed', 'Purity: not checked yet', 'Viability: Reduced'])
+    expect(
+      within(latest)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Identity: Passed', 'Purity: not checked yet', 'Viability: Reduced'])
     const history = await screen.findByRole('list', { name: 'Checks of batch 1' })
     expect(loads[0]?.url.searchParams.get('batch')).toBe(pending.public_id)
     const items = within(history).getAllByRole('listitem')
@@ -141,6 +170,21 @@ describe('the checks of a batch', { timeout: 20_000 }, () => {
     expect(await screen.findByText('No check recorded yet.')).toBeInTheDocument()
   })
 
+  it('says when the batch has more vials than the dialog lists', async () => {
+    mockMaterial()
+    server.use(
+      http.get('*/api/v1/labs/:lab/vials/', ({ request }) =>
+        HttpResponse.json(new URL(request.url).searchParams.get('batch') === pending.public_id ? page([vialOne], { count: 260 }) : page([otherBatchVial])),
+      ),
+    )
+    await render()
+    const { user } = await openChecks(1)
+    await user.click(await screen.findByRole('button', { name: 'Record a check' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Record a check of batch 1' })
+    const vial = await within(dialog).findByRole('combobox', { name: 'Vial checked' })
+    expect(vial).toHaveAccessibleDescription('Optional. Used up by the check. Only the first 1 of the 260 vials of the batch are listed.')
+  })
+
   it('records a check by keyboard: the methods follow the kind, the vial is one of the batch, the lists refresh', async () => {
     mockMaterial()
     const calls = mockApi('post', CHECKS, makeCheck({ kind: 'purity' }))
@@ -167,16 +211,28 @@ describe('the checks of a batch', { timeout: 20_000 }, () => {
     expect(kind).toHaveValue('purity') // the kind it waits for
     expect(within(dialog).getByRole('combobox', { name: 'Stage' })).toHaveValue('periodic') // it has checks
     const method = () => within(dialog).getByRole('combobox', { name: 'Method' })
-    expect(within(method()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Streak plate', 'Microscopy', 'Other'])
+    expect(
+      within(method())
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Streak plate', 'Microscopy', 'Other'])
     await user.selectOptions(kind, 'viability')
-    expect(within(method()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Growth after revival', 'Plate count', 'Live and dead staining', 'Other'])
+    expect(
+      within(method())
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Growth after revival', 'Plate count', 'Live and dead staining', 'Other'])
     expect(method()).toHaveValue('growth')
     await user.selectOptions(method(), 'plate_count')
     await user.type(within(dialog).getByRole('textbox', { name: 'Value' }), '2.1e8')
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Unit' }), 'cfu_per_ml')
     const vial = within(dialog).getByRole('combobox', { name: 'Vial checked' })
     // Available vials of this batch, and the one an earlier check of it used; no other batch's.
-    expect(within(vial).getAllByRole('option').map((o) => o.textContent)).toEqual(['None named', 'MYC 42 / 1 / 1', 'MYC 42 / 1 / 3, used by an earlier check'])
+    expect(
+      within(vial)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['None named', 'MYC 42 / 1 / 1', 'MYC 42 / 1 / 3, used by an earlier check'])
     await user.selectOptions(vial, vialOne.public_id)
     await user.type(within(dialog).getByRole('textbox', { name: 'Note' }), ' grew well ')
     await user.click(within(dialog).getByRole('button', { name: 'Record check' }))
@@ -239,7 +295,7 @@ describe('the checks of a batch', { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole('button', { name: 'Record a check' }))
     const dialog = await screen.findByRole('dialog', { name: 'Record a check of batch 1' })
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Unit' }), 'cfu_per_ml')
-    const today = new Date().toLocaleDateString('sv')
+    const today = czechToday()
     const cases: readonly (readonly [string, string, readonly string[], string])[] = [
       ['Value', '12.5', ['12x', '-1', '1,5', '1.23456', '2e100'], 'Enter a number, as 12.5 or 2.1e8'],
       ['Checked on', today, ['2026-13-45', '12.10.2026'], 'Enter a date as YYYY-MM-DD'],
@@ -263,7 +319,12 @@ describe('the checks of a batch', { timeout: 20_000 }, () => {
 
   it('puts a server field error on its field and a conflict in the dialog', async () => {
     mockMaterial()
-    mockApiError('post', CHECKS, 400, validationProblem([{ attr: 'checked_on', code: 'invalid', detail: 'The batch was preserved on 2026-10-01: a check is not dated before.' }]))
+    mockApiError(
+      'post',
+      CHECKS,
+      400,
+      validationProblem([{ attr: 'checked_on', code: 'invalid', detail: 'The batch was preserved on 2026-10-01: a check is not dated before.' }]),
+    )
     await render()
     const { user } = await openChecks(1)
     await user.click(await screen.findByRole('button', { name: 'Record a check' }))

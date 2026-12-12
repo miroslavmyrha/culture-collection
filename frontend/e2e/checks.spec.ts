@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import { axe, contrast, signedInAs, watchCsp } from './support.js'
+import { axe, contrast, riskGroupBasis, runId, signedInAs, watchCsp } from './support.js'
 
 // Checks of a batch and its release (#17) against the real API. Each test makes a strain of
 // its own through deposit intake (received, checked, accepted as Bacillus subtilis, risk group
@@ -7,8 +7,8 @@ import { axe, contrast, signedInAs, watchCsp } from './support.js'
 // batch of three vials of distribution stock: strains and batches are never deleted, so a run
 // never meets another run's rows. It works as the sessions auth.setup.ts signed in.
 
-const RUN = Date.now().toString(36)
-const today = () => new Date().toLocaleDateString('sv')
+const RUN = runId()
+const today = () => new Date().toLocaleDateString('sv', { timeZone: 'Europe/Prague' })
 
 async function as(browser: Browser, name: string, width = 1280) {
   const context = await browser.newContext({ storageState: signedInAs(name), viewport: { width, height: width === 320 ? 640 : 900 } })
@@ -32,10 +32,11 @@ async function call(page: Page, lab: string, path: string, body?: Row) {
   const answer = await page.evaluate(
     async ([labId, url, payload]) => {
       await fetch('/api/v1/auth/csrf/')
-      const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
+      const token = /(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
       const target = url.startsWith('/') ? url : `/api/v1/labs/${labId}/${url}`
       const headers = { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(token) }
-      const response = payload === undefined ? await fetch(target, { headers }) : await fetch(target, { method: 'POST', headers, body: JSON.stringify(payload) })
+      const response =
+        payload === undefined ? await fetch(target, { headers }) : await fetch(target, { method: 'POST', headers, body: JSON.stringify(payload) })
       return { status: response.status, text: await response.text() }
     },
     [lab, path, body] as const,
@@ -53,17 +54,30 @@ async function ok(page: Page, lab: string, path: string, body?: Row) {
 async function strainWithBatch(browser: Browser, tag: string) {
   const { page, close } = await as(browser, 'e2e-curator')
   await page.goto('/labs')
-  const href = await page.getByRole('row', { name: /E2E lab/ }).getByRole('link', { name: 'E2E lab' }).getAttribute('href')
+  const href = await page
+    .getByRole('row', { name: /E2E lab/ })
+    .getByRole('link', { name: 'E2E lab' })
+    .getAttribute('href')
   const lab = (href ?? '').split('/')[2] ?? ''
   const name = `B. subtilis ${tag} ${RUN}`
   const depositor = rows(await ok(page, lab, 'depositors/'))[0]
-  const uses = ['research_noncommercial', 'research_commercial', 'teaching', 'diagnostics', 'production', 'reference_qc', 'patent_deposit_related', 'redistribution']
+  const uses = [
+    'research_noncommercial',
+    'research_commercial',
+    'teaching',
+    'diagnostics',
+    'production',
+    'reference_qc',
+    'patent_deposit_related',
+    'redistribution',
+  ]
   const deposit = text(
     await ok(page, lab, 'deposits/', {
       depositor: text(depositor, 'public_id'),
       received_on: today(),
       condition: 'intact',
       name_as_received: name,
+      sent_from: 'CZ',
       terms: { mta: null, abs_scope: 'not_in_scope', country_of_origin: 'CZ', uses: uses.map((use) => ({ use, decision: 'permit' })) },
     }),
     'public_id',
@@ -75,13 +89,21 @@ async function strainWithBatch(browser: Browser, tag: string) {
     identified_on: today(),
     identification_method: '16S rRNA gene sequence',
     risk_group: 1,
+    risk_group_basis: riskGroupBasis,
     country_of_origin: 'CZ',
     restrictions: [],
   })
   const strain = text(rows(await ok(page, lab, `strains/?search=${encodeURIComponent(name)}`))[0], 'public_id')
   const passage = text(rows(await ok(page, lab, `passages/?strain=${strain}`))[0], 'public_id')
   const batch = text(
-    await ok(page, lab, 'batches/', { passage, method: 'cryo_minus80', purpose: 'distribution', cryoprotectant: '10 % glycerol', preserved_on: today(), vial_count: 3 }),
+    await ok(page, lab, 'batches/', {
+      passage,
+      method: 'cryo_minus80',
+      purpose: 'distribution',
+      cryoprotectant: '10 % glycerol',
+      preserved_on: today(),
+      vial_count: 3,
+    }),
     'public_id',
   )
   const vials = rows(await ok(page, lab, `vials/?batch=${batch}`)).map((v) => text(v, 'label'))
@@ -160,7 +182,14 @@ test('a technician records three passed checks by keyboard and a curator release
   await expect(status(viewer.page)).toHaveText('Released')
   await expect(viewer.page.getByRole('list', { name: 'Checks of batch 1', exact: true }).getByRole('listitem')).toHaveCount(3)
   await expect(viewer.page.getByRole('button', { name: /Record a check|^Release$|^Hold$|in error/ })).toHaveCount(0)
-  const refused = await call(viewer.page, s.lab, 'batch-checks/', { batch: s.batch, kind: 'purity', stage: 'periodic', checked_on: today(), method: 'streak_plate', result: 'fail' })
+  const refused = await call(viewer.page, s.lab, 'batch-checks/', {
+    batch: s.batch,
+    kind: 'purity',
+    stage: 'periodic',
+    checked_on: today(),
+    method: 'streak_plate',
+    result: 'fail',
+  })
   expect(refused.status).toBe(403)
   const hold = await call(viewer.page, s.lab, `batches/${s.batch}/hold/`, { reason: 'no' })
   expect(hold.status).toBe(403)

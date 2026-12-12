@@ -14,7 +14,7 @@ from cultures.strains.services import RestrictionInput
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
-from .conftest import DUAL_USE, GMO, STRAINS_URL, MakeStrain, end_restriction
+from .conftest import ACCESSION_BASIS, DUAL_USE, GMO, STRAINS_URL, MakeStrain, end_restriction
 
 pytestmark = pytest.mark.django_db
 # Raised by the services with their own code on top; a serializer's field error is "invalid".
@@ -35,7 +35,7 @@ def payload(of: Taxon, **changes: Any) -> dict[str, Any]:
         "isolation_date": "2019-05",
         "restrictions": [
             {"kind": "dual_use", "reference": "1C351.c", "act": "(EU) 2025/2003"},
-            {"kind": "gmo", "reference": "MŽP 2026/12", "gmo_category": 2},
+            {"kind": "gmo", "reference": "E. coli K-12 pUC19 (test GMO)", "gmo_category": 2},
         ],
         **changes,
     }
@@ -57,7 +57,7 @@ def test_the_detail_of_a_strain(
         isolation_date="2019-05",
         restrictions=[
             DUAL_USE,
-            RestrictionInput(RestrictionKind.GMO, "MŽP 2026/12", gmo_category=2),
+            RestrictionInput(RestrictionKind.GMO, "E. coli K-12 pUC19 (test GMO)", gmo_category=2),
         ],
     )
     events = AuditEvent.objects.count()
@@ -82,7 +82,7 @@ def test_the_detail_of_a_strain(
         "status": "active",
         "restrictions": [
             {"kind": "dual_use", "reference": "1C351.c"},
-            {"kind": "gmo", "reference": "MŽP 2026/12"},
+            {"kind": "gmo", "reference": "E. coli K-12 pUC19 (test GMO)"},
         ],
         "created_at": body["created_at"],
         "animal_pathogenicity": "none_known",
@@ -90,6 +90,13 @@ def test_the_detail_of_a_strain(
         "isolation_source": "garden soil",
         "country_of_origin": "CZ",
         "isolation_date": "2019-05",
+        "former_number": "",
+        "growth": {
+            "medium": None,
+            "temperature_low_c": None,
+            "temperature_high_c": None,
+            "atmosphere": "",
+        },
         "identifications": [
             {
                 "public_id": str(identification.public_id),
@@ -116,7 +123,7 @@ def test_the_detail_of_a_strain(
             {
                 "public_id": body["restriction_history"][1]["public_id"],
                 "kind": "gmo",
-                "reference": "MŽP 2026/12",
+                "reference": "E. coli K-12 pUC19 (test GMO)",
                 "act": "",
                 "gmo_category": 2,
                 "created_at": body["restriction_history"][1]["created_at"],
@@ -125,6 +132,15 @@ def test_the_detail_of_a_strain(
                 "end_proposal": None,
             },
         ],
+        "regulated": True,
+        # #174 and #169: the accession states what the group rests on, and here it rests on no
+        # list entry (the taxa of these tests are invented).
+        "risk_group_basis": ACCESSION_BASIS,
+        "risk_group_entry": None,
+        "risk_group_proposal": None,
+        "deaccession": None,
+        "deaccession_proposal": None,
+        "deposit": None,
     }
     assert AuditEvent.objects.count() == events  # reading records nothing
 
@@ -162,9 +178,11 @@ def test_reclassify_risk_group_and_restrictions_through_the_actions(
         ("Testella exempli", False),
     ]
     assert (
-        post(curator, {"risk_group": 2, "reason": "reassessed"}, f"{base}risk-group/").json()[
-            "risk_group"
-        ]
+        post(
+            curator,
+            {"risk_group": 2, "basis": "NV 361/2007 Sb., Příloha 7", "reason": "reassessed"},
+            f"{base}risk-group/",
+        ).json()["risk_group"]
         == 2
     )
     body = post(
@@ -196,6 +214,8 @@ def test_reclassify_risk_group_and_restrictions_through_the_actions(
     )
     assert list(events) == [
         "strain_created",
+        "gmo_diary_opened",  # #183: the GMO's accession is the first entry of its diary
+        "gmo_diary_entry_written",
         "strain_reclassified",
         "strain_risk_group_changed",
         "strain_restriction_added",
@@ -219,8 +239,14 @@ def test_reclassify_risk_group_and_restrictions_through_the_actions(
             "blank",
             "reason",
         ),
-        ("risk-group/", {"risk_group": 4, "reason": "r"}, "risk_group_4_refused", "risk_group"),
-        ("risk-group/", {"risk_group": 2}, "required", "reason"),
+        (
+            "risk-group/",
+            {"risk_group": 4, "basis": "b", "reason": "r"},
+            "risk_group_4_refused",
+            "risk_group",
+        ),
+        ("risk-group/", {"risk_group": 2, "basis": "b"}, "required", "reason"),
+        ("risk-group/", {"risk_group": 2, "reason": "r"}, "required", "basis"),
         (
             "restrictions/",
             {"kind": "dual_use", "reference": "1C351.c", "reason": "r"},
@@ -231,7 +257,7 @@ def test_reclassify_risk_group_and_restrictions_through_the_actions(
             "restrictions/",
             {
                 "kind": "gmo",
-                "reference": "MŽP notification 2026/12",
+                "reference": "E. coli K-12 pUC19 (test GMO)",
                 "gmo_category": 1,
                 "reason": "r",
             },
@@ -353,6 +379,49 @@ def test_the_other_filters_narrow_within_the_lab(viewer: User, make_strain: Make
     assert listed(viewer, risk_group=1, restriction="dual_use") == ["sub"]
 
 
+@pytest.fixture
+def origins(*, make_strain: MakeStrain, other_lab: Lab, outsider: User) -> None:
+    make_strain(name_as_received="a", isolation_source="Forest soil", country_of_origin="CZ")
+    make_strain(name_as_received="b", isolation_source="garden soil", country_of_origin="DE")
+    make_strain(name_as_received="c", isolation_source="river water", country_of_origin="CZ")
+    make_strain(name_as_received="d")  # origin unknown
+    make_strain(
+        lab=other_lab,
+        actor=outsider,
+        name_as_received="other lab",
+        isolation_source="soil",
+        country_of_origin="CZ",
+    )
+
+
+@pytest.mark.usefixtures("origins")
+def test_the_isolation_source_filter_finds_the_text_ignoring_case_within_the_lab(
+    viewer: User,
+) -> None:
+    assert listed(viewer, isolation_source="soil") == ["a", "b"]
+    assert listed(viewer, isolation_source=" FOREST  soil ") == ["a"]
+    assert listed(viewer, isolation_source="water") == ["c"]
+    assert listed(viewer, isolation_source="sand") == []
+    # Blank is no filter, as for the search text.
+    assert listed(viewer, isolation_source=" ") == ["a", "b", "c", "d"]
+
+
+@pytest.mark.usefixtures("origins")
+def test_the_country_filter_matches_the_code_exactly_within_the_lab(viewer: User) -> None:
+    assert listed(viewer, country="CZ") == ["a", "c"]
+    assert listed(viewer, country="DE") == ["b"]
+    assert listed(viewer, country="FR") == []
+    assert listed(viewer, country="CZ", isolation_source="soil") == ["a"]
+
+
+@pytest.mark.usefixtures("origins")
+@pytest.mark.parametrize(
+    ("params", "attr"), [({"country": "XX"}, "country"), ({"country": "cz"}, "country")]
+)
+def test_an_unknown_country_is_400(viewer: User, params: dict[str, Any], attr: str) -> None:
+    assert_problem(logged_in(viewer).get(STRAINS_URL, params), 400, "invalid", attr=attr)
+
+
 @pytest.mark.usefixtures("collection")
 def test_an_ended_restriction_no_longer_matches(viewer: User, curator: User, manager: User) -> None:
     gmo = StrainRestriction.objects.get(kind="gmo")
@@ -424,6 +493,15 @@ def test_the_list_query_count_is_exact_and_flat(
         response = client.get(STRAINS_URL, params)
     assert response.json()["count"] == rows
     assert scoped(captured.captured_queries)
+
+
+@pytest.mark.usefixtures("origins")
+def test_the_origin_filters_add_no_query(viewer: User, query_baseline: QueryBaseline) -> None:
+    client = logged_in(viewer)
+    # The same queries as the unfiltered list: the filters are in the SQL of the page.
+    with query_baseline("strain_list"):
+        response = client.get(STRAINS_URL, {"isolation_source": "soil", "country": "CZ"})
+    assert response.json()["count"] == 1
 
 
 @pytest.mark.parametrize("identifications", [1, 5])

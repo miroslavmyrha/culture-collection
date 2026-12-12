@@ -11,6 +11,9 @@ until someone puts it on one side. For each scenario the captured SQL must show:
   then labs, then memberships), and such a lock in every service that adds a
   member or deactivates users (LOCKS_USER): a membership cannot appear for a
   user while the user is being deactivated.
+- a lock on an entry of the VRAT access list after the lab lock, in every
+  service that ends one (ENDS_VRAT_ACCESS: leaving the lab, deactivation and
+  erasure end the leaving person's entry, set up by the scenario).
 SQL is text, so this proves the order of statements, not what PostgreSQL
 does with them: the thread races in test_concurrency.py prove that part.
 """
@@ -26,14 +29,15 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from cultures.audit.context import AuditContext
+from cultures.biosafety.policy import permit_today
 from cultures.labs import services as labs
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, VratAccess, Workplace
 from cultures.labs.permissions import Role
 from cultures.users import services as users
 from cultures.users.models import User
 
-from .conftest import make_user, member_of, membership
+from .conftest import WORKPLACE, make_user, member_of, membership, train
 
 pytestmark = pytest.mark.django_db
 REASON = "invariant scenario"
@@ -55,8 +59,28 @@ def membership_set_role(lab: Lab) -> Callable[[], object]:
     return lambda: labs.membership_set_role(membership=membership(first, lab), role=Role.VIEWER)
 
 
+def _grant(manager: User, lab: Lab, person: User) -> VratAccess:
+    """On the list of the lab's test workplace, with a training (#329, #330)."""
+    train(lab, person)
+    return labs.vrat_access_grant(
+        access=access_for(manager),
+        lab=lab,
+        user=person,
+        reason=REASON,
+        workplace=Workplace.objects.get(lab=lab, name=WORKPLACE),
+    )
+
+
+def _on_vrat_list(lab: Lab, *people: User) -> None:
+    """Puts them on the lab's VRAT access list, so the scenario also ends an entry."""
+    manager = next(m.user for m in lab.memberships.filter(role=Role.MANAGER).select_related("user"))
+    for person in people:
+        _grant(manager, lab, person)
+
+
 def membership_delete(lab: Lab) -> Callable[[], object]:
     first, _ = _two_managers(lab)
+    _on_vrat_list(lab, first)
     return lambda: labs.membership_delete(membership=membership(first, lab))
 
 
@@ -75,22 +99,26 @@ def member_change_role(lab: Lab) -> Callable[[], object]:
 
 def member_remove(lab: Lab) -> Callable[[], object]:
     first, second = _two_managers(lab)
+    _on_vrat_list(lab, second)
     return lambda: labs.member_remove(access=access_for(first), membership=membership(second, lab))
 
 
 def user_deactivate(lab: Lab) -> Callable[[], object]:
     first, _ = _two_managers(lab)
+    _on_vrat_list(lab, first)
     return lambda: users.user_deactivate(user=first, reason=REASON)
 
 
 def users_deactivate(lab: Lab) -> Callable[[], object]:
     first, _ = _two_managers(lab)
     viewer = member_of(lab, Role.VIEWER, "viewer")
+    _on_vrat_list(lab, first, viewer)
     return lambda: users.users_deactivate(users=[first, viewer], reason=REASON)
 
 
 def user_erase(lab: Lab) -> Callable[[], object]:
     first, _ = _two_managers(lab)
+    _on_vrat_list(lab, first)
     return lambda: users.user_erase(user=first, reason=REASON)
 
 
@@ -107,6 +135,60 @@ def location_grant_revoke(lab: Lab) -> Callable[[], object]:
         access=access_for(first), lab=lab, membership=membership(second, lab), reason=REASON
     )
     return lambda: labs.location_grant_revoke(access=access_for(first), grant=grant, reason=REASON)
+
+
+def location_grant_confirm(lab: Lab) -> Callable[[], object]:
+    first, second = _two_managers(lab)
+    third = member_of(lab, Role.MANAGER, "third")
+    grant = labs.location_grant_add(
+        access=access_for(first), lab=lab, membership=membership(second, lab), reason=REASON
+    )
+    return lambda: labs.location_grant_confirm(access=access_for(third), grant=grant, reason=REASON)
+
+
+def vrat_access_grant(lab: Lab) -> Callable[[], object]:
+    first, second = _two_managers(lab)
+    train(lab, second)
+    place = Workplace.objects.get(lab=lab, name=WORKPLACE)
+    return lambda: labs.vrat_access_grant(
+        access=access_for(first), lab=lab, user=second, reason=REASON, workplace=place
+    )
+
+
+def vrat_access_end(lab: Lab) -> Callable[[], object]:
+    first, second = _two_managers(lab)
+    entry = _grant(first, lab, second)
+    return lambda: labs.vrat_access_end(access=access_for(first), entry=entry, reason=REASON)
+
+
+def vrat_access_end_for_users(lab: Lab) -> Callable[[], object]:
+    """Its callers lock the users first (user_deactivate, users_deactivate, user_erase)."""
+    _, second = _two_managers(lab)
+    _on_vrat_list(lab, second)
+    return lambda: labs.vrat_access_end_for_users(users=[second], reason=REASON)
+
+
+def register_keepers_end_for_users(lab: Lab) -> Callable[[], object]:
+    """#353: its callers lock the users first (user_deactivate, users_deactivate)."""
+    first, second = _two_managers(lab)
+    labs.register_keeper_designate(lab=lab, user=second, by=first, reason=REASON)
+    return lambda: labs.register_keepers_end_for_users(users=[second], reason=REASON)
+
+
+def training_record(lab: Lab) -> Callable[[], object]:
+    """#330: locks the user, then the lab, like putting a member on the VRAT access list."""
+    first, second = _two_managers(lab)
+    data = labs.NewTraining(kind="vrat_security", trained_on=permit_today(), topic="t", trainer="t")
+    return lambda: labs.training_record(access=access_for(first), lab=lab, user=second, data=data)
+
+
+def training_withdraw(lab: Lab) -> Callable[[], object]:
+    first, second = _two_managers(lab)
+    data = labs.NewTraining(kind="vrat_security", trained_on=permit_today(), topic="t", trainer="t")
+    training = labs.training_record(access=access_for(first), lab=lab, user=second, data=data)
+    return lambda: labs.training_withdraw(
+        access=access_for(first), training=training, reason=REASON
+    )
 
 
 def users_deactivation_check(lab: Lab) -> Callable[[], object]:
@@ -128,7 +210,14 @@ SCENARIOS: dict[str, Scenario] = {
         user_erase,
         users_deactivation_check,
         location_grant_add,
+        location_grant_confirm,
         location_grant_revoke,
+        vrat_access_grant,
+        vrat_access_end,
+        vrat_access_end_for_users,
+        register_keepers_end_for_users,
+        training_record,
+        training_withdraw,
     )
 }
 
@@ -139,11 +228,29 @@ LOCKS_USER = {
     "user_deactivate",
     "users_deactivate",
     "user_erase",
+    "vrat_access_grant",
+    "training_record",
+}
+
+# Scenarios that end an entry of the VRAT access list: they lock it after the lab.
+ENDS_VRAT_ACCESS = {
+    "membership_delete",
+    "member_remove",
+    "user_deactivate",
+    "users_deactivate",
+    "user_erase",
+    "vrat_access_end",
+    "vrat_access_end_for_users",
 }
 
 # Public services that neither change memberships nor make a user inactive.
 EXEMPT: dict[str, str] = {
     "lab_create": "a new lab has no members yet",
+    "workplace_create": "staff record a workplace (#171): no lab role, and it locks the lab",
+    "register_keeper_designate": (
+        "staff designate a keeper (#171): no lab role; locks the user, then the lab"
+    ),
+    "register_keeper_end": "staff end a designation (#171): no lab role; locks the lab",
     "lab_update": "changes the name and code only (and locks the lab anyway)",
     "labs_left_without_manager": "a read for forms, the services decide under the locks",
     "user_create": "a new user is in no lab",
@@ -208,3 +315,8 @@ def test_the_lab_lock_comes_before_the_managers_are_read(
     user_lock = first(statements, locks("users_user"))
     assert (user_lock is not None) == (name in LOCKS_USER), f"{name}: user lock {user_lock}"
     assert user_lock is None or user_lock < lab_lock, f"{name} locks a user after a lab"
+    keeper_lock = first(statements, locks("labs_registerkeeper"))
+    assert keeper_lock is None or keeper_lock > lab_lock, f"{name} locks a keeper before the lab"
+    entry_lock = first(statements, locks("labs_vrataccess"))
+    assert (entry_lock is not None) == (name in ENDS_VRAT_ACCESS), f"{name}: entry {entry_lock}"
+    assert entry_lock is None or entry_lock > lab_lock, f"{name} locks an entry before the lab"

@@ -1,7 +1,9 @@
 """Reads of distribution. Every one takes the access object, so the lab scope is in the signature.
 
 Requests are read with distribution.view (viewers and up): what is asked for, what was decided,
-which vials are reserved (labels, never a place: ADR 0009). Requesters, their permits, the
+which vials are reserved (labels in the detail). Where the reserved vials lie is read like any
+vial list (reserved_vials, #143): through lineage's vial_list, so a regulated vial's place is
+masked there as everywhere (ADR 0009). Requesters, their permits, the
 signers of MTAs and every document reach a person, so they need distribution.view_requesters
 (curators and up), as deposits do.
 """
@@ -10,12 +12,17 @@ import re
 
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet, Sum
 
+from cultures.deposits.models import Decision, TermsUse
 from cultures.labs.access import Access
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Perm
+from cultures.lineage.models import Vial
+from cultures.lineage.selectors import vial_list
+from cultures.strains.models import Strain
 from cultures.strains.selectors import regulating_restrictions
 
 from .models import (
+    BorderNotice,
     DistributionRequest,
     Document,
     LinePermit,
@@ -23,6 +30,7 @@ from .models import (
     RecipientPermit,
     Requester,
     RequestLine,
+    RequestStatus,
     ShipmentDocument,
     ShipmentPreparation,
     ShipmentVial,
@@ -109,6 +117,20 @@ def request_list(*, access: Access, lab: Lab) -> QuerySet[DistributionRequest]:
     )
 
 
+def strain_shipments(*, access: Access, strain: Strain) -> QuerySet[RequestLine]:
+    """Where the strain's distributed vials went (#20): each shipped line of the strain with its
+    request, the requesting institution, when it was shipped and how many vials, oldest first.
+    For a notice to the recipients when the strain turns out contaminated or misidentified. An
+    institution, never a person: every reader of requests sees it (distribution.view)."""
+    return (
+        RequestLine.objects.for_access(access, Perm.VIEW_DISTRIBUTION)
+        .filter(strain=strain, request__status=RequestStatus.SHIPPED)
+        .select_related("request__requester", "request__shipment")
+        .annotate(vial_count=Count("shipped_vials"))
+        .order_by("request__shipment__shipped_at", "pk")
+    )
+
+
 def request_matching(
     requests: QuerySet[DistributionRequest], text: str
 ) -> QuerySet[DistributionRequest]:
@@ -137,11 +159,24 @@ def request_number(text: str) -> Q | None:
 
 def request_detail(*, access: Access, lab: Lab) -> QuerySet[DistributionRequest]:
     """The same rows with their lines (strain, terms and MTA version, open reservations with
-    their vials, the vials shipped, the permits approved against), the MTA acceptances, the
+    their vials, the vials shipped, the permits approved against, whether the pinned terms leave
+    the request's use on request and the depositor's answer, #144), the MTA acceptances, the
     shipment with its responsible person and its documents (#90), and the prepared shipments,
     newest first (#89)."""
-    lines: QuerySet[RequestLine] = RequestLine.objects.select_related(
-        "strain__taxon", "terms", "mta"
+    on_request = TermsUse.objects.filter(
+        terms_id=OuterRef("terms_id"), use=OuterRef("request__use"), decision=Decision.ON_REQUEST
+    )
+    lines: QuerySet[RequestLine] = (
+        RequestLine.objects.select_related(
+            "strain__taxon",
+            "terms",
+            "mta",
+            "depositor_answer__recorded_by",
+            "depositor_answer__document",
+        )
+        # The file's bytes stay in the database: the line shows its type, size and SHA-256.
+        .defer("depositor_answer__document__content")
+        .annotate(on_request=Exists(on_request))
     ).prefetch_related(
         Prefetch(
             "reservations",
@@ -197,7 +232,21 @@ def request_detail(*, access: Access, lab: Lab) -> QuerySet[DistributionRequest]
                 ).order_by("-prepared_at", "-pk"),
                 to_attr="preparation_list",
             ),
+            Prefetch(
+                "border_notices",
+                queryset=BorderNotice.objects.order_by("recorded_at", "pk"),
+                to_attr="border_notice_list",
+            ),
         )
+    )
+
+
+def reserved_vials(*, access: Access, lab: Lab, request: DistributionRequest) -> QuerySet[Vial]:
+    """The vials reserved for the request now (open reservations), as lineage's vial_list reads
+    them: each with `regulated` and its open placement, for VialOutputSerializer and
+    lineage.selectors.walk_order. A shipped or cancelled request has none."""
+    return vial_list(access=access, lab=lab).filter(
+        reservations__line__request=request, reservations__ended_at__isnull=True
     )
 
 

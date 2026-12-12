@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "cultures.audit",
     "cultures.taxonomy",
     "cultures.biosafety",
+    "cultures.growth",
     "cultures.strains",
     "cultures.deposits",
     "cultures.lineage",
@@ -61,6 +62,8 @@ MIDDLEWARE = [
     # First: probes answer before host validation, SSL redirect and sessions.
     "cultures.core.health.HealthCheckMiddleware",
     "cultures.core.request_id.RequestIdMiddleware",
+    # Before anything reads the body: a body declared over the cap is refused unread (#41).
+    "cultures.core.middleware.RequestSizeLimitMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "cultures.core.middleware.PermissionsPolicyMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
@@ -69,6 +72,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # A signed-in session without a second factor is signed out (#176).
+    "cultures.users.middleware.SecondFactorMiddleware",
     # The request becomes the audit context: events and row changes carry its user and id.
     "cultures.audit.context.AuditRequestMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -174,12 +179,19 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # Body limits. Django checks DATA_UPLOAD_MAX_MEMORY_SIZE when request.body is read,
 # and DRF >= 3.17.2 parses JSON and form bodies from request.body, so JSON gets a
 # 413 from Django. The API's JSON parser (cultures.core.parsers) caps its read too,
-# as a second line. Django has no limit on multipart file size: the proxy's
-# client_max_body_size is the cap.
+# as a second line. Django has no limit on multipart file size: REQUEST_MAX_BYTES below
+# caps every body in the app (#41), and the proxy's client_max_body_size is the outer line.
 DATA_UPLOAD_MAX_MEMORY_SIZE = env_int("DATA_UPLOAD_MAX_MEMORY_SIZE", default=2 * 1024 * 1024)
 DATA_UPLOAD_MAX_NUMBER_FIELDS = env_int("DATA_UPLOAD_MAX_NUMBER_FIELDS", default=1000)
 DATA_UPLOAD_MAX_NUMBER_FILES = env_int("DATA_UPLOAD_MAX_NUMBER_FILES", default=20)
 FILE_UPLOAD_MAX_MEMORY_SIZE = 0  # uploads stream to a temp file (tmpfs /tmp in the image)
+# The largest body the app reads at all (cultures.core.middleware.RequestSizeLimitMiddleware):
+# the largest document (10 MB, distribution.models.MAX_DOCUMENT_BYTES) and its form fields.
+REQUEST_MAX_BYTES = env_int("REQUEST_MAX_BYTES", default=11 * 1024 * 1024)
+# An inbound X-Request-ID is kept only when a proxy in front sets it on every request and
+# drops the client's (#41). Off, the app makes its own id, so a client cannot choose which
+# rows of the audit trail share a request id.
+REQUEST_ID_FROM_PROXY = env_bool("REQUEST_ID_FROM_PROXY", default=False)
 
 # Session auth for the SPA: the session cookie is HttpOnly, the CSRF cookie is
 # readable by the SPA, which sends it back in the X-CSRFToken header.
@@ -239,6 +251,48 @@ MAILERS: dict[str, dict[str, Any]] = {
 DEFAULT_FROM_EMAIL = env_str("DEFAULT_FROM_EMAIL", "webmaster@localhost")
 SERVER_EMAIL = env_str("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 
+# ADR 0009: the head of each audit hash chain is stamped once a day by a qualified trust
+# service provider (cultures/audit/timestamping.py, manage.py audit_chain_anchor). A
+# qualified timestamp is a paid external service, so the default stamps nothing: the days
+# stay unanchored and the daily job alerts on its exit code. No write ever waits for it.
+# Erasures kept outside the database backup (#356): one line per user or contact erasure, ids and
+# the day only, appended after the erasure commits. A restore replays them (erasures_replay). Empty:
+# no list (development and tests that do not ask for one); production requires it.
+ERASURE_LIST = env_str("ERASURE_LIST", "")
+
+AUDIT_TIMESTAMP_AUTHORITY: dict[str, Any] = {
+    "BACKEND": env_str("AUDIT_TIMESTAMP_BACKEND", "cultures.audit.timestamping.NoAuthority"),
+    # Rfc3161Authority (#283): the provider's URL, its roots and intermediates as PEM (also
+    # what audit_chain_verify checks stored tokens with, so it may keep old roots), the name
+    # anchors carry, and HTTP basic authentication when the provider asks for it.
+    "OPTIONS": {
+        "url": env_str("AUDIT_TIMESTAMP_URL", ""),
+        "ca_file": env_str("AUDIT_TIMESTAMP_CA_FILE", ""),
+        "name": env_str("AUDIT_TIMESTAMP_NAME", ""),
+        "timeout": env_int("AUDIT_TIMESTAMP_TIMEOUT", default=30, minimum=1),
+        "username": env_str("AUDIT_TIMESTAMP_USERNAME", ""),
+        "password_file": env_str("AUDIT_TIMESTAMP_PASSWORD_FILE", ""),
+    },
+}
+
+# The second factor (ADR 0009, #176). TOTP secrets are encrypted with a key of their own, so a
+# rotation of DJANGO_SECRET_KEY does not lock every TOTP user out. WebAuthn checks the origin
+# of every key operation against WEBAUTHN_ORIGINS (never the request's own Origin header in
+# production), and the relying party id is the host the keys are bound to.
+MFA_SECRET_KEY = env_secret("MFA_SECRET_KEY", "")
+WEBAUTHN_ORIGINS: list[str] = env_list("WEBAUTHN_ORIGINS")
+WEBAUTHN_RP_ID = env_str("WEBAUTHN_RP_ID", "")
+WEBAUTHN_RP_NAME = env_str("WEBAUTHN_RP_NAME", "Culture Collection")
+# How long the password step waits for the second factor, and how fresh a second factor must
+# be to remove one or to issue new recovery codes.
+MFA_PENDING_SECONDS = env_int("MFA_PENDING_SECONDS", default=10 * 60, minimum=60)
+MFA_STEP_UP_SECONDS = env_int("MFA_STEP_UP_SECONDS", default=10 * 60, minimum=60)
+# A manager's one-time code for the first enrolment of a factor (#176): how long it is valid.
+ENROLMENT_CODE_HOURS = env_int("ENROLMENT_CODE_HOURS", default=24, minimum=1)
+# Local and test settings: a key operation from http://localhost or 127.0.0.1 on any port is
+# accepted, for the dev server and the e2e preview. Production sets this off.
+WEBAUTHN_ALLOW_LOCALHOST = False
+
 DEFAULT_ADMIN_PATH = "admin-local/"
 ADMIN_PATH = env_str("DJANGO_ADMIN_PATH", DEFAULT_ADMIN_PATH)
 
@@ -257,10 +311,8 @@ REST_FRAMEWORK: dict[str, Any] = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["cultures.core.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_PARSER_CLASSES": [
-        "cultures.core.parsers.LimitedJSONParser",
-        "rest_framework.parsers.MultiPartParser",
-    ],
+    # JSON only: the three views that take a file accept multipart themselves (#41).
+    "DEFAULT_PARSER_CLASSES": ["cultures.core.parsers.LimitedJSONParser"],
     "DEFAULT_SCHEMA_CLASS": "cultures.core.schema.AutoSchema",
     "DEFAULT_METADATA_CLASS": None,  # OPTIONS answers 405 instead of describing endpoints
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
@@ -279,6 +331,9 @@ REST_FRAMEWORK: dict[str, Any] = {
         "anon": env_str("THROTTLE_ANON", "100/hour"),
         "user": env_str("THROTTLE_USER", "2000/hour"),
         "login": env_str("THROTTLE_LOGIN", "10/min"),
+        # The second step of a sign-in and the first enrolment (#176): a budget of their own,
+        # so a sign-in costs one "login". Every try needs the right password before it.
+        "second_factor": env_str("THROTTLE_SECOND_FACTOR", "30/min"),
     },
     "UNAUTHENTICATED_USER": None,
 }
@@ -287,12 +342,21 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "cultures API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # The schema endpoint answers signed-in users only (#41); openapi.yml in the repo is the
+    # public copy.
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
     "COMPONENT_SPLIT_REQUEST": True,  # separate input and output schemas for generated TS types
     # One name per choice set, so the TS types have one Role, not one per field that uses it.
     "ENUM_NAME_OVERRIDES": {
         "Role": "cultures.labs.permissions.Role",
         "Pathogenicity": "cultures.strains.models.Pathogenicity",
         "RestrictionKind": "cultures.biosafety.models.RestrictionKind",
+        # Who issues a permit and who is told of an escape (#184): SÚJB or ÚKZÚZ.
+        "Issuer": "cultures.biosafety.models.Issuer",
+        # The permits' standing keeps its name beside the RAT notices' own (#181).
+        "Standing": "cultures.biosafety.api.serializers.PERMIT_STANDINGS",
+        "RatNoticeStanding": "cultures.biosafety.api.serializers.NOTICE_STANDINGS",
+        "GmoAuthorisationStanding": "cultures.biosafety.api.serializers.GMO_STANDINGS",
         "StrainStatus": "cultures.strains.models.StrainStatus",
         "TaxonStatus": "cultures.taxonomy.models.TaxonStatus",
         "RiskGroup": "cultures.strains.api.serializers.RISK_GROUPS",
@@ -313,9 +377,17 @@ SPECTACULAR_SETTINGS = {
         "CheckMethod": "cultures.lineage.models.CheckMethod",
         "CheckResult": "cultures.lineage.models.CheckResult",
         "CheckUnit": "cultures.lineage.models.CheckUnit",
+        "QuantityUnit": "cultures.biosafety.models.QuantityUnit",
+        # What a training was about (#330).
+        "TrainingKind": "cultures.labs.models.TrainingKind",
         "CheckStatus": "cultures.lineage.models.CheckStatus",
+        "DestructionMethod": "cultures.biosafety.models.DestructionMethod",
         "LegalForm": "cultures.distribution.models.LegalForm",
         "PermitKind": "cultures.distribution.models.PermitKind",
+        # #172: the notices of a border crossing, and the two a request records.
+        "BorderNoticeKind": "cultures.distribution.models.BorderNoticeKind",
+        "RequestBorderNoticeKind": ["ministry_gmo", "sujb_export"],
+        "DepositBorderNoticeKind": ["sujb_import", "ministry_gmo_import"],
         "RequestStatus": "cultures.distribution.models.RequestStatus",
         "SignerRole": "cultures.distribution.models.SignerRole",
         "DocumentType": "cultures.distribution.models.DocumentType",

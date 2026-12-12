@@ -21,8 +21,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
-from django.db import IntegrityError, transaction
-from django.db.models import Max, Min, Model
+from django.db.models import Max, Min, Model, Q
 from django.utils import timezone
 
 from cultures.audit.context import audited_atomic
@@ -34,12 +33,14 @@ from cultures.audit.registry import (
     STORAGE_UNIT_CREATED,
     STORAGE_UNIT_MOVED,
     STORAGE_UNIT_STATUS_CHANGED,
+    STORAGE_UNIT_WORKPLACE_SET,
 )
-from cultures.core.exceptions import Conflict, DomainError, Forbidden, NotFound, RuleViolation
+from cultures.core.constraints import save_arbitrated
+from cultures.core.exceptions import Conflict, DomainError, NotFound, RuleViolation
 from cultures.labs.access import Access
-from cultures.labs.locks import lock_lab
-from cultures.labs.models import Lab, Membership
-from cultures.labs.permissions import Perm, Role, role_has
+from cultures.labs.locks import lock_lab, require_committed
+from cultures.labs.models import Lab, Workplace
+from cultures.labs.permissions import Perm
 from cultures.lineage.models import VialPlacement
 
 from .models import (
@@ -161,32 +162,54 @@ def _check_cap_holds(held: int | None, cap: int | None, attr: str) -> None:
 # Checks on the input alone: no query, so they run before any lock.
 
 
-def _check_fields(kind: UnitKind, fields: UnitFields, *, is_root: bool) -> UnitFields:
+def _checked_label(fields: UnitFields) -> tuple[str, str]:
+    """What the unit is called: a name, and a barcode without spaces. Returns both as stored."""
     name = normalised(fields.name)
     if not name:
         raise InvalidUnit("Enter a name.", attr="name")
     barcode = fields.barcode.strip()
     if any(c.isspace() for c in barcode):
         raise InvalidUnit("A barcode has no spaces.", attr="barcode")
-    temperature = fields.temperature_c
+    return name, barcode
+
+
+def _check_temperature(temperature: int | None) -> None:
+    """A temperature a freezer or tank can hold, or none at all."""
     if temperature is not None and not MIN_TEMPERATURE_C <= temperature <= MAX_TEMPERATURE_C:
         raise InvalidUnit(
             f"Enter a temperature from {MIN_TEMPERATURE_C} to {MAX_TEMPERATURE_C} °C.",
             attr="temperature_c",
         )
-    cap = fields.max_risk_group
+
+
+def _check_cap(cap: int | None, *, is_root: bool) -> None:
+    """The highest risk group the unit may hold (ADR 0009): a freezer or tank states it, and a
+    stated one is a risk group."""
     if cap is None and is_root:
         raise InvalidUnit(
             "A freezer or tank states the highest risk group it may hold.", attr="max_risk_group"
         )
     if cap is not None and cap not in (1, 2, 3, 4):
         raise InvalidUnit("A risk group is 1, 2, 3 or 4.", attr="max_risk_group")
+
+
+def _check_box_type(kind: UnitKind, fields: UnitFields) -> None:
+    """Only a kind with a grid (KIND_SPEC) has a box type, and it has one."""
     grid = KIND_SPEC[kind].grid
     if grid and fields.box_type is None:
         raise InvalidUnit("Choose the box type.", attr="box_type")
     if not grid and fields.box_type is not None:
         raise InvalidUnit("Only a box has a box type.", attr="box_type")
-    return UnitFields(name, barcode, temperature, cap, fields.box_type)
+
+
+def _check_fields(kind: UnitKind, fields: UnitFields, *, is_root: bool) -> UnitFields:
+    """The fields alone, in the order their refusals come: the label, the temperature, the risk
+    group cap, the box type."""
+    name, barcode = _checked_label(fields)
+    _check_temperature(fields.temperature_c)
+    _check_cap(fields.max_risk_group, is_root=is_root)
+    _check_box_type(kind, fields)
+    return UnitFields(name, barcode, fields.temperature_c, fields.max_risk_group, fields.box_type)
 
 
 def _check_slot(slot: int | None) -> None:
@@ -195,17 +218,6 @@ def _check_slot(slot: int | None) -> None:
 
 
 # Under the lab lock.
-
-
-def _require_role(access: Access, lab_id: int) -> None:
-    """The actor's role as committed now (caller holds the lab lock), not as the request began."""
-    role = (
-        Membership.objects.filter(lab_id=lab_id, user=access.user, user__is_active=True)
-        .values_list("role", flat=True)
-        .first()
-    )
-    if role is None or not role_has(Role(role), Perm.MANAGE_STORAGE):
-        raise Forbidden
 
 
 def _check_parent(lab_id: int, kind: UnitKind, parent: StorageUnit | None) -> None:
@@ -251,19 +263,6 @@ def _locked_unit(unit: StorageUnit) -> StorageUnit:
     if locked.is_retired:
         raise UnitRetired
     return locked
-
-
-def _save(obj: Model, errors: dict[str, DomainError], **kwargs: Any) -> None:
-    """The unique constraints are the final arbiter: a check before saving can race."""
-    try:
-        with transaction.atomic():
-            obj.save(**kwargs)
-    except IntegrityError as exc:
-        diag = getattr(exc.__cause__, "diag", None)
-        error = errors.get(str(getattr(diag, "constraint_name", "")))
-        if error is not None:
-            raise error from exc
-        raise
 
 
 def _unique_errors() -> dict[str, DomainError]:
@@ -314,7 +313,7 @@ def unit_create(*, access: Access, lab: Lab, data: NewUnit) -> StorageUnit:
         raise InvalidUnit("Only a unit inside another has a slot.", attr="slot")
     with audited_atomic():
         locked_lab = lock_lab(lab.pk)
-        _require_role(access, locked_lab.pk)
+        require_committed(access, locked_lab.pk, Perm.MANAGE_STORAGE)
         parent = _fresh_parent(data.parent)
         _check_parent(locked_lab.pk, kind, parent)
         box_type = fields.box_type
@@ -331,7 +330,7 @@ def unit_create(*, access: Access, lab: Lab, data: NewUnit) -> StorageUnit:
             rows=box_type.rows if box_type else None,
             cols=box_type.cols if box_type else None,
         )
-        _save(unit, _unique_errors())
+        save_arbitrated(unit, _unique_errors())
         unit.refresh_from_db(fields=["path"])
         values = {
             "kind": unit.kind,
@@ -352,12 +351,31 @@ def unit_create(*, access: Access, lab: Lab, data: NewUnit) -> StorageUnit:
     return unit
 
 
+def _check_new_cap(locked: StorageUnit, cap: int | None, before: dict[str, Any]) -> None:
+    """A cap that changed still covers the risk group the unit holds, and what stands above it
+    (ADR 0009). Caller holds the lab lock and the unit's row."""
+    if cap == before["max_risk_group"]:
+        return
+    caps = [c for c in (cap, _cap_above(locked)) if c is not None]
+    _check_cap_holds(held_risk_group(locked), min(caps, default=None), "max_risk_group")
+
+
+def _apply_box_type(locked: StorageUnit, new_type: BoxType | None) -> None:
+    """A box takes its size from its type again, only while no position is occupied (#16 counts
+    the placements). Caller holds the lab lock and the unit's row."""
+    if new_type is None or new_type.pk == locked.box_type_id:
+        return
+    if box_occupied(locked):
+        raise BoxOccupied
+    locked.box_type, locked.rows, locked.cols = new_type, new_type.rows, new_type.cols
+
+
 def unit_update(*, access: Access, unit: StorageUnit, fields: UnitFields) -> StorageUnit:
     """Name, barcode, temperature, risk group cap, and for a box its type, which sets its size
     again while no position is occupied. Nothing changed records nothing."""
     with audited_atomic():
         lock_lab(unit.lab_id)
-        _require_role(access, unit.lab_id)
+        require_committed(access, unit.lab_id, Perm.MANAGE_STORAGE)
         locked = _locked_unit(unit)
         kind = UnitKind(locked.kind)
         checked = _check_fields(kind, fields, is_root=locked.parent_id is None)
@@ -366,19 +384,13 @@ def unit_update(*, access: Access, unit: StorageUnit, fields: UnitFields) -> Sto
         locked.barcode = checked.barcode or None
         locked.temperature_c = checked.temperature_c
         locked.max_risk_group = checked.max_risk_group
-        if checked.max_risk_group != before["max_risk_group"]:
-            caps = [c for c in (checked.max_risk_group, _cap_above(locked)) if c is not None]
-            _check_cap_holds(held_risk_group(locked), min(caps, default=None), "max_risk_group")
-        new_type = checked.box_type
-        if new_type is not None and new_type.pk != locked.box_type_id:
-            if box_occupied(locked):
-                raise BoxOccupied
-            locked.box_type, locked.rows, locked.cols = new_type, new_type.rows, new_type.cols
+        _check_new_cap(locked, checked.max_risk_group, before)
+        _apply_box_type(locked, checked.box_type)
         after = _values(locked)
         changes = {k: [before[k], v] for k, v in after.items() if before[k] != v}
         if not changes:
             return locked
-        _save(
+        save_arbitrated(
             locked,
             _unique_errors(),
             update_fields=[
@@ -407,7 +419,7 @@ def unit_move(
     _check_slot(slot)
     with audited_atomic():
         lock_lab(unit.lab_id)
-        _require_role(access, unit.lab_id)
+        require_committed(access, unit.lab_id, Perm.MANAGE_STORAGE)
         locked = _locked_unit(unit)
         target = _fresh_parent(parent)
         assert target is not None  # noqa: S101 (parent is required here)
@@ -423,8 +435,10 @@ def unit_move(
             _check_cap_holds(held_risk_group(locked), facts["effective_max_risk_group"], "parent")
         old_parent = locked.parent
         old_slot, old_path = locked.slot, _public_path(locked)
+        vials = _held_vials(locked)
+        before = _register().register_workplaces_locked(vials)
         locked.parent, locked.slot = target, slot
-        _save(locked, _unique_errors(), update_fields=["parent", "slot", "updated_at"])
+        save_arbitrated(locked, _unique_errors(), update_fields=["parent", "slot", "updated_at"])
         locked.refresh_from_db(fields=["path"])
         record_event(
             STORAGE_UNIT_MOVED,
@@ -439,7 +453,29 @@ def unit_move(
                 lab_id=locked.lab_id,
             ),
         )
+        # #171: the vials it holds may now count in another workplace's register.
+        _register().register_transfer_locked(
+            access=access, vials=vials, before=before, attr="parent"
+        )
     return locked
+
+
+def _register() -> Any:
+    """lineage's register (#171): lineage's services build on storage's, so read at call time."""
+    from cultures.lineage.services import register  # noqa: PLC0415 (lineage imports storage)
+
+    return register
+
+
+def _held_vials(unit: StorageUnit) -> list[Any]:
+    """The vials in boxes at or under the unit, with their strains (for the register)."""
+    units = StorageUnit.objects.filter(Q(pk=unit.pk) | Q(path__contains=[unit.pk]))
+    return [
+        placement.vial
+        for placement in VialPlacement.objects.filter(
+            removed_at__isnull=True, box__in=units
+        ).select_related("vial__batch__strain")
+    ]
 
 
 def unit_set_status(
@@ -451,7 +487,7 @@ def unit_set_status(
         raise RuleViolation("A reason is required.", code="reason_required", attr="reason")
     with audited_atomic():
         lock_lab(unit.lab_id)
-        _require_role(access, unit.lab_id)
+        require_committed(access, unit.lab_id, Perm.MANAGE_STORAGE)
         locked = _locked_unit(unit)
         old = UnitStatus(locked.status)
         if status == old:
@@ -491,7 +527,9 @@ def box_type_create(*, name: str, rows: int, cols: int) -> BoxType:
         raise InvalidUnit(f"A box has 1 to {MAX_COLS} columns.", attr="cols")
     with audited_atomic():
         box_type = BoxType(name=name, rows=rows, cols=cols)
-        _save(box_type, {BOX_TYPE_NAME_UNIQUE: InvalidUnit("This name is taken.", attr="name")})
+        save_arbitrated(
+            box_type, {BOX_TYPE_NAME_UNIQUE: InvalidUnit("This name is taken.", attr="name")}
+        )
         record_event(
             BOX_TYPE_CREATED,
             Change(
@@ -513,6 +551,38 @@ def box_type_rename(*, box_type: BoxType, name: str) -> BoxType:
         if locked.name == name:
             return locked
         old, locked.name = locked.name, name
-        _save(locked, {BOX_TYPE_NAME_UNIQUE: InvalidUnit("This name is taken.", attr="name")})
+        save_arbitrated(
+            locked, {BOX_TYPE_NAME_UNIQUE: InvalidUnit("This name is taken.", attr="name")}
+        )
         record_event(BOX_TYPE_CHANGED, Change(BOX_TYPE, locked.public_id, {"name": [old, name]}))
+    return locked
+
+
+class WorkplaceSet(Conflict):
+    default_code = "workplace_set"
+    default_detail = "This unit's workplace is set already; the register lines name it."
+
+
+def unit_set_workplace(*, access: Access, unit: StorageUnit, workplace: Workplace) -> StorageUnit:
+    """The workplace whose register counts what the unit and the units under it hold (#171).
+    Set once (the unit trigger of storage 0005): the lines already written name it."""
+    with audited_atomic():
+        lock_lab(unit.lab_id)
+        require_committed(access, unit.lab_id, Perm.MANAGE_STORAGE)
+        locked = _locked_unit(unit)
+        if workplace.lab_id != locked.lab_id:
+            raise InvalidUnit("Invalid workplace.", code="does_not_exist", attr="workplace")
+        if locked.workplace_id is not None:
+            raise WorkplaceSet
+        locked.workplace = workplace
+        locked.save(update_fields=["workplace", "updated_at"])
+        record_event(
+            STORAGE_UNIT_WORKPLACE_SET,
+            Change(
+                STORAGE_UNIT,
+                locked.public_id,
+                {"workplace": [None, str(workplace.public_id)]},
+                lab_id=locked.lab_id,
+            ),
+        )
     return locked

@@ -146,7 +146,7 @@ def test_the_open_reservation_index_decides_when_a_writer_skipped_the_locks(
 
     events = AuditEvent.objects.count()
     with (
-        run_before(services.decisions, "_save", competitor),
+        run_before(services.decisions, "save_arbitrated", competitor),
         pytest.raises(services.ReservedMeanwhile),
     ):
         approve(curator, request)
@@ -164,7 +164,10 @@ def test_a_number_taken_at_the_same_moment_is_a_conflict(
     def competitor() -> None:
         RequestCounter.objects.create(lab=lab, year=year, last_number=0)
 
-    with run_before(services.requests, "_save", competitor), pytest.raises(services.NumberTaken):
+    with (
+        run_before(services.requests, "save_arbitrated", competitor),
+        pytest.raises(services.NumberTaken),
+    ):
         services.request_submit(
             access=access_for(curator), lab=lab, data=new_request(requester, [(strain, 1)])
         )
@@ -283,3 +286,41 @@ def test_two_confirmations_of_one_preparation_one_ships(
     assert ShipmentVial.objects.filter(shipment__request=request).count() == 2
     assert Vial.objects.filter(status="distributed").count() == 2
     assert AuditEvent.objects.filter(event_type="request_shipped").count() == 1
+
+
+@pytest.mark.slow
+@pytest.mark.django_db(transaction=True)
+def test_a_cancellation_locks_only_its_own_reservations(
+    curator: User, lab: Lab, requester: Any, supply: Supply
+) -> None:
+    """The reservations another request holds stay out of a cancellation's locks (#308): with
+    them locked elsewhere, the cancellation still ends at once."""
+    strain = supply(vials=4)
+    with audit_context(channel=Channel.API, actor=curator, request_id="req-setup"):
+        mine, rival = (submit(curator, lab, requester, [(strain, 2)]) for _ in range(2))
+        for request in (mine, rival):
+            accept_mtas(curator, request)
+            approve(curator, request)
+    locked, release = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        try:
+            with transaction.atomic():
+                list(VialReservation.objects.select_for_update().filter(line__request=rival))
+                locked.set()
+                release.wait(timeout=5)
+        finally:
+            connection.close()
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert locked.wait(timeout=10)
+    try:
+        with audit_context(channel=Channel.API, actor=curator, request_id="req-cancel"):
+            services.request_cancel(access=access_for(curator), request=mine, reason="Withdrawn.")
+        assert holder.is_alive()  # the rival's rows were never waited for
+    finally:
+        release.set()
+        holder.join(timeout=30)
+    assert reserved(mine) == []
+    assert len(reserved(rival)) == 2

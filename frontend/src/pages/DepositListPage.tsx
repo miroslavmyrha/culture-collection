@@ -1,7 +1,7 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { Link, PageTitle, Stack, Typography } from '@/components/ui'
 import { DepositFilters, DepositList } from '@/features/deposits/components/DepositList'
-import { canHandleDeposits } from '@/features/deposits/schemas'
+import { canHandleDeposits } from '@/lib/roles'
 import { LabGate } from '@/features/labs/components/LabGate'
 
 const route = getRouteApi('/_authenticated/labs/$labId/deposits')
@@ -30,7 +30,17 @@ export function DepositListPage() {
             )}
             {canHandleDeposits(lab.my_role) ? (
               <>
-                <DepositFilters filters={filters} onChange={(update) => void navigate({ search: (prev) => { const { limit: keep, offset: _dropped, ...current } = prev; return { ...update(current), limit: keep, offset: 0 } } })} />
+                <DepositFilters
+                  filters={filters}
+                  onChange={(update) =>
+                    void navigate({
+                      search: (prev) => {
+                        const { limit: keep, offset: _dropped, ...current } = prev
+                        return { ...update(current), limit: keep, offset: 0 }
+                      },
+                    })
+                  }
+                />
                 <DepositList
                   labId={labId}
                   params={search}

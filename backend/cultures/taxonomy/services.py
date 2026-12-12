@@ -17,9 +17,6 @@ traps, ORM and data).
 import unicodedata
 from dataclasses import dataclass
 
-from django.db import IntegrityError, transaction
-from django.db.models import Model
-
 from cultures.audit.context import audited_atomic
 from cultures.audit.events import Change, record_event
 from cultures.audit.registry import (
@@ -28,6 +25,7 @@ from cultures.audit.registry import (
     TAXON_IDENTIFIER_ADDED,
     TAXON_IDENTIFIER_REMOVED,
 )
+from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import DomainError, NotFound
 
 from .models import (
@@ -79,26 +77,37 @@ def check_taxon(fields: TaxonFields, *, taxon: Taxon | None = None) -> None:
     if not fields.name:
         raise TaxonRuleBroken("Enter the name.", attr="name")
     if fields.accepted is not None:
-        if fields.parent is not None:
-            raise TaxonRuleBroken(
-                "A synonym has no parent: the accepted taxon has one.", attr="parent"
-            )
-        if fields.accepted.status != TaxonStatus.ACCEPTED:
-            raise TaxonRuleBroken(
-                "The accepted taxon must be an accepted name, not a synonym.", attr="accepted"
-            )
-        if taxon is not None and fields.accepted.pk == taxon.pk:
-            raise TaxonRuleBroken("A taxon is not its own synonym.", attr="accepted")
+        _check_synonym(fields, fields.accepted, taxon)
     if fields.parent is not None:
-        if fields.parent.status != TaxonStatus.ACCEPTED:
-            raise TaxonRuleBroken("The parent must be an accepted name.", attr="parent")
-        if RANK_ORDER[fields.parent.rank] >= RANK_ORDER[fields.rank]:
-            raise TaxonRuleBroken(
-                f"The parent ({fields.parent.rank}) must rank above a {fields.rank}.",
-                attr="parent",
-            )
-    if taxon is None or taxon.pk is None:
-        return
+        _check_parent(fields, fields.parent)
+    if taxon is not None and taxon.pk is not None:
+        _check_rows_below(fields, taxon)
+
+
+def _check_synonym(fields: TaxonFields, accepted: Taxon, taxon: Taxon | None) -> None:
+    """A synonym hangs on an accepted name other than itself, and has no parent of its own."""
+    if fields.parent is not None:
+        raise TaxonRuleBroken("A synonym has no parent: the accepted taxon has one.", attr="parent")
+    if accepted.status != TaxonStatus.ACCEPTED:
+        raise TaxonRuleBroken(
+            "The accepted taxon must be an accepted name, not a synonym.", attr="accepted"
+        )
+    if taxon is not None and accepted.pk == taxon.pk:
+        raise TaxonRuleBroken("A taxon is not its own synonym.", attr="accepted")
+
+
+def _check_parent(fields: TaxonFields, parent: Taxon) -> None:
+    """The parent is an accepted name that ranks above the taxon."""
+    if parent.status != TaxonStatus.ACCEPTED:
+        raise TaxonRuleBroken("The parent must be an accepted name.", attr="parent")
+    if RANK_ORDER[parent.rank] >= RANK_ORDER[fields.rank]:
+        raise TaxonRuleBroken(
+            f"The parent ({parent.rank}) must rank above a {fields.rank}.", attr="parent"
+        )
+
+
+def _check_rows_below(fields: TaxonFields, taxon: Taxon) -> None:
+    """A saved taxon with children or synonyms cannot become a synonym, nor rank below a child."""
     children = Taxon.objects.filter(parent=taxon)
     if fields.accepted is not None and children.exists():
         raise TaxonRuleBroken(
@@ -131,19 +140,6 @@ def _fresh(taxon: Taxon | None) -> Taxon | None:
     if found is None:
         raise NotFound
     return found
-
-
-def _save(obj: Model, errors: dict[str, DomainError]) -> None:
-    """The unique constraints are the final arbiter: a check before saving can race."""
-    try:
-        with transaction.atomic():
-            obj.save()
-    except IntegrityError as exc:
-        diag = getattr(exc.__cause__, "diag", None)
-        error = errors.get(str(getattr(diag, "constraint_name", "")))
-        if error is not None:
-            raise error from exc
-        raise
 
 
 def _duplicate() -> dict[str, DomainError]:
@@ -188,7 +184,7 @@ def taxon_create(*, fields: TaxonFields) -> Taxon:
             status=fields.status,
             accepted=fields.accepted,
         )
-        _save(taxon, _duplicate())
+        save_arbitrated(taxon, _duplicate())
         record_event(
             TAXON_CREATED,
             Change(TAXON, taxon.public_id, {k: [None, v] for k, v in _values(taxon).items()}),
@@ -221,7 +217,7 @@ def taxon_update(*, taxon: Taxon, fields: TaxonFields) -> Taxon:
         changes = {k: [before[k], after[k]] for k in before if before[k] != after[k]}
         if not changes:
             return locked
-        _save(locked, _duplicate())
+        save_arbitrated(locked, _duplicate())
         record_event(TAXON_CHANGED, Change(TAXON, locked.public_id, changes))
     return locked
 
@@ -230,7 +226,7 @@ def taxon_identifier_add(*, taxon: Taxon, system: IdentifierSystem, value: str) 
     with audited_atomic():
         _lock(taxon)
         identifier = TaxonIdentifier(taxon=taxon, system=system, value=value.strip())
-        _save(
+        save_arbitrated(
             identifier,
             {
                 IDENTIFIER_UNIQUE: TaxonRuleBroken(

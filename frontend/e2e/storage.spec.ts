@@ -1,12 +1,12 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import { axe, signedInAs, username, watchCsp } from './support.js'
+import { axe, runId, signedInAs, username, watchCsp } from './support.js'
 
 // The storage tree against the real API (seed_e2e: the e2e user manages "E2E lab", e2e-viewer
 // views it, and two box types exist). Units are never deleted, so each run builds its own
 // freezer, named uniquely per run, and finds it by that name. It works as the sessions
 // auth.setup.ts signed in.
 
-const RUN = Date.now().toString(36)
+const RUN = runId()
 
 async function as(browser: Browser, name: string, width = 1280) {
   const context = await browser.newContext({ storageState: signedInAs(name), viewport: { width, height: width === 320 ? 640 : 900 } })
@@ -17,7 +17,10 @@ async function as(browser: Browser, name: string, width = 1280) {
 /** From the labs list to the seeded lab's storage, by its links. */
 async function openStorage(page: Page) {
   await page.goto('/labs')
-  await page.getByRole('row', { name: /E2E lab/ }).getByRole('link', { name: 'E2E lab' }).click()
+  await page
+    .getByRole('row', { name: /E2E lab/ })
+    .getByRole('link', { name: 'E2E lab' })
+    .click()
   await page.getByRole('link', { name: 'Storage' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Storage of E2E lab' })).toBeVisible()
 }
@@ -26,7 +29,7 @@ async function openStorage(page: Page) {
 function postUnit(page: Page, body: Record<string, unknown>) {
   return page.evaluate(async (payload) => {
     await fetch('/api/v1/auth/csrf/')
-    const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
+    const token = /(?:^|; )(?:__Host-)?csrftoken=([^;]+)/.exec(document.cookie)?.[1] ?? ''
     const lab = location.pathname.split('/')[2] ?? ''
     const response = await fetch(`/api/v1/labs/${lab}/storage-units/`, {
       method: 'POST',
@@ -105,17 +108,18 @@ test('a manager builds a freezer, a rack and a box with the keyboard alone and f
   await crumbs.getByRole('link', { name: 'Storage of E2E lab' }).focus()
   await page.keyboard.press('Enter')
   const tree = page.getByRole('tree', { name: 'Storage of E2E lab' })
-  const root = tree.getByRole('treeitem', { name: new RegExp(`^${freezer}, freezer, -80.°C$`) })
+  // Each unit says what it and everything below it holds (#80): the empty box's 81 positions.
+  const root = tree.getByRole('treeitem', { name: new RegExp(`^${freezer}, freezer, -80.°C, 1 box, 0 vials, 81 free$`) })
   await expect(root).toHaveAttribute('aria-expanded', 'true')
   await root.focus()
   await page.keyboard.press('ArrowDown')
-  const rack = root.getByRole('treeitem', { name: 'Rack 1, rack in slot 1' })
+  const rack = root.getByRole('treeitem', { name: 'Rack 1, rack in slot 1, 1 box, 0 vials, 81 free', exact: true })
   await expect(rack).toBeFocused()
   await expect(rack).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('ArrowRight')
   await expect(rack).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('ArrowDown')
-  const box = rack.getByRole('treeitem', { name: 'Box 1, box in slot 1, 9 x 9' })
+  const box = rack.getByRole('treeitem', { name: 'Box 1, box in slot 1, 9 x 9, 0 vials, 81 free', exact: true })
   await expect(box).toBeFocused()
   await expect(box).toHaveAttribute('aria-level', '3')
   await page.keyboard.press('Enter')

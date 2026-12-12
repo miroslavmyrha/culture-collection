@@ -1,7 +1,8 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { Link, PageTitle, Stack, Typography } from '@/components/ui'
+import { DepositorFilterField } from '@/features/deposits/components/DepositorFilterField'
 import { LabGate } from '@/features/labs/components/LabGate'
-import { canSeeDeposits } from '@/features/labs/schemas'
+import { canHandleDeposits, canImportCatalogue } from '@/lib/roles'
 import { StrainFilters } from '@/features/strains/components/StrainFilters'
 import { StrainList } from '@/features/strains/components/StrainList'
 
@@ -23,16 +24,31 @@ export function StrainListPage() {
               Strains of {lab.name}
             </Typography>
             {/* A strain comes from an accepted deposit (ADR 0008, amendment of 2026-10-19). */}
-            {canSeeDeposits(lab.my_role) && (
+            {canHandleDeposits(lab.my_role) && (
               <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center', mb: 3 }}>
                 <Link to="/labs/$labId/deposits/new" params={{ labId }}>
                   Receive a deposit
                 </Link>
+                {canImportCatalogue(lab.my_role) && (
+                  <Link to="/labs/$labId/catalogue-import" params={{ labId }}>
+                    Import a catalogue
+                  </Link>
+                )}
               </Stack>
             )}
             <StrainFilters
               filters={filters}
-              onChange={(update) => void navigate({ search: (prev) => { const { limit: keep, offset: _dropped, ...current } = prev; return { ...update(current), limit: keep, offset: 0 } } })}
+              renderDepositor={
+                canHandleDeposits(lab.my_role) ? (value, onPick) => <DepositorFilterField labId={labId} value={value} onChange={onPick} /> : undefined
+              }
+              onChange={(update) =>
+                void navigate({
+                  search: (prev) => {
+                    const { limit: keep, offset: _dropped, ...current } = prev
+                    return { ...update(current), limit: keep, offset: 0 }
+                  },
+                })
+              }
             />
             <StrainList
               labId={labId}

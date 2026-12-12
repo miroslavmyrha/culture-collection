@@ -10,13 +10,17 @@ import {
   makeDeposit,
   makeDepositor,
   makeDepositRow,
+  makeDestruction,
   makeLab,
   makeLocationGrant,
+  makeVratAccess,
   makeMe,
   makeMember,
+  makeMedium,
   makeMtaTemplate,
   makePassage,
   makeStrain,
+  makeStrainDisagreement,
   makeStrainRow,
   makeTaxon,
   makeUnit,
@@ -30,6 +34,9 @@ import {
   makeTerms,
   makeMyLab,
   makeOverview,
+  makeLabPermit,
+  makeListMatch,
+  makeReveal,
   makeWaitingGroup,
   makeWaitingItem,
   page,
@@ -58,15 +65,36 @@ const DEPOSITS = '/api/v1/labs/{lab_public_id}/deposits/'
 const STRAINS = '/api/v1/labs/{lab_public_id}/strains/'
 const MTAS = '/api/v1/labs/{lab_public_id}/mta-templates/'
 const MTA = '/api/v1/labs/{lab_public_id}/mta-templates/{public_id}/'
+const MEDIA = '/api/v1/labs/{lab_public_id}/media/'
+const PERMITS = '/api/v1/labs/{lab_public_id}/permits/'
+const NOTICES = '/api/v1/labs/{lab_public_id}/rat-notices/'
+const HEALTH_NOTICES = '/api/v1/labs/{lab_public_id}/health-notices/'
+const QUARANTINE_ENDS_DUE = '/api/v1/labs/{lab_public_id}/quarantine-end-notices/due/'
+const QUARANTINE_ENDS = '/api/v1/labs/{lab_public_id}/quarantine-end-notices/'
+const DESIGNATIONS = '/api/v1/labs/{lab_public_id}/diagnostic-designations/'
+const GMO_AUTHORISATIONS = '/api/v1/labs/{lab_public_id}/gmo-authorisations/'
+const VRAT = '/api/v1/labs/{lab_public_id}/vrat-access/'
+const REVEALS = '/api/v1/labs/{public_id}/reveals/'
 const TERMS = '/api/v1/labs/{lab_public_id}/strains/{public_id}/terms/'
 const HISTORY = '/api/v1/labs/{lab_public_id}/strains/{public_id}/history/'
 const MATERIAL = `/labs/${LAB_ID}/strains/${STRAIN_ID}/material`
+const SHIPMENTS = '/api/v1/labs/{lab_public_id}/strains/{public_id}/shipments/'
+const MATCHES = '/api/v1/labs/{lab_public_id}/strains/{public_id}/list-matches/'
+const DISAGREEMENTS = '/api/v1/labs/{lab_public_id}/strains/list-disagreements/'
 
 type Role = 'technician' | 'curator' | 'manager'
 type Get = PathFor<'get'>
 
 const freezer = makeUnitRow({ public_id: '00000000-0000-4000-8000-0000000000f1', name: 'Freezer A' })
-const box = makeUnitRow({ public_id: '00000000-0000-4000-8000-0000000000f3', kind: 'box', name: 'Box 1', parent: freezer.public_id, rows: 9, cols: 9, max_risk_group: null })
+const box = makeUnitRow({
+  public_id: '00000000-0000-4000-8000-0000000000f3',
+  kind: 'box',
+  name: 'Box 1',
+  parent: freezer.public_id,
+  rows: 9,
+  cols: 9,
+  max_risk_group: null,
+})
 const strain = makeStrain({ public_id: STRAIN_ID, accession_number: 'MYC 42', taxon: makeTaxon({ name: 'Testella exempli' }) })
 const depositor = makeDepositor({ name: 'Jan Novák' })
 const template = makeMtaTemplate({ code: 'MTA-A', version: 1, text: 'The recipient keeps the material in the lab.' })
@@ -76,10 +104,48 @@ function strainPage() {
   mockApi('get', STRAIN, strain)
   mockApi('get', '/api/v1/labs/{lab_public_id}/passages/', page([makePassage({ number: 0 })]))
   mockApi('get', '/api/v1/labs/{lab_public_id}/batches/', page([makeBatch()]))
+  mockApi('get', '/api/v1/labs/{lab_public_id}/destructions/', page([]))
   mockApi('get', VIALS, page([makeVial({ label: 'MYC 42 / 1 / 1' })]))
   mockApi('get', UNITS, [freezer, box])
   mockApi('get', TERMS, { deposit: null, versions: [makeTerms()] })
   mockApi('get', HISTORY, page([makeHistoryLine({ summary: 'accessioned MYC 42' })]))
+}
+
+/** A strain that left the collection (#20), still with an active restriction of an invented taxon. */
+function leftPage() {
+  const gmo = {
+    public_id: '00000000-0000-4000-8000-0000000000e1',
+    kind: 'gmo' as const,
+    reference: 'MŽP 2026/12',
+    act: '',
+    gmo_category: 2,
+    created_at: '2026-02-01T10:00:00Z',
+    ended_at: null,
+    end_reason: '',
+    end_proposal: null,
+  }
+  mockApi('get', STRAIN, {
+    ...strain,
+    status: 'deaccessioned',
+    restriction_history: [gmo],
+    regulated: true,
+    deaccession: { deaccessioned_at: '2026-10-21T10:00:00Z', cause: 'contaminated', reason: 'Mixed culture.', final_use: '' },
+  })
+  mockApi('get', TERMS, { deposit: null, versions: [makeTerms()] })
+  mockApi(
+    'get',
+    SHIPMENTS,
+    page([
+      {
+        request: '00000000-0000-4000-8000-0000000000a1',
+        number: '2026/3',
+        institution: 'Example Institute',
+        country: 'DE',
+        shipped_at: '2026-06-01T10:00:00Z',
+        vials: 2,
+      },
+    ]),
+  )
 }
 
 type Screen = {
@@ -97,7 +163,7 @@ type Screen = {
 const TYPED = 'typed before the refresh'
 
 async function dialogField(user: UserEvent, trigger: string, field: string) {
-  await user.click(await screen.findByRole('button', { name: trigger }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: trigger }))
   const dialog = await screen.findByRole('dialog')
   const input = within(dialog).getByRole('textbox', { name: field })
   await user.clear(input)
@@ -107,7 +173,7 @@ async function dialogField(user: UserEvent, trigger: string, field: string) {
 
 /** The same through a menu button: the menu's item opens the dialog. */
 async function menuField(user: UserEvent, menu: string, item: string, field: string) {
-  await user.click(await screen.findByRole('button', { name: menu }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: menu }))
   await user.click(await screen.findByRole('menuitem', { name: item }))
   const dialog = await screen.findByRole('dialog')
   const input = within(dialog).getByRole('textbox', { name: field })
@@ -116,8 +182,15 @@ async function menuField(user: UserEvent, menu: string, item: string, field: str
   return input
 }
 
+/** A field of one named form, where the page has more than one field of that name. */
+async function namedFormField(user: UserEvent, form: string, field: string) {
+  const input = within(await screen.findByRole('form', { name: form })).getByRole('textbox', { name: field })
+  await user.type(input, TYPED)
+  return input
+}
+
 async function formField(user: UserEvent, field: string, role: 'textbox' | 'searchbox' = 'textbox') {
-  const input = await screen.findByRole(role, { name: field }, { timeout: 5000 })
+  const input = await screen.findByRole(role, { name: field })
   await user.type(input, TYPED)
   return input
 }
@@ -132,8 +205,11 @@ const SCREENS: Screen[] = [
     data: () => {
       mockApi('get', MEMBERS, page([alice]))
       mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
+      mockApi('get', VRAT, [])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     },
-    type: (user) => formField(user, 'Username'),
+    type: (user) => namedFormField(user, 'Add a member', 'Username'),
   },
   {
     name: 'LabGate, on the storage page with the add dialog',
@@ -202,6 +278,15 @@ const SCREENS: Screen[] = [
     type: (user) => menuField(user, 'Actions for MYC 42', 'Add a restriction', 'Reason'),
   },
   {
+    name: 'StrainShipments of a deaccessioned strain, with the propose end dialog',
+    role: 'manager',
+    path: `/labs/${LAB_ID}/strains/${STRAIN_ID}`,
+    fails: SHIPMENTS,
+    what: 'the shipments',
+    data: leftPage,
+    type: (user) => dialogField(user, 'Propose to end restriction MŽP 2026/12', 'Reason'),
+  },
+  {
     name: 'StrainHistory, with the reclassify dialog',
     role: 'manager',
     path: `/labs/${LAB_ID}/strains/${STRAIN_ID}/history`,
@@ -248,7 +333,7 @@ const SCREENS: Screen[] = [
       mockApi('get', '/api/v1/labs/{lab_public_id}/batch-checks/', page([makeCheck()]))
     },
     type: async (user) => {
-      await user.click(await screen.findByRole('button', { name: 'Checks of batch 1' }, { timeout: 5000 }))
+      await user.click(await screen.findByRole('button', { name: 'Checks of batch 1' }))
       await screen.findByRole('list', { name: 'Checks of batch 1' })
       return dialogField(user, 'Record a check', 'Note')
     },
@@ -290,6 +375,36 @@ const SCREENS: Screen[] = [
     type: (user) => dialogField(user, 'Change Jan Novák', 'Postal address'),
   },
   {
+    name: 'VratAccessList, with the end dialog',
+    role: 'manager',
+    path: `/labs/${LAB_ID}`,
+    fails: VRAT,
+    what: 'the VRAT access list',
+    data: () => {
+      mockApi('get', MEMBERS, page([alice]))
+      mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
+      mockApi('get', VRAT, [makeVratAccess({ username: 'alice' })])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
+    },
+    type: (user) => dialogField(user, 'End VRAT access of alice', 'Reason'),
+  },
+  {
+    name: 'VratAccessList, with the form to put a member on it',
+    role: 'manager',
+    path: `/labs/${LAB_ID}`,
+    fails: VRAT,
+    what: 'the VRAT access list',
+    data: () => {
+      mockApi('get', MEMBERS, page([alice]))
+      mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [])
+      mockApi('get', VRAT, [makeVratAccess({ username: 'alice' })])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
+    },
+    type: (user) => namedFormField(user, 'Put a member on the VRAT access list', 'Reason'),
+  },
+  {
     name: 'MemberTable, with the location grant dialog',
     role: 'manager',
     path: `/labs/${LAB_ID}`,
@@ -298,6 +413,9 @@ const SCREENS: Screen[] = [
     data: () => {
       mockApi('get', MEMBERS, page([alice]))
       mockApi('get', '/api/v1/labs/{lab_public_id}/location-grants/', [makeLocationGrant({ member: alice.public_id, username: 'alice' })])
+      mockApi('get', VRAT, [])
+      mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+      mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     },
     type: (user) => dialogField(user, 'Revoke regulated locations for alice', 'Reason'),
   },
@@ -345,9 +463,9 @@ function signedIn(role: Role) {
 /** A background refresh of every query on screen, as a window focus after the stale time does it. */
 const refreshAll = (client: QueryClient) => client.refetchQueries({ type: 'active' })
 
-const notice = (what: string) => screen.findByText(new RegExp(`^Could not refresh ${what}\\. What you see may be out of date\\.`), {}, { timeout: 5000 })
+const notice = (what: string) => screen.findByText(new RegExp(`^Could not refresh ${what}\\. What you see may be out of date\\.`))
 
-describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000 }, () => {
+describe('a failed background refresh keeps the screen (#63)', () => {
   it.each(SCREENS.map((s) => [s.name, s] as const))('%s: the typed input stays, a stale notice offers a retry', async (_, s) => {
     allowConsole(/API error 500/)
     signedIn(s.role)
@@ -379,9 +497,120 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
   })
 
   it.each([
-    ['MtaTemplateDetail', `/labs/${LAB_ID}/mta-templates/${template.public_id}`, MTA, 'the MTA', () => mockApi('get', MTA, template), () => screen.findByText(template.text)],
-    ['MtaTemplateList', `/labs/${LAB_ID}/mta-templates`, MTAS, 'the MTA templates', () => mockApi('get', MTAS, page([template])), () => screen.findByRole('link', { name: 'MTA-A version 1' })],
-    ['LabList', '/labs', '/api/v1/labs/', 'your labs', () => mockApi('get', '/api/v1/labs/', page([makeLab({ public_id: LAB_ID, name: 'Mycology' })])), () => screen.findByRole('link', { name: 'Mycology' })],
+    [
+      'MtaTemplateDetail',
+      `/labs/${LAB_ID}/mta-templates/${template.public_id}`,
+      MTA,
+      'the MTA',
+      () => mockApi('get', MTA, template),
+      () => screen.findByText(template.text),
+    ],
+    [
+      'MtaTemplateList',
+      `/labs/${LAB_ID}/mta-templates`,
+      MTAS,
+      'the MTA templates',
+      () => mockApi('get', MTAS, page([template])),
+      () => screen.findByRole('link', { name: 'MTA-A version 1' }),
+    ],
+    [
+      'MediaList',
+      `/labs/${LAB_ID}/media`,
+      MEDIA,
+      'the media',
+      () => mockApi('get', MEDIA, page([makeMedium({ name: 'LB' })])),
+      () => screen.findByRole('cell', { name: 'LB' }),
+    ],
+    [
+      'PermitList',
+      `/labs/${LAB_ID}/permits`,
+      PERMITS,
+      'the permits',
+      () => {
+        mockApi('get', PERMITS, [makeLabPermit({ permit_reference: 'DEV/VRAT/1' })])
+        mockApi('get', NOTICES, [])
+        mockApi('get', HEALTH_NOTICES, [])
+        mockApi('get', QUARANTINE_ENDS_DUE, [])
+        mockApi('get', QUARANTINE_ENDS, [])
+        mockApi('get', DESIGNATIONS, [])
+        mockApi('get', GMO_AUTHORISATIONS, [])
+      },
+      () => screen.findByText('SÚJB DEV/VRAT/1'),
+    ],
+    [
+      'VratAccessSheet',
+      `/labs/${LAB_ID}/vrat-access`,
+      VRAT,
+      'the VRAT access list',
+      () => {
+        mockApi('get', VRAT, [makeVratAccess({ username: 'alice' })])
+        mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+        mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
+        mockApi('get', PERMITS, [])
+      },
+      () => screen.findByRole('cell', { name: 'alice' }),
+    ],
+    [
+      'Destructions',
+      MATERIAL,
+      '/api/v1/labs/{lab_public_id}/destructions/',
+      'the destructions',
+      () => {
+        strainPage()
+        mockApi('get', '/api/v1/labs/{lab_public_id}/destructions/', page([makeDestruction({ number: '2026/1' })]))
+      },
+      () => screen.findByRole('cell', { name: '2026/1' }),
+    ],
+    [
+      'StrainListMatches on the Overview tab',
+      `/labs/${LAB_ID}/strains/${STRAIN_ID}`,
+      MATCHES,
+      'the official lists',
+      () => {
+        strainPage()
+        mockApi('get', MATCHES, page([makeListMatch({ code: '1C351.c.99' })]))
+      },
+      () => screen.findByText('1C351.c.99'),
+    ],
+    [
+      'RevealLog',
+      `/labs/${LAB_ID}/reveals`,
+      REVEALS,
+      'the reveals',
+      () => mockApi('get', REVEALS, page([makeReveal({ vial_label: 'MYC 42 / 1 / 1' })])),
+      () => screen.findByRole('link', { name: 'MYC 42 / 1 / 1' }),
+    ],
+    [
+      'ListDisagreements',
+      `/labs/${LAB_ID}/classification`,
+      DISAGREEMENTS,
+      'the classification check',
+      () => mockApi('get', DISAGREEMENTS, page([makeStrainDisagreement({ strain: makeStrainRow({ accession_number: 'MYC 42' }) })])),
+      () => screen.findByRole('link', { name: 'MYC 42' }),
+    ],
+    [
+      'LabList',
+      '/labs',
+      '/api/v1/labs/',
+      'your labs',
+      () => mockApi('get', '/api/v1/labs/', page([makeLab({ public_id: LAB_ID, name: 'Mycology' })])),
+      () => screen.findByRole('link', { name: 'Mycology' }),
+    ],
+    [
+      'VialsToPull',
+      `/labs/${LAB_ID}/requests/${DEPOSIT_ID}`,
+      '/api/v1/labs/{lab_public_id}/requests/{public_id}/vials/',
+      'the vials to pull',
+      () => {
+        mockApi(
+          'get',
+          '/api/v1/labs/{lab_public_id}/requests/{public_id}/',
+          makeRequest({ public_id: DEPOSIT_ID, status: 'approved', decided_by: 'curator', decided_at: '2026-10-20T10:00:00Z' }),
+        )
+        mockApi('get', '/api/v1/labs/{lab_public_id}/requests/{public_id}/vials/', [makeVial({ label: 'MYC 42 / 1 / 1', status: 'reserved' })])
+      },
+      () => screen.findByRole('cell', { name: 'MYC 42 / 1 / 1' }),
+    ],
   ] as const)('%s keeps its rows and says they may be out of date', async (_, path, fails, what, data, shown) => {
     allowConsole(/API error 500/)
     signedIn('manager')
@@ -399,7 +628,14 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
   // notice says so in its own words.
   it.each([
     ['StrainShell', `/labs/${LAB_ID}/strains/${STRAIN_ID}`, STRAIN, 'the strain', strainPage, () => screen.findByRole('heading', { level: 1, name: 'MYC 42' })],
-    ['StrainList', `/labs/${LAB_ID}/strains`, STRAINS, 'the strains', () => mockApi('get', STRAINS, page([makeStrainRow({ accession_number: 'MYC 42' })])), () => screen.findByRole('link', { name: 'MYC 42' })],
+    [
+      'StrainList',
+      `/labs/${LAB_ID}/strains`,
+      STRAINS,
+      'the strains',
+      () => mockApi('get', STRAINS, page([makeStrainRow({ accession_number: 'MYC 42' })])),
+      () => screen.findByRole('link', { name: 'MYC 42' }),
+    ],
   ] as const)('%s says a 404 on a refresh means it no longer exists', async (_, path, fails, what, data, shown) => {
     signedIn('manager')
     data()
@@ -417,7 +653,7 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     signedIn('manager')
     mockApi('get', MTA, template)
     const { client } = renderApp({ path: `/labs/${LAB_ID}/mta-templates/${template.public_id}` })
-    await screen.findByText(template.text, {}, { timeout: 5000 })
+    await screen.findByText(template.text)
     mockApiError('get', MTA, 500)
     await refreshAll(client)
     const line = await notice('the MTA')
@@ -433,7 +669,7 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     signedIn('technician')
     strainPage()
     const { client } = renderApp({ path: MATERIAL })
-    await screen.findByRole('table', { name: 'Vials' }, { timeout: 5000 })
+    await screen.findByRole('table', { name: 'Vials' })
     mockApiError('get', VIALS, 500)
     await refreshAll(client)
     const line = await notice('the vials')
@@ -449,7 +685,7 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     signedIn('manager')
     mockApi('get', MTA, template)
     const { client } = renderApp({ path: `/labs/${LAB_ID}/mta-templates/${template.public_id}` })
-    await screen.findByText(template.text, {}, { timeout: 5000 })
+    await screen.findByText(template.text)
     mockApiError('get', MTA, 500)
     await refreshAll(client)
     const line = await notice('the MTA')
@@ -482,7 +718,11 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     await refreshAll(client)
     await waitFor(() => expect(client.getQueryState(['storage', LAB_ID, 'tree'])?.status).toBe('error'))
     expect(within(dialog).getByRole('combobox', { name: 'Box' })).toHaveValue(box.public_id)
-    expect(within(within(dialog).getByRole('combobox', { name: 'Box' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose', 'Freezer A / Box 1'])
+    expect(
+      within(within(dialog).getByRole('combobox', { name: 'Box' }))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Choose', 'Freezer A / Box 1, 81 free'])
   })
 
   it('keeps the grant buttons of the members when the grants fail to refresh', async () => {
@@ -491,8 +731,11 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     mockApi('get', MEMBERS, page([alice]))
     const GRANTS = '/api/v1/labs/{lab_public_id}/location-grants/'
     mockApi('get', GRANTS, [makeLocationGrant({ member: alice.public_id, username: 'alice' })])
+    mockApi('get', VRAT, [])
+    mockApi('get', '/api/v1/labs/{lab_public_id}/trainings/', []) // #330: the trainings on the lab page
+    mockApi('get', '/api/v1/labs/{lab_public_id}/storage-units/workplaces/', []) // #329: the workplaces of the lists
     const { client } = renderApp({ path: `/labs/${LAB_ID}` })
-    const revoke = await screen.findByRole('button', { name: 'Revoke regulated locations for alice' }, { timeout: 5000 })
+    const revoke = await screen.findByRole('button', { name: 'Revoke regulated locations for alice' })
     const failed = mockApiError('get', GRANTS, 500)
     await refreshAll(client)
     await waitFor(() => expect(failed.length).toBeGreaterThan(0))
@@ -507,7 +750,7 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     mockApi('get', MTA, template)
     const { client } = renderApp({ path: `/labs/${LAB_ID}/mta-templates/new`, search: { from: template.public_id } })
     const user = userEvent.setup()
-    const title = await screen.findByRole('textbox', { name: 'Title' }, { timeout: 5000 })
+    const title = await screen.findByRole('textbox', { name: 'Title' })
     await user.clear(title)
     await user.type(title, TYPED)
     const failed = mockApiError('get', MTA, 500)
@@ -527,7 +770,7 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     mockApi('get', UNITS, [freezer, rack, makeUnitRow({ public_id: '00000000-0000-4000-8000-0000000000f4', name: 'Freezer B' })])
     const { client } = renderApp({ path: `/labs/${LAB_ID}/storage/${rack.public_id}` })
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Move' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Move' }))
     const dialog = await screen.findByRole('dialog', { name: 'Move Rack 1' })
     await within(dialog).findByRole('option', { name: 'Freezer B' })
     const failed = mockApiError('get', UNITS, 500)
@@ -543,7 +786,7 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
     signedIn('manager')
     mockApiError('get', MTA, 500)
     renderApp({ path: `/labs/${LAB_ID}/mta-templates/${template.public_id}` })
-    expect(await screen.findByText(/Could not load the MTA/, {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText(/Could not load the MTA/)).toBeInTheDocument()
     expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
@@ -551,11 +794,18 @@ describe('a failed background refresh keeps the screen (#63)', { timeout: 30_000
 
 // Home (#69) has no form: what stays is what was read, with a notice for each failed read.
 function homeData() {
-  mockApi('get', '/api/v1/me/overview/', makeOverview({ labs: [makeMyLab({ public_id: LAB_ID, name: 'Mycology', code: 'MYC' })], waiting: [makeWaitingGroup({ items: [makeWaitingItem({ lab: LAB_ID, subject: 'Testella exempli W1' })] })] }))
+  mockApi(
+    'get',
+    '/api/v1/me/overview/',
+    makeOverview({
+      labs: [makeMyLab({ public_id: LAB_ID, name: 'Mycology', code: 'MYC' })],
+      waiting: [makeWaitingGroup({ items: [makeWaitingItem({ lab: LAB_ID, subject: 'Testella exempli W1' })] })],
+    }),
+  )
   mockApi('get', '/api/v1/me/activity/', { results: [makeActivityLine({ lab: LAB_ID, summary: 'accessioned MYC 42' })] })
 }
 
-describe('a failed background refresh keeps Home (#63, #69)', { timeout: 30_000 }, () => {
+describe('a failed background refresh keeps Home (#63, #69)', () => {
   it.each([
     ['the overview', '/api/v1/me/overview/', 'what waits for you'],
     ['the activity', '/api/v1/me/activity/', 'the activity'],
@@ -564,7 +814,7 @@ describe('a failed background refresh keeps Home (#63, #69)', { timeout: 30_000 
     mockApi('get', '/api/v1/auth/me/', makeMe())
     homeData()
     const { client } = renderApp({ path: '/' })
-    expect(await screen.findByRole('link', { name: 'Testella exempli W1' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Testella exempli W1' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'accessioned MYC 42' })).toBeInTheDocument()
     const failed = mockApiError('get', fails, 500)
     await refreshAll(client)

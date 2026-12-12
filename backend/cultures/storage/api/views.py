@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from functools import cached_property
 from typing import Any
 
@@ -14,7 +15,7 @@ from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
 from cultures.core.errors import ProblemSerializer
 from cultures.labs import selectors as labs
 from cultures.labs.access import access_of
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, Workplace
 from cultures.labs.permissions import Perm
 from cultures.storage import selectors, services
 from cultures.storage.models import StorageUnit, UnitKind, UnitStatus
@@ -27,6 +28,8 @@ from .serializers import (
     UnitMoveInputSerializer,
     UnitOutputSerializer,
     UnitStatusInputSerializer,
+    UnitWorkplaceInputSerializer,
+    WorkplaceSerializer,
 )
 
 # 401, 403, 404 and 429 with the Problem body are added to every operation by core.schema.
@@ -59,6 +62,8 @@ class StorageUnitViewSet(ScopedReadOnlyViewSet):
         "edit": Perm.MANAGE_STORAGE,
         "move": Perm.MANAGE_STORAGE,
         "set_status": Perm.MANAGE_STORAGE,
+        "set_workplace": Perm.MANAGE_STORAGE,
+        "workplaces": Perm.VIEW_STORAGE,
     }
     pagination_class = None
 
@@ -83,8 +88,14 @@ class StorageUnitViewSet(ScopedReadOnlyViewSet):
 
     def _shown(self, unit: StorageUnit, status_code: int = status.HTTP_200_OK) -> Response:
         vars(unit)["ancestors"] = selectors.unit_path(unit)
-        vars(unit)["contents"] = list(selectors.unit_children(unit))
+        children = list(selectors.unit_children(unit))
+        vars(unit)["contents"] = children
+        counted([unit, *children])
         return Response(UnitDetailOutputSerializer(unit).data, status=status_code)
+
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        units = counted(self.filter_queryset(self.get_queryset()))
+        return Response(UnitOutputSerializer(units, many=True).data)
 
     def retrieve(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return self._shown(self.get_object())  # read through the same scoped tree query
@@ -183,6 +194,46 @@ class StorageUnitViewSet(ScopedReadOnlyViewSet):
             reason=data.validated_data["reason"],
         )
         return self._detail(unit)
+
+    @extend_schema(
+        request=UnitWorkplaceInputSerializer,
+        responses={
+            200: UnitDetailOutputSerializer,
+            (400, PROBLEM): INVALID,
+            (409, PROBLEM): RETIRED,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="workplace")
+    def set_workplace(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """The workplace whose VRAT and RAT register counts this unit (#171), set once."""
+        unit: StorageUnit = self.get_object()
+        data = UnitWorkplaceInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        workplace = Workplace.objects.filter(
+            lab=self.lab, public_id=data.validated_data["workplace"]
+        ).first()
+        if workplace is None:
+            raise services.InvalidUnit(
+                "Invalid workplace.", code="does_not_exist", attr="workplace"
+            )
+        services.unit_set_workplace(access=access_of(request), unit=unit, workplace=workplace)
+        return self._detail(unit)
+
+    @extend_schema(responses={200: WorkplaceSerializer(many=True)})
+    @action(detail=False, methods=["get"], url_path="workplaces")
+    def workplaces(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """The lab's workplaces, to choose a unit's (#171)."""
+        rows = Workplace.objects.filter(lab=self.lab).order_by("name", "pk")
+        return Response(WorkplaceSerializer(rows, many=True).data)
+
+
+def counted(units: Iterable[StorageUnit]) -> list[StorageUnit]:
+    """The units, each with `counts` set (selectors.unit_counts, one query for all of them)."""
+    rows = list(units)
+    counts = selectors.unit_counts(rows)
+    for unit in rows:
+        vars(unit)["counts"] = counts[unit.pk]
+    return rows
 
 
 # The global box types, read only: every signed-in user reads them, staff add and rename them

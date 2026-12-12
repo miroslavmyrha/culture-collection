@@ -1,10 +1,15 @@
 {
   "permit_list": 6,
-  "request_detail": 19,
-  "request_detail_approved": 12,
-  "request_detail_awaiting": 12,
-  "request_detail_shipped": 13,
+  "policy_evaluate": 11,
+  "request_detail": 22,
+  "request_detail_answered": 22,
+  "request_detail_approved": 24,
+  "request_detail_awaiting": 24,
+  "request_detail_shipped": 14,
   "request_list": 6,
+  "request_ship": 58,
+  "request_vials": 10,
   "requester_list": 7,
-  "shipment_document": 5
+  "shipment_document": 5,
+  "strain_shipments": 7
 }
