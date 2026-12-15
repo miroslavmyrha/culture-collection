@@ -15,7 +15,7 @@ from cultures.audit.context import audit_context
 from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.biosafety.models import AuthorisationKind, LabAuthorisation
 from cultures.biosafety.policy import PERMIT_TIME_ZONE, permit_today
-from cultures.biosafety.tests.support import make_permit
+from cultures.biosafety.tests.support import make_permit, with_agent
 from cultures.core.exceptions import Forbidden
 from cultures.core.testing import assert_problem, logged_in
 from cultures.core.testing.contract import ViewsetContract
@@ -111,7 +111,7 @@ def test_a_permit_ending_is_owed_its_notice_from_45_days_before(lab: Lab) -> Non
 @pytest.mark.rule("R-QEND-01")
 def test_an_early_end_counts_from_its_day_before(lab: Lab) -> None:
     """ended_on is the first day the permit no longer holds (biosafety.selectors.permit_list)."""
-    permit = quarantine_permit(lab, expires_on=None)
+    permit = quarantine_permit(lab)
     LabAuthorisation.objects.filter(pk=permit.pk).update(
         ended_on=permit_today() + timedelta(days=11), end_reason="Surrendered."
     )
@@ -120,20 +120,64 @@ def test_an_early_end_counts_from_its_day_before(lab: Lab) -> None:
 
 
 @pytest.mark.rule("R-QEND-01")
-def test_a_permit_without_an_end_or_carried_on_owes_nothing(lab: Lab) -> None:
-    quarantine_permit(lab, expires_on=None)
-    ending = quarantine_permit(
-        lab, permit_reference="ÚKZÚZ/2026/32", expires_on=permit_today() + timedelta(days=10)
+def test_a_permit_is_carried_on_only_by_one_that_covers_its_pests(lab: Lab) -> None:
+    """#394, reversing what #162 asserted: another quarantine pest permit carries the activity
+    on only when it covers every pest of the ending one, by list and code."""
+    ending = with_agent(
+        quarantine_permit(lab, expires_on=permit_today() + timedelta(days=10)), "B.2.2"
+    ).authorisation
+    with_agent(
+        quarantine_permit(
+            lab, permit_reference="ÚKZÚZ/2026/32", expires_on=permit_today() + timedelta(days=900)
+        ),
+        "B.2.3",
     )
-    assert end_notices_due([lab.pk], permit_today()) == []
-    # The renewal starts the day after the last day: the activity goes on.
-    LabAuthorisation.objects.exclude(pk=ending.pk).update(
-        valid_from=ending.expires_on + timedelta(days=1)  # type: ignore[operator]
-    )
+    # Other pests: the activity with B.2.2 ends.
+    assert [d.authorisation for d in end_notices_due([lab.pk], permit_today())] == [ending]
+    # The renewal covers the same pest and more, from the day after the last day: it goes on.
+    renewal = with_agent(
+        quarantine_permit(
+            lab,
+            permit_reference="ÚKZÚZ/2026/33",
+            valid_from=ending.expires_on + timedelta(days=1),  # type: ignore[operator]
+            expires_on=permit_today() + timedelta(days=900),
+        ),
+        "B.2.2",
+    ).authorisation
+    with_agent(renewal, "B.2.3")
     assert end_notices_due([lab.pk], permit_today()) == []
     # It starts two days after: a day without a permit ends the activity.
-    LabAuthorisation.objects.exclude(pk=ending.pk).update(
+    LabAuthorisation.objects.filter(pk=renewal.pk).update(
         valid_from=ending.expires_on + timedelta(days=2)  # type: ignore[operator]
+    )
+    assert [d.authorisation for d in end_notices_due([lab.pk], permit_today())] == [ending]
+
+
+@pytest.mark.rule("R-QEND-01")
+def test_a_permit_without_an_end_carries_nothing_on(lab: Lab) -> None:
+    """#394, reversing #162's test_a_permit_without_an_end_or_carried_on_owes_nothing: a permit
+    recorded before #394 without its last day covers the same pest and still carries the ending
+    one not on. It owes nothing itself (biosafety.W001 lists it)."""
+    ending = with_agent(
+        quarantine_permit(lab, expires_on=permit_today() + timedelta(days=10)), "B.2.2"
+    ).authorisation
+    # The row as biosafety 0017 leaves an older one: written past the triggers.
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL session_replication_role = replica")
+        open_ended = quarantine_permit(lab, permit_reference="ÚKZÚZ/2020/1", expires_on=None)
+    with_agent(open_ended, "B.2.2")
+    assert [d.authorisation for d in end_notices_due([lab.pk], permit_today())] == [ending]
+
+
+@pytest.mark.rule("R-QEND-01")
+def test_a_permit_without_its_agents_is_carried_on_by_none(lab: Lab) -> None:
+    """What a permit recorded before #170 covered is unknown: its end is asked."""
+    ending = quarantine_permit(lab, expires_on=permit_today() + timedelta(days=10))
+    with_agent(
+        quarantine_permit(
+            lab, permit_reference="ÚKZÚZ/2026/32", expires_on=permit_today() + timedelta(days=900)
+        ),
+        "B.2.2",
     )
     assert [d.authorisation for d in end_notices_due([lab.pk], permit_today())] == [ending]
 
@@ -163,7 +207,8 @@ def test_the_last_material_destroyed_owes_a_notice(
     manager: User,
 ) -> None:
     lab = quarantine_pest.lab
-    LabAuthorisation.objects.filter(lab=lab).update(expires_on=None)
+    # No permit of the lab ends within the lead: only the strain owes a notice.
+    LabAuthorisation.objects.filter(lab=lab).update(expires_on=permit_today() + timedelta(days=900))
     passage = Passage.objects.get(strain=quarantine_pest, number=0)
     vials = vials_of(make_batch(passage, vial_count=2))
     destroy(curator, mark_to_destroy(technician, vials[:1]), confirmer=manager)

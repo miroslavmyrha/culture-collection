@@ -189,7 +189,8 @@ def make_permit(
         "issuer": ISSUER_OF[kind],
         "permit_reference": f"{kind}-permit",
         "valid_from": date(2020, 1, 1),
-        "expires_on": None,
+        # A quarantine pest's permit states its last day (#394); a VRAT permit here none.
+        "expires_on": (date(2099, 12, 31) if kind == AuthorisationKind.QUARANTINE_PEST else None),
         # A quarantine pest's permit declares its destruction method (#160).
         "destruction_method": (
             DestructionMethod.AUTOCLAVE if kind == AuthorisationKind.QUARANTINE_PEST else ""
