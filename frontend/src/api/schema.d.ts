@@ -4980,10 +4980,11 @@ export interface components {
         };
         /**
          * @description * `p650` - P650
+         *     * `p904` - P904
          *     * `triple_packaging` - Basic triple packaging
          * @enum {string}
          */
-        PackingInstruction: "p650" | "triple_packaging";
+        PackingInstruction: "p650" | "p904" | "triple_packaging";
         PaginatedBatchCheckOutputList: {
             /** @example 123 */
             count: number;

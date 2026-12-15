@@ -278,3 +278,4 @@ line points to no file.
 - [Addendum 2026-12-08: the notice of the end of the quarantine activity (#162)](0009/2026-12-08-162-the-notice-of-the-end-of.md)
 - [Addendum 2026-12-14: a quarantine pest's permit ends, and only its pests carry it on (#394)](0009/2026-12-14-394-a-quarantine-pest-s-permit-ends.md)
 - [Addendum 2026-12-14: RAT escapes and the yearly RAT training (#397)](0009/2026-12-14-397-rat-escapes-and-the-yearly-rat.md)
+- [Addendum 2026-12-15: Category A by the ADR table, P904 for UN 3245 (#401)](0009/2026-12-15-401-category-a-by-the-adr-table.md)

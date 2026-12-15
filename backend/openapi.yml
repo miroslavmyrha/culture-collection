@@ -19133,10 +19133,12 @@ components:
     PackingInstruction:
       enum:
       - p650
+      - p904
       - triple_packaging
       type: string
       description: |-
         * `p650` - P650
+        * `p904` - P904
         * `triple_packaging` - Basic triple packaging
     PaginatedBatchCheckOutputList:
       type: object

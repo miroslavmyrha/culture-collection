@@ -326,17 +326,17 @@ GMO_CASES = [
 
 def package(transport_class: TransportClass) -> dict[str, Any]:
     """A package of this class that every single-row constraint takes: a basis of the class
-    (BASES), with a note where the basis needs one, in P650 where the class needs it."""
+    (BASES), with a note where the basis needs one, in the packing of the class (R-SHIP-04)."""
     basis = sorted(BASES[transport_class])[0]
     return {
         "transport_class": transport_class,
         "classification_basis": basis,
         "basis_note": "Stated for the parity test.",
-        "packing_instruction": (
-            PackingInstruction.P650
-            if transport_class == TransportClass.UN3373
-            else PackingInstruction.TRIPLE
-        ),
+        "packing_instruction": {
+            TransportClass.NOT_SUBJECT: PackingInstruction.TRIPLE,
+            TransportClass.UN3373: PackingInstruction.P650,
+            TransportClass.UN3245: PackingInstruction.P904,
+        }[transport_class],
     }
 
 

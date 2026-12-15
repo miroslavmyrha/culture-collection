@@ -16,6 +16,7 @@ Run it from the ``backend`` directory (it needs the network and nothing else)::
     python tools/fetch_regulatory_lists.py fetch cz-474-2002
     python tools/fetch_regulatory_lists.py parse-file cz-474-2002 <a saved copy>
     python tools/fetch_regulatory_lists.py fixtures
+    python tools/fetch_regulatory_lists.py adr-file <04_ADR-2025_Cast-2.pdf>
 
 Czech texts come from the e-Sbirka API, EU texts from the Publications Office Cellar and the
 version of an EU act from the Cellar's SPARQL endpoint. No browser user agent is sent anywhere.
@@ -28,7 +29,8 @@ repeats that for every source and adds the SHA-256 of the data file itself. Reru
 script on an unchanged source rewrites nothing, so ``fetched_on`` is the day the content last
 changed.
 
-Nothing in the application reads these files yet (#169).
+The table of Category A of ADR 2025, 2.2.62.1.4.1 (#401) is a fifth data file, read from the
+Czech PDF of the Ministry of Transport with ``adr-file`` (see that section below).
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ import copy
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import urllib.parse
 import urllib.request
@@ -1147,7 +1150,7 @@ def write_manifest(out_dir: Path, rows: Sequence[dict[str, Any]]) -> bool:
         kept = {row["list"]: row for row in old["sources"]}
     for row in rows:
         kept[row["list"]] = row
-    order = [source.id for source in SOURCES]
+    order = [*(source.id for source in SOURCES), ADR_ID]
     payload = {
         "written_by": "tools/fetch_regulatory_lists.py",
         "sources": [kept[key] for key in order if key in kept],
@@ -1325,6 +1328,172 @@ def write_fixtures(out_dir: Path) -> None:
 
 
 # --------------------------------------------------------------------------------------
+# ADR 2025, 2.2.62.1.4.1: the indicative table of Category A (#401)
+#
+# The Czech text of ADR 2025 is the Ministry of Transport's PDF; the ministry notes that it is
+# not yet published in the Collection of international treaties. The host is not one of the two
+# this script fetches from, so the PDF is downloaded by hand and given to ``adr-file``, which
+# reads it with ``pdftotext -layout`` (poppler) and writes the data file and its manifest row.
+
+ADR_ID = "adr-2025-2-2-62-1-4-1"
+ADR_URL = (
+    "https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/"
+    "04_ADR-2025_Cast-2.pdf.aspx"
+)
+ADR_VERSION = "ADR 2025, MD CR Czech text, part 2"
+ADR_VERSION_DATE = "2025-01-01"
+ADR_TITLE = (
+    "ADR 2025, 2.2.62.1.4.1: indicative examples of infectious substances included in"
+    " Category A (Czech text of the Ministry of Transport, not yet officially published)"
+)
+ADR_ACT = "ADR 2025"
+ADR_TABLE_START = "JMENOVITÉ PŘÍKLADY INFEKČNÍCH LÁTEK ZAHRNUTÝCH DO KATEGORIE A"
+ADR_TABLE_END = "* Jsou-li kultury určeny pro diagnostické nebo klinické účely"
+# The words of the table's left column and of its repeated header, which share lines with the
+# entries in the layout text.
+ADR_LEFT = re.compile(
+    r"^(?:(?P<un>UN ?(?:2814|2900))|Infekční látky|nebezpečné pro lidi|nebezpečné jen"
+    r"|pro zvířata)(?:\s+|$)"
+)
+ADR_HEADER = (
+    ADR_TABLE_START,
+    "V JAKÉKOLI FORMĚ, NENÍ-LI PŘÍMO UVEDENO JINAK",
+    "(2.2.62.1.4.1)",
+    "UN číslo",
+    "Mikroorganismus",
+    "a pojmenování",
+)
+ADR_CULTURES_ONLY = re.compile(r"\(\s*pouze\s+kultury\s*\)")
+# A bacterium or fungus is printed with its scientific name first; a virus is named in Czech.
+ADR_TAXON = re.compile(r"^([A-Z][a-z]+ [a-z]+)(?=[\s,(*]|$)")
+# The entries that name a part of a species only: a pathotype, a serotype, the avian strains.
+# The parser asserts that the text it reads still says so.
+ADR_PART_OF_TAXON = {
+    "Escherichia coli": "verotoxigenická",
+    "Chlamydia psittaci": "ptačí kmeny",
+    "Shigella dysenteriae": "typ 1",
+}
+ADR_EXPECTED = {"2814": 49, "2900": 12}
+
+
+def adr_table(text: str) -> list[str]:
+    """The lines of the table, without blank lines, page numbers and the repeated header."""
+    start = text.find(ADR_TABLE_START)
+    end = text.find(ADR_TABLE_END, start)
+    if start < 0 or end < 0:
+        raise ShapeError(f"{ADR_ID}: the table of 2.2.62.1.4.1 is not in the text")
+    lines = (" ".join(raw.split()) for raw in text[start:end].splitlines())
+    return [line for line in lines if line and not line.isdigit() and not is_adr_header(line)]
+
+
+def is_adr_header(line: str) -> bool:
+    return line.startswith(ADR_HEADER)
+
+
+def without_the_left_column(line: str) -> tuple[str | None, str]:
+    """The UN number a line of the left column starts, if any, and the rest of the line."""
+    un: str | None = None
+    while (left := ADR_LEFT.match(line)) is not None:
+        if left["un"]:
+            un = left["un"].replace(" ", "").removeprefix("UN")
+        line = line[left.end() :]
+    return un, line
+
+
+def adr_lines(text: str) -> list[tuple[str, str]]:
+    """The table's entries as (UN number, the entry as printed), a wrapped entry joined."""
+    un: str | None = None
+    entries: list[tuple[str, str]] = []
+    for printed in adr_table(text):
+        started, line = without_the_left_column(printed)
+        un = started or un
+        if not line:
+            continue
+        if un is None:
+            raise ShapeError(f"{ADR_ID}: an entry before any UN number: {line!r}")
+        if entries and entries[-1][1].count("(") > entries[-1][1].count(")"):
+            number, begun = entries[-1]
+            entries[-1] = (number, f"{begun} {line}")
+        else:
+            entries.append((un, line))
+    return entries
+
+
+def adr_record(number: str, index: int, name: str) -> dict[str, Any]:
+    found = ADR_TAXON.match(name)
+    taxon = found.group(1) if found else None
+    part = ADR_PART_OF_TAXON.get(taxon or "")
+    if part is not None and part not in name:
+        raise ShapeError(f"{ADR_ID}: {name!r} no longer names {part!r}")
+    return {
+        "code": f"UN{number}-{index:02d}",
+        "name": name,
+        "kind": "organism",
+        "un_number": number,
+        "cultures_only": ADR_CULTURES_ONLY.search(name) is not None,
+        "diagnostic_footnote": name.endswith("*"),
+        "taxon": taxon,
+        "part_of_taxon": part,
+    }
+
+
+def parse_adr_category_a(text: str) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    counters: dict[str, int] = {}
+    for number, name in adr_lines(text):
+        counters[number] = counters.get(number, 0) + 1
+        records.append(adr_record(number, counters[number], name))
+    if counters != ADR_EXPECTED:
+        raise ShapeError(f"{ADR_ID}: {counters} entries, the 2025 table has {ADR_EXPECTED}")
+    return records
+
+
+def pdf_text(pdf: bytes) -> str:
+    """The layout text of a PDF, by poppler's pdftotext."""
+    done = subprocess.run(
+        ["pdftotext", "-layout", "-", "-"],  # noqa: S607
+        input=pdf,
+        capture_output=True,
+        check=True,
+    )
+    return done.stdout.decode("utf-8")
+
+
+def _fetch_adr(today: str) -> Fetched:
+    raise ShapeError(f"{ADR_ID}: the PDF is downloaded by hand and read with adr-file")
+
+
+def _parse_adr(fetched: Fetched) -> list[dict[str, Any]]:
+    return parse_adr_category_a(fetched.document)
+
+
+ADR_SOURCE = Source(
+    id=ADR_ID,
+    title=ADR_TITLE,
+    act=ADR_ACT,
+    identity=("code",),
+    count_by="un_number",
+    fetch=_fetch_adr,
+    parse=_parse_adr,
+)
+
+
+def adr_fetched(pdf: bytes) -> Fetched:
+    return Fetched(
+        url=ADR_URL,
+        version=ADR_VERSION,
+        version_date=ADR_VERSION_DATE,
+        sha256=hashlib.sha256(pdf).hexdigest(),
+        document=pdf_text(pdf),
+    )
+
+
+def run_adr_file(path: Path, out_dir: Path) -> None:
+    row = write_source(ADR_SOURCE, adr_fetched(path.read_bytes()), out_dir, today_in_prague())
+    say("manifest.json: " + ("written" if write_manifest(out_dir, [row]) else "unchanged"))
+
+
+# --------------------------------------------------------------------------------------
 # the command line
 
 
@@ -1366,12 +1535,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     saved.add_argument("source")
     saved.add_argument("path", type=Path)
+    adr = commands.add_parser(
+        "adr-file", help="read the MD CR PDF of ADR 2025 part 2 and write its data file"
+    )
+    adr.add_argument("path", type=Path)
+    adr.add_argument("--out", type=Path, default=DATA_DIR)
     fixtures = commands.add_parser("fixtures", help="write a structural slice of each source")
     fixtures.add_argument("--out", type=Path, default=FIXTURE_DIR)
     args = parser.parse_args(argv)
     try:
         if args.command == "fetch":
             run_fetch(args.sources, args.out)
+        elif args.command == "adr-file":
+            run_adr_file(args.path, args.out)
         elif args.command == "parse-file":
             run_parse_file(args.source, args.path)
         else:

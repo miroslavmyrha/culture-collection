@@ -90,6 +90,22 @@ def _checked_class(data: ShipmentInput) -> str:
         and data.packing_instruction != PackingInstruction.P650
     ):
         raise InvalidDistribution("UN 3373 is packed to P650.", attr="packing_instruction")
+    if (
+        data.transport_class == TransportClass.UN3245
+        and data.packing_instruction != PackingInstruction.P904
+    ):
+        raise InvalidDistribution(
+            "UN 3245 is packed to P904.", code="un3245_not_in_p904", attr="packing_instruction"
+        )
+    if (
+        data.transport_class != TransportClass.UN3245
+        and data.packing_instruction == PackingInstruction.P904
+    ):
+        raise InvalidDistribution(
+            "P904 is the packing of UN 3245 only.",
+            code="p904_not_for_this_class",
+            attr="packing_instruction",
+        )
     return note
 
 

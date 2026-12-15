@@ -48,13 +48,16 @@ from cultures.audit.events import Change, record_event
 from cultures.audit.registry import REGULATORY_LIST_LOADED
 
 from .models import (
+    CATEGORY_A_LIST,
     LIST_RESTRICTIONS,
     RISK_GROUP_LIST,
+    CategoryAEntry,
     EntryKind,
     ListCode,
     MatchScope,
     RegulatoryList,
     RegulatoryListEntry,
+    UnNumber,
 )
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -206,6 +209,19 @@ def entry_code_of(entry: dict[str, Any], identity: tuple[str, ...], where: str) 
     return " ".join(parts)
 
 
+def _category_a_match(entry: dict[str, Any], where: str) -> Match | None:
+    """The species an entry of the ADR table names (#401). A bacterium or fungus is printed with
+    its scientific name, which the data file carries as `taxon`; a virus named in Czech has none
+    and matches nothing."""
+    taxon = entry.get("taxon")
+    if taxon is None:
+        return None
+    found = match_of(taxon) if isinstance(taxon, str) else None
+    if found is None or found.scope != MatchScope.EXACT:
+        raise ListDataError(f"{where}: {taxon!r} is not one species")
+    return found
+
+
 def _entry_values(
     code: str, entry: dict[str, Any], identity: tuple[str, ...], where: str
 ) -> dict[str, Any]:
@@ -222,7 +238,10 @@ def _entry_values(
     risk_group = entry.get("risk_group") if code == RISK_GROUP_LIST else None
     if risk_group is not None and risk_group not in (1, 2, 3, 4):
         raise ListDataError(f"{where} {entry_code}: risk group {risk_group!r}")
-    found = match_of(name)
+    if code == CATEGORY_A_LIST:
+        found = _category_a_match(entry, f"{where} {entry_code}")
+    else:
+        found = match_of(name)
     return {
         "code": entry_code,
         "name": name,
@@ -232,6 +251,28 @@ def _entry_values(
         "match_name": found.name if found else "",
         "match_scope": found.scope if found else "",
     }
+
+
+def category_a_rows(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """What the ADR table says about each entry, by entry code (#401)."""
+    rows: dict[str, dict[str, Any]] = {}
+    for entry in payload["entries"]:
+        where = f"{CATEGORY_A_LIST} {entry.get('code')!r}"
+        un_number = entry.get("un_number")
+        if un_number not in UnNumber.values:
+            raise ListDataError(f"{where}: UN number {un_number!r}")
+        flags = {f: entry.get(f) for f in ("cultures_only", "diagnostic_footnote")}
+        if not all(isinstance(v, bool) for v in flags.values()):
+            raise ListDataError(f"{where}: the flags are {flags!r}")
+        part = entry.get("part_of_taxon") or ""
+        if not isinstance(part, str):
+            raise ListDataError(f"{where}: the part of the taxon is {part!r}")
+        rows[_read_text(entry, "code", where)] = {
+            "un_number": un_number,
+            **flags,
+            "part_of_taxon": part,
+        }
+    return rows
 
 
 def _restriction_of(code: str, entry: dict[str, Any], allowed: frozenset[str], where: str) -> str:
@@ -349,6 +390,22 @@ def _list_values(code: str, payload: dict[str, Any], now: datetime) -> dict[str,
     }
 
 
+def _insert_entries(
+    version: RegulatoryList, rows: list[dict[str, Any]], payload: dict[str, Any]
+) -> None:
+    """The entries of a reading and, for the ADR table, what it says of each (#401)."""
+    for start in range(0, len(rows), CHUNK):
+        RegulatoryListEntry.objects.bulk_create(
+            RegulatoryListEntry(list=version, **row) for row in rows[start : start + CHUNK]
+        )
+    if version.code == CATEGORY_A_LIST:
+        said = category_a_rows(payload)
+        CategoryAEntry.objects.bulk_create(
+            CategoryAEntry(entry=entry, **said[entry.code])
+            for entry in version.entries.order_by("pk")
+        )
+
+
 def load_one(
     code: str, source: dict[str, Any], *, data_dir: Path = DATA_DIR, record: bool = True
 ) -> Loaded:
@@ -373,10 +430,7 @@ def load_one(
             previous.is_current = False
             previous.save(update_fields=["is_current", "updated_at"])
         version = RegulatoryList.objects.create(**values)
-        for start in range(0, len(rows), CHUNK):
-            RegulatoryListEntry.objects.bulk_create(
-                RegulatoryListEntry(list=version, **row) for row in rows[start : start + CHUNK]
-            )
+        _insert_entries(version, rows, payload)
     if not record:
         return Loaded(
             code, version.version, version.file_sha256, version.entry_count, matched, True
@@ -401,9 +455,13 @@ def load_one(
     return Loaded(code, version.version, version.file_sha256, version.entry_count, matched, True)
 
 
-def load(*, data_dir: Path = DATA_DIR, record: bool = True) -> list[Loaded]:
-    """Load every list of the manifest. With `record`, inside an audit context."""
+def load(
+    *, data_dir: Path = DATA_DIR, record: bool = True, codes: tuple[str, ...] | None = None
+) -> list[Loaded]:
+    """Load every list of the manifest, or the lists of `codes`. With `record`, inside an audit
+    context."""
     manifest = read_manifest(data_dir)
     return [
-        load_one(code, manifest[code], data_dir=data_dir, record=record) for code in ListCode.values
+        load_one(code, manifest[code], data_dir=data_dir, record=record)
+        for code in (codes if codes is not None else ListCode.values)
     ]

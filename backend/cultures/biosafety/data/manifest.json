@@ -68,6 +68,22 @@
         "B": 25
       },
       "file_sha256": "b46de7e4bab0c16dce5c6366d1cc92801e5e6a00977efc6e624b7e1c14d9ee9c"
+    },
+    {
+      "list": "adr-2025-2-2-62-1-4-1",
+      "file": "adr-2025-2-2-62-1-4-1.json",
+      "act": "ADR 2025",
+      "source_url": "https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/04_ADR-2025_Cast-2.pdf.aspx",
+      "version": "ADR 2025, MD CR Czech text, part 2",
+      "version_date": "2025-01-01",
+      "fetched_on": "2026-12-12",
+      "sha256": "4ba22407ac9e0f3813de51f1d1463589d68dcfa5b1890e3a8020360bfed9f482",
+      "entry_count": 61,
+      "counts": {
+        "2814": 49,
+        "2900": 12
+      },
+      "file_sha256": "72985c70763794a3f8b6ecfcc8d670045ae2daf7d44421abe7872735f2fb87e3"
     }
   ]
 }

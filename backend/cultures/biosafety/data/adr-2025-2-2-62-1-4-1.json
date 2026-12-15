@@ -1,0 +1,630 @@
+{
+  "list": "adr-2025-2-2-62-1-4-1",
+  "title": "ADR 2025, 2.2.62.1.4.1: indicative examples of infectious substances included in Category A (Czech text of the Ministry of Transport, not yet officially published)",
+  "act": "ADR 2025",
+  "source_url": "https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/04_ADR-2025_Cast-2.pdf.aspx",
+  "version": "ADR 2025, MD CR Czech text, part 2",
+  "version_date": "2025-01-01",
+  "fetched_on": "2026-12-12",
+  "sha256": "4ba22407ac9e0f3813de51f1d1463589d68dcfa5b1890e3a8020360bfed9f482",
+  "identity": [
+    "code"
+  ],
+  "entry_count": 61,
+  "counts": {
+    "2814": 49,
+    "2900": 12
+  },
+  "entries": [
+    {
+      "code": "UN2814-01",
+      "name": "Bacillus anthracis (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Bacillus anthracis",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-02",
+      "name": "Brucella abortus (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Brucella abortus",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-03",
+      "name": "Brucella melitensis (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Brucella melitensis",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-04",
+      "name": "Brucella suis (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Brucella suis",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-05",
+      "name": "Burkholderia mallei – Pseudomonas mallei – vozhřivka (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Burkholderia mallei",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-06",
+      "name": "Burkholderia pseudomallei – Pseudomonas pseudomallei (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Burkholderia pseudomallei",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-07",
+      "name": "Chlamydia psittaci – ptačí kmeny (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Chlamydia psittaci",
+      "part_of_taxon": "ptačí kmeny"
+    },
+    {
+      "code": "UN2814-08",
+      "name": "Clostridium botulinum (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Clostridium botulinum",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-09",
+      "name": "Coccidioides immitis (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Coccidioides immitis",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-10",
+      "name": "Coxiella burnetii (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Coxiella burnetii",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-11",
+      "name": "virus konžsko-krymské hemoragické horečky",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-12",
+      "name": "virus dengue (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-13",
+      "name": "virus /americké/ východní koňské encefalomyelitidy (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-14",
+      "name": "Escherichia coli, verotoxigenická (pouze kultury)*",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": true,
+      "taxon": "Escherichia coli",
+      "part_of_taxon": "verotoxigenická"
+    },
+    {
+      "code": "UN2814-15",
+      "name": "virus Ebola",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-16",
+      "name": "virus Flexal",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-17",
+      "name": "Francisella tularensis (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Francisella tularensis",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-18",
+      "name": "virus Guanarito",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-19",
+      "name": "virus Hantaan",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-20",
+      "name": "Hantaviry vyvolávající hemoragickou horečku s ledvinovým syndromem",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-21",
+      "name": "virus Hendra",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-22",
+      "name": "virus hepatitidy B (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-23",
+      "name": "virus herpes B (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-24",
+      "name": "virus lidské imunodeficiencie /HIV/ (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-25",
+      "name": "vysoce patogenní virus moru drůbeže /ptačí chřipky/ (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-26",
+      "name": "virus japonské encefalitidy (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-27",
+      "name": "virus Junin /argentinská hemoragická horečka/",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-28",
+      "name": "virus horečky Kyasanurského lesa /indická klíšťová horečka/",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-29",
+      "name": "virus horečky Lassa",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-30",
+      "name": "virus Machupo /bolivijská hemoragická horečka/",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-31",
+      "name": "virus Marburg",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-32",
+      "name": "virus opičích neštovic (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-33",
+      "name": "Mycobacterium tuberculosis (pouze kultury) *",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": true,
+      "taxon": "Mycobacterium tuberculosis",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-34",
+      "name": "virus Nipah",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-35",
+      "name": "virus omské hemoragické horečky",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-36",
+      "name": "virus poiomyelitidy /dětské obrny/ (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-37",
+      "name": "virus vztekliny /Rabies virus/(pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-38",
+      "name": "Rickettsia prowazekii (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Rickettsia prowazekii",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-39",
+      "name": "Rickettsia rickettsii (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Rickettsia rickettsii",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-40",
+      "name": "virus horečky Rift / Rift Valley/ (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-41",
+      "name": "virus ruské jaro-letní encefalitidy (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-42",
+      "name": "virus Sabia",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-43",
+      "name": "Shigella dysenteriae typ 1 (pouze kultury) *",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": true,
+      "taxon": "Shigella dysenteriae",
+      "part_of_taxon": "typ 1"
+    },
+    {
+      "code": "UN2814-44",
+      "name": "virus klíšťové encefalitidy (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-45",
+      "name": "virus pravých neštovic /Variola/",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": false,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-46",
+      "name": "virus venezuelské koňské encefalomyelitidy (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-47",
+      "name": "virus západní nilské /západonilské/ encefalomyelitidy (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-48",
+      "name": "virus žluté zimnice (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2814-49",
+      "name": "Yersinia pestis (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2814",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Yersinia pestis",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-01",
+      "name": "virus afrického moru prasat (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-02",
+      "name": "ptačí paramyxovirus typ 1 – Velogenový virus newcastleské choroby drůbeže(pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-03",
+      "name": "virus klasického moru prasat (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-04",
+      "name": "virus slintavky a kulhavky (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-05",
+      "name": "virus nodulární dermatitidy skotu (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-06",
+      "name": "Mycoplasma mycoides – infekční hovězí pleuropneumonie (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": "Mycoplasma mycoides",
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-07",
+      "name": "virus moru malých přežvýkavců (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-08",
+      "name": "virus dobytčího moru (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-09",
+      "name": "virus ovčích neštovic (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-10",
+      "name": "virus kozích neštovic (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-11",
+      "name": "virus vezikulární stomatitidy prasat (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    },
+    {
+      "code": "UN2900-12",
+      "name": "virus vezikulární stomatitidy (pouze kultury)",
+      "kind": "organism",
+      "un_number": "2900",
+      "cultures_only": true,
+      "diagnostic_footnote": false,
+      "taxon": null,
+      "part_of_taxon": null
+    }
+  ]
+}

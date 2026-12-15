@@ -641,6 +641,7 @@ describe('the request page', () => {
         'UN 3245, Genetically modified micro-organisms',
       ])
       await user.selectOptions(transport, 'un3245')
+      expect(within(dialog).getByRole('combobox', { name: 'Packing' })).toHaveValue('p904')
       const basis = within(dialog).getByRole('combobox', { name: 'Basis of the classification' })
       expect(
         within(basis)
