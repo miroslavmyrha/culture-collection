@@ -18,6 +18,7 @@ from cultures.biosafety.policy import (
     GmoAgent,
     RatAgent,
     Within,
+    permit_today,
     require_agents,
     require_contained,
     require_health_notice,
@@ -27,8 +28,8 @@ from cultures.biosafety.policy import (
 from cultures.core.constraints import arbitrated
 from cultures.core.exceptions import DomainError, NotFound, RuleViolation
 from cultures.labs.access import Access
-from cultures.labs.models import Lab, Workplace
-from cultures.labs.selectors import has_vrat_access
+from cultures.labs.models import Lab, TrainingKind, Workplace
+from cultures.labs.selectors import has_vrat_access, is_trained
 from cultures.storage.models import StorageUnit
 from cultures.storage.policy import may_store
 from cultures.strains.models import Strain, StrainRestriction, StrainStatus
@@ -357,6 +358,48 @@ def _require_vrat_hands(
         workplace_id=place,
     ):
         raise VratAccessRequired
+
+
+class RatTrainingRequired(RuleViolation):
+    """Act 281/2002 Sb., § 17c(1) d): "zajistit, aby osoba, která má přístup k rizikovému
+    biologickému agens nebo toxinu, byla každoročně proškolena ..." (#397, gated like the VRAT
+    security training of #330)."""
+
+    default_code = "rat_training_required"
+    default_detail = (
+        "You hold no RAT security training of the lab from the last year: a risky agent (RAT) is"
+        " handled only by a person trained every year (act 281/2002 Sb., § 17c(1) d))."
+    )
+
+
+def _is_rat(strain: Strain) -> bool:
+    """Whether the strain has an active RAT restriction."""
+    return StrainRestriction.objects.filter(
+        strain=strain, ended_at__isnull=True, kind=RestrictionKind.CZ_RAT
+    ).exists()
+
+
+def _require_rat_training(access: Access, strain: Strain) -> None:
+    """A person takes the material of a RAT strain only with a RAT security training of the lab
+    that counts on the Czech day (labs.selectors.training_valid_until, a calendar year as #330).
+    RAT has no access list (the act asks one for VRAT only), so the training is the whole gate.
+    Nothing is asked for a strain that is no RAT."""
+    if not _is_rat(strain):
+        return
+    if not is_trained(
+        user=access.user, lab_id=strain.lab_id, day=permit_today(), kind=TrainingKind.RAT_SECURITY
+    ):
+        raise RatTrainingRequired
+
+
+def _require_hands(
+    access: Access, strain: Strain, workplace: Callable[[], int | None] | None = None
+) -> None:
+    """Who takes a strain's material may: a RAT needs its handler's RAT security training (#397),
+    a VRAT the access list of its workplace with a VRAT security training (#329, #330); a strain
+    that is both asks both. Caller holds the lab lock."""
+    _require_rat_training(access, strain)
+    _require_vrat_hands(access, strain, workplace)
 
 
 def require_permit_scope(

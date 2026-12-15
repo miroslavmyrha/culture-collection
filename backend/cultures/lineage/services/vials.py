@@ -46,7 +46,7 @@ from ._shared import (
     _locked_box,
     _locked_vial,
     _open_placement,
-    _require_vrat_hands,
+    _require_hands,
     _save_all,
     _transition,
     _where,
@@ -93,7 +93,7 @@ def _check_inside_box(target: StorageUnit, row: int, col: int) -> None:
 
 
 def _fixed(place: int | None) -> Callable[[], int | None]:
-    """A workplace already known, as _require_vrat_hands asks it."""
+    """A workplace already known, as _require_hands asks it."""
     return lambda: place
 
 
@@ -113,7 +113,7 @@ def vial_place(*, access: Access, vial: Vial, box: StorageUnit, row: int, col: i
         _check_inside_box(target, row, col)
         # #329: a VRAT is taken out of the workplace it is in and brought into the box's.
         for place in {_vial_workplace_id(locked), _new_vials_workplace_id(locked.lab_id, target)}:
-            _require_vrat_hands(access, strain, _fixed(place))
+            _require_hands(access, strain, _fixed(place))
         current = _open_placement(locked)
         if current is not None and (current.box_id, current.row, current.col) == (
             target.pk,
@@ -183,7 +183,7 @@ def vials_place(
         _check_positions(target, placements, locked)
         place = _new_vials_workplace_id(target.lab_id, target)
         for strain in {vial.batch.strain for vial in locked.values()}:
-            _require_vrat_hands(access, strain, _fixed(place))
+            _require_hands(access, strain, _fixed(place))
         now = timezone.now()
         before = register_workplaces_locked(list(locked.values()))
         rows = [
@@ -328,7 +328,7 @@ def vial_transition(*, access: Access, vial: Vial, status: VialStatus, reason: s
             return locked
         if locked.status == VialStatus.RESERVED:
             raise VialReserved
-        _require_vrat_hands(
+        _require_hands(
             access,
             Strain.objects.get(pk=locked.batch.strain_id),
             lambda: _vial_workplace_id(locked),

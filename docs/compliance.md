@@ -719,6 +719,30 @@ and the rules and duties it decides are changed in the same commit.
   Mirek's decision of 2026-12-02); a notice's agents never change, another scope is another
   notice; the database refuses an agent that is no RAT and a workplace of another lab.
 
+#### R-RAT-05 Everyone who handles a RAT holds a RAT security training from the last year
+
+- Kind: law
+- Source: act 281/2002 Sb., § 17c(1) d); the offence § 21b(1) h). Mirek's decision of
+  2026-12-14 (#397, ADR 0009 amendment): gated like the VRAT security training of #330 (R-ACCESS-07) and the GMO
+  training of #354 (R-GMO-13).
+- Quote: „Každý, kdo nakládá s rizikovým biologickým agens nebo toxinem, je povinen“ and „d) zajistit, aby osoba, která má přístup k rizikovému biologickému agens nebo toxinu, byla každoročně proškolena v oblasti zabezpečení rizikových biologických agens a toxinů proti zneužití, krádeži a ztrátě, a“
+- English: whoever handles a risky agent or toxin ensures that every person with access to it
+  is trained every year in securing risky agents and toxins against misuse, theft and loss.
+- Code: `backend/cultures/lineage/services/_shared.py::_require_rat_training`, `backend/cultures/lineage/services/_shared.py::_require_hands`, `backend/cultures/labs/models.py::TrainingKind`, `backend/cultures/labs/selectors.py::is_trained`, `backend/cultures/overview/selectors.py::_rat_training_to_renew`
+- Tests: `backend/cultures/lineage/tests/test_rat_hands.py::test_a_rat_vial_is_handled_only_with_a_rat_training_of_the_last_year`, `backend/cultures/lineage/tests/test_rat_hands.py::test_a_rat_training_counts_its_last_day_and_stops_the_next`, `backend/cultures/lineage/tests/test_rat_hands.py::test_a_strain_that_is_no_rat_asks_no_rat_training`, `backend/cultures/lineage/tests/test_rat_hands.py::test_home_warns_30_days_before_a_rat_training_runs_out_and_lists_who_stopped`
+- How: the people with access to a lab's RAT are the members who handle its vials (technician
+  and up) while the lab holds a strain with an active RAT restriction. Placing, moving, a status
+  change, a revival, a passage and a preservation of a RAT vial need the person's RAT security
+  training (`Training`, kind `rat_security`) counting on the Czech day, a calendar year by
+  `training_valid_until`: trained on 7 December 2026, it counts through 7 December 2027 and not
+  on the 8th. Without one the step is refused with `rat_training_required`. A VRAT or GMO
+  training does not count. Home warns managers 30 days before a handler's training runs out and
+  lists the handlers who hold none.
+- Limits: the act asks no list of the people with access to a RAT (§ 14a(4) is for VRAT), so
+  the app counts the lab's handlers; a person with access who is no member (a visitor, a
+  cleaner) is the lab's to train. Distribution's steps (reserve, ship) and a destruction's
+  witness do not ask the training, as for VRAT (R-ACCESS-06).
+
 ### Notices to the public health authority
 
 #### R-KHS-01 A strain of risk group 2 to 4 is used only 30 days after the lab's notice that covers its group
@@ -767,21 +791,25 @@ and the rules and duties it decides are changed in the same commit.
 
 ### Escapes notified to the authority
 
-#### R-ESC-01 Every loss of a VRAT or quarantine pest vial is an escape its authority is told of
+#### R-ESC-01 Every loss of a VRAT, RAT or quarantine pest vial is an escape its authority is told of
 
 - Kind: law
-- Source: act 281/2002 Sb., § 13 l); Implementing Regulation (EU) 2019/829, Art. 8(b)
-- Quote: „bez zbytečného odkladu oznámit Úřadu únik vysoce rizikového biologického agens nebo toxinu do životního prostředí.“ and "any event resulting in the escape, or likelihood of escape, of pests referred to in point (a) into the environment, is notified immediately to the competent authority by the person responsible for the activities."
-- English: report to SÚJB without undue delay an escape of a highly risky agent or toxin into
-  the environment; notify the competent authority immediately of any escape or likely escape of
+- Source: act 281/2002 Sb., § 13 l), § 17c(1) c) (the offence § 21b(1) a)); Implementing
+  Regulation (EU) 2019/829, Art. 8(b)
+- Quote: „bez zbytečného odkladu oznámit Úřadu únik vysoce rizikového biologického agens nebo toxinu do životního prostředí.“ and „c) oznámit bez zbytečného odkladu Úřadu únik rizikového biologického agens nebo toxinu do životního prostředí,“ and "any event resulting in the escape, or likelihood of escape, of pests referred to in point (a) into the environment, is notified immediately to the competent authority by the person responsible for the activities."
+- English: report to SÚJB without undue delay an escape of a highly risky agent or toxin, and
+  of a risky agent or toxin, into the environment; notify the competent authority immediately of any escape or likely escape of
   quarantine material.
-- Code: `backend/cultures/lineage/services/losses.py::vial_escape_notice`, `backend/cultures/lineage/selectors.py::escape_due`
-- Tests: `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_vrat_vial_is_notified_to_sujb_once_with_its_event`, `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_quarantine_vial_is_notified_to_ukzuz_not_sujb`, `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_rat_vial_owes_the_police_but_no_escape_notice`, `backend/cultures/lineage/tests/test_escape_notices.py::test_the_trigger_agrees_with_escape_due`
+- Code: `backend/cultures/lineage/services/losses.py::vial_escape_notice`, `backend/cultures/lineage/selectors.py::escape_due`, `backend/cultures/lineage/models.py::ESCAPE_NOTIFIED_KINDS`, `backend/cultures/lineage/migrations/0029_rat_escape_guard.py::"lineage_vialescapenotice_guard"`
+- Tests: `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_vrat_vial_is_notified_to_sujb_once_with_its_event`, `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_quarantine_vial_is_notified_to_ukzuz_not_sujb`, `backend/cultures/lineage/tests/test_escape_notices.py::test_a_lost_rat_vial_is_notified_to_sujb_not_ukzuz`, `backend/cultures/lineage/tests/test_escape_notices.py::test_the_trigger_agrees_with_escape_due`
 - How: Mirek's decision of 2026-12-06: a lost vial cannot be shown to stay contained, so every
   loss of a VRAT vial is notified to SÚJB and of a quarantine pest vial to ÚKZÚZ; a strain that
-  is both owes both. A manager records the day and the authority's reference once per loss and
+  is both owes both. Mirek's decision of 2026-12-14 (#397) adds RAT: § 17c(1) c) asks the same
+  notice for a risky agent, so a lost RAT vial owes SÚJB the notice too, beside its police
+  report (R-END-04). Whether SÚJB counts a lost vial as an escape „do životního prostředí" is
+  Q-SUJB-11. A manager records the day and the authority's reference once per loss and
   authority (lineage.VialEscapeNotice), with a reason; the trigger of lineage 0020 holds the
-  same rule as `escape_due`. Neither source sets a number of days, so the app counts none.
+  same rule as `escape_due` (lineage 0029 for RAT). Neither source sets a number of days, so the app counts none.
 - Limits: an escape without a loss (a spill, a broken container) is not recorded here; the app
   does not send the notice.
 
@@ -2170,6 +2198,11 @@ reference, and change what it decides.
   notice delivered on 1 December be followed by handling on 14 December, or only on 15 December?
   Waits: nothing in the app; it counts by the administrative code and lets the agents in from
   15 December (R-RAT-01, decision of 2026-12-05, #352).
+- Q-SUJB-11 Is the loss of a closed vial of a VRAT or RAT an escape „do životního prostředí"
+  (§ 13 l), § 17c(1) c)), or only a release where the agent can spread (a spill outside
+  containment, a broken container)? Waits: nothing in the app; it treats every loss as an
+  escape and asks the notice to SÚJB beside the police report (R-ESC-01, decisions of 2026-12-06
+  and 2026-12-14, #397).
 - Q-SUJB-7 Is the quantity of a permit stated in ampule or another piece compared with the
   vials the lab holds, one vial one piece, and is a quantity in a mass, a volume or CFU the
   lab's to keep within? Waits: nothing in the app; it counts vials against pieces and asks a

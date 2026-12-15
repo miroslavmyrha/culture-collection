@@ -194,8 +194,8 @@ DIAGNOSTIC_DESIGNATION_ENDED = register(
 )
 # #184: a lab's notice to the regional public health authority that a workplace will first use
 # agents of risk groups 2 to 4 (act 258/2000 Sb., § 41(1)), and its end; the notice of an escape:
-# a lost VRAT vial to SÚJB (act 281/2002 Sb., § 13 l)), a lost quarantine pest vial to ÚKZÚZ
-# (Regulation (EU) 2019/829, Art. 8(b)).
+# a lost VRAT or RAT vial to SÚJB (act 281/2002 Sb., § 13 l), § 17c(1) c), #397), a lost quarantine
+# pest vial to ÚKZÚZ (Regulation (EU) 2019/829, Art. 8(b)).
 HEALTH_NOTICE_ADDED = register(
     EventType("health_notice_added", "{actor} recorded a public health notice")
 )

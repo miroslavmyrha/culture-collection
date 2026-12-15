@@ -1,8 +1,9 @@
-"""Every loss of a VRAT or quarantine pest vial is an escape its authority is told of (#184):
-SÚJB without undue delay (act 281/2002 Sb., § 13 l)), ÚKZÚZ immediately (Regulation (EU)
-2019/829, Art. 8(b)); Mirek's decision of 2026-12-06. A manager records the notice once per loss
-and authority, the vial list and Home show what is owed, and the trigger (lineage 0020) agrees
-with selectors.escape_due for every restriction kind."""
+"""Every loss of a VRAT, RAT or quarantine pest vial is an escape its authority is told of (#184,
+#397): SÚJB without undue delay (act 281/2002 Sb., § 13 l), § 17c(1) c)), ÚKZÚZ immediately
+(Regulation (EU) 2019/829, Art. 8(b)); Mirek's decision of 2026-12-06, RAT as VRAT since #397.
+A manager records the notice once per loss and authority, the vial list and Home show what is
+owed, and the trigger (lineage 0020, 0029 for RAT) agrees with selectors.escape_due for every
+restriction kind."""
 
 from datetime import timedelta
 from typing import Any
@@ -122,7 +123,7 @@ def test_a_lost_quarantine_vial_is_notified_to_ukzuz_not_sujb(
 
 
 @pytest.mark.rule("R-ESC-01")
-def test_a_lost_rat_vial_owes_the_police_but_no_escape_notice(
+def test_a_lost_rat_vial_is_notified_to_sujb_not_ukzuz(
     *,
     strain: Strain,
     passage0: Passage,
@@ -131,6 +132,9 @@ def test_a_lost_rat_vial_owes_the_police_but_no_escape_notice(
     technician: User,
     manager: User,
 ) -> None:
+    """#397: act 281/2002 Sb., § 17c(1) c) asks a RAT escape be notified to SÚJB, and a lost RAT
+    vial is an escape as #184 decided for VRAT. Home lists it until the notice is recorded, and
+    the police report stays owed."""
     vial = lose(
         RAT,
         strain=strain,
@@ -139,9 +143,13 @@ def test_a_lost_rat_vial_owes_the_police_but_no_escape_notice(
         curator=curator,
         technician=technician,
     )
-    for authority in ("sujb", "ukzuz"):
-        with pytest.raises(services.EscapeNotDue):
-            notify(vial, manager, authority)
+    assert [item["vial"] for item in _items(manager, "escape_to_notify")] == [str(vial.public_id)]
+    # The police report of § 5(5) is still owed beside it (R-END-04).
+    assert vial_row(manager, vial)["police_report"] == {"reported_on": None, "reference": None}
+    with pytest.raises(services.EscapeNotDue):
+        notify(vial, manager, "ukzuz")
+    assert notify(vial, manager, "sujb").authority == "sujb"
+    assert _items(manager, "escape_to_notify") == []
 
 
 @pytest.mark.parametrize(
@@ -246,7 +254,11 @@ def test_the_trigger_agrees_with_escape_due(
     fresh = Vial.objects.get(pk=vial.pk)
     for authority in ("sujb", "ukzuz"):
         due = Vial.objects.filter(pk=fresh.pk).filter(escape_due(authority)).exists()
-        expected = (kind, authority) in (("cz_vrat", "sujb"), ("quarantine_pest", "ukzuz"))
+        expected = (kind, authority) in (
+            ("cz_vrat", "sujb"),
+            ("cz_rat", "sujb"),
+            ("quarantine_pest", "ukzuz"),
+        )
         assert due == expected, (kind, authority)
         try:
             with transaction.atomic(), connection.cursor() as cursor:

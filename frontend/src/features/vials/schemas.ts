@@ -253,7 +253,7 @@ export type LossReportForm = z.input<typeof lossReportSchema>
 /** A new report: reported today, unless the person says another day. */
 export const emptyLossReport = (): LossReportForm => ({ reported_on: today(), reference: '', reason: '' })
 
-/** Who is told of an escape (#184): SÚJB for a VRAT, ÚKZÚZ for a quarantine pest. */
+/** Who is told of an escape (#184, #397): SÚJB for a VRAT or RAT, ÚKZÚZ for a quarantine pest. */
 export type EscapeAuthority = components['schemas']['Issuer']
 export const AUTHORITY_NAMES: Record<EscapeAuthority, string> = { sujb: 'SÚJB', ukzuz: 'ÚKZÚZ' }
 
