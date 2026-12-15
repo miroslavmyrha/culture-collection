@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- ADR 0010 decides which side holds each rule written both in Python and in the database, how the other follows, and which parity test proves they agree, regulated material first; the rules are listed in docs/rules-written-twice.md. It records the decision of 2026-12-14 that the database refuses risk group 4 and UN 3245 with no GMO line, as Python does (#122).
 - A quarantine pest permit must state its last day of validity (service, admin form, database trigger); one recorded before without it is listed by the database check biosafety.W001 until its end is recorded; the end of a permit's activity is carried on only by a permit that covers all its pests, so an open-ended or unrelated permit no longer hides the notice to ÚKZÚZ (#394, R-PERMIT-11, R-QEND-01).
 - Parity tests ask the service and the shipment guards the same question: a one-step shipment is refused on both sides exactly when the strain is regulated, a confirmation repeats every package fact, and a GMO line's transport class is refused by both or by neither (R-SHIP-01, R-SHIP-02, R-SHIP-10) (#125).
 - The database now refuses what the services refuse in two places the parity work found open: UN 3245 for a request with no GMO line, and a strain of risk group 4, also for a write past the services. A migration fails on a strain of group 4 already in the table (R-SHIP-02, R-RISK-02, #125).
