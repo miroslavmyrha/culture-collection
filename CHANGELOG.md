@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- ADR 0010 decides which side holds each rule written both in Python and in the database, how the other follows, and which parity test proves they agree, regulated material first; the rules are listed in docs/rules-written-twice.md. It records the decision of 2026-12-14 that the database refuses risk group 4 and UN 3245 with no GMO line, as Python does (#122).
 - The keyboard walk e2e no longer fails when a run crosses midnight: it takes the seeded training's withdraw button on any day (#386).
 - A record past the period the law keeps it (the register book ten years, the GMO diary five, destruction records and VRAT access entries ten) is never deleted: an administrator anonymises its names and addresses with a reason and an event, and the guards let only that through. Every erasure also goes to a list outside the database backup, and a restore replays it (#356).
 - Home asks the managers to tell ÚKZÚZ of the end of the quarantine activity a month before a quarantine pest permit ends (from 45 days before, unless another permit carries it on) and when the last material of a quarantine pest strain is destroyed; the permits page records the notice once, with ÚKZÚZ's reference and the recorder's name; ends and destructions before the deployment raise nothing, and the dev seed's MYC permit no longer leaves a day without one (#162).
