@@ -839,10 +839,6 @@ def at_commit() -> None:
         ),
         ({"transport_class": "un2814"}, "distribution_shipment_class_and_basis"),
         (
-            {"transport_class": TransportClass.UN3245},
-            "distribution_shipment_class_and_basis",
-        ),
-        (
             {"classification_basis": ClassificationBasis.GMO_NOT_INFECTIOUS},
             "distribution_shipment_class_and_basis",
         ),
@@ -880,6 +876,38 @@ def test_the_table_refuses_a_shipment_the_rules_refuse(
     request = approved(supply(vials=6))
     with pytest.raises(IntegrityError, match=constraint), transaction.atomic():
         shipment_row(request, **changes)
+
+
+@pytest.mark.rule("R-SHIP-02")
+def test_the_table_refuses_un_3245_with_no_gmo_line_and_on_a_basis_not_its_own(
+    *, manager: User, supply: Supply, approved: Any, gmo_approved: Any
+) -> None:
+    """Past the service: the guards refuse UN 3245 for a request with no GMO line (#125), and for
+    a GMO line the check holds UN 3245 to its own basis."""
+    plain = approved(supply(vials=6))
+    with (
+        pytest.raises(IntegrityError, match="UN 3245 is for a genetically modified micro-organism"),
+        transaction.atomic(),
+    ):
+        shipment_row(plain, **UN3245_PACKAGE)
+    request = gmo_approved()
+    contact = Contact.objects.create(lab=request.lab, name="Jan Odpovědný", phone="+420 555 000")
+    with (
+        pytest.raises(IntegrityError, match="distribution_shipmentpreparation_class_and_basis"),
+        transaction.atomic(),
+    ):
+        ShipmentPreparation.objects.create(
+            lab=request.lab,
+            request=request,
+            **(
+                UN3245_PACKAGE | {"classification_basis": ClassificationBasis.EXEMPT_NON_PATHOGENIC}
+            ),
+            packing_instruction=PackingInstruction.TRIPLE,
+            responsible=contact,
+            carrier="Example Courier",
+            prepared_by=manager,
+            prepared_at=timezone.now(),
+        )
 
 
 @pytest.mark.rule("R-SHIP-02", "R-SHIP-10")

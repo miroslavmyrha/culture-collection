@@ -16,6 +16,7 @@ from cultures.biosafety.policy import permit_today
 from cultures.core.exceptions import Forbidden, RuleViolation
 from cultures.core.testing import run_before
 from cultures.deposits.models import Contact
+from cultures.deposits.tests.support import GMO
 from cultures.distribution import services
 from cultures.distribution.models import (
     PACKAGE_FIELDS,
@@ -663,10 +664,18 @@ def test_a_shipment_is_prepared_only_for_an_approved_request(
 
 @pytest.mark.rule("R-SHIP-02")
 def test_the_table_refuses_a_prepared_package_whose_class_and_basis_do_not_belong_together(
-    *, curator: User, manager: User, regulated: Regulated
+    *,
+    curator: User,
+    manager: User,
+    regulated: Regulated,
+    supply: Supply,
+    mockia: Taxon,
+    requester: Requester,
 ) -> None:
-    """UN 3245 rests on the one basis that states why, for a preparation as for a shipment."""
-    request = regulated()
+    """UN 3245 rests on the one basis that states why, for a preparation as for a shipment. The
+    line is a GMO, so the guard (UN 3245 only for a GMO line, #125) lets the row reach the check."""
+    add_permit(curator, requester, PermitKind.GMO_CONTAINED_USE)
+    request = regulated(strain=supply(mockia, restrictions=[GMO], vials=6))
     contact = Contact.objects.create(lab=request.lab, name="Jan Odpovědný", phone="+420 555 000")
     with (
         pytest.raises(IntegrityError, match="distribution_shipmentpreparation_class_and_basis"),

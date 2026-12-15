@@ -1,34 +1,56 @@
-"""The shipment trigger restates two Python rules by hand (ADR 0010, #125): which strain is
-regulated (regulating_restrictions()) and which package facts a confirmation repeats from its
-preparation (PACKAGE_FIELDS). These tests are built from the Python side, so a change there
-that the trigger does not follow fails here, in either direction."""
+"""The shipment guards restate Python rules by hand (ADR 0010, #125): which strain is regulated
+(regulating_restrictions()), which package facts a confirmation repeats from its preparation
+(PACKAGE_FIELDS) and which transport class a GMO line may travel under (_check_gmo). These
+tests are built from the Python side and ask the service and the table the same question, so a
+change on one side that the other does not follow fails here, in either direction."""
 
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
+from unittest import mock
 
 import pytest
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 
 from cultures.biosafety.models import RestrictionKind
+from cultures.biosafety.policy import permit_today
+from cultures.biosafety.selectors import list_entry
+from cultures.core.exceptions import DomainError
 from cultures.deposits.models import Contact
+from cultures.distribution import services
 from cultures.distribution.models import (
+    BASES,
     PACKAGE_FIELDS,
     ClassificationBasis,
     Coolant,
     DistributionRequest,
+    Package,
     PackingInstruction,
+    PermitKind,
     Shipment,
     ShipmentPreparation,
     TransportClass,
 )
-from cultures.strains.models import Strain, StrainRestriction
+from cultures.distribution.services.shipment import _check_gmo
+from cultures.labs.access import access_for
+from cultures.strains.models import Pathogenicity, Strain, StrainRestriction
 from cultures.strains.selectors import regulating_restrictions
 from cultures.strains.tests.conftest import end_restriction
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
-from .support import Regulated, Supply, accept_mtas, approve, open_preparation, submit
+from .support import (
+    Regulated,
+    Supply,
+    accept_mtas,
+    add_permit,
+    approve,
+    as_actor,
+    open_preparation,
+    shipment_input,
+    submit,
+)
 from .test_two_person import confirmation_row
 
 pytestmark = pytest.mark.django_db
@@ -41,9 +63,10 @@ class Kept(Exception):
     """Rolls back a savepoint whose insert the table accepted."""
 
 
-def refused_by_the_table(message: str, insert: Any) -> bool:
-    """True when the insert fails with the trigger's message, False when the table takes it
-    (then the row is rolled back). Any other refusal is a broken test, not an answer."""
+def refused_by_the_table(message: str | tuple[str, ...], insert: Callable[[], Any]) -> bool:
+    """True when the insert fails with the trigger's message (one of them), False when the table
+    takes it (then the row is rolled back). Any other refusal is a broken test, not an answer."""
+    messages = (message,) if isinstance(message, str) else message
     try:
         with transaction.atomic():
             insert()
@@ -51,22 +74,35 @@ def refused_by_the_table(message: str, insert: Any) -> bool:
     except Kept:
         return False
     except IntegrityError as error:
-        assert message in str(error), error
+        assert any(one in str(error) for one in messages), error
         return True
+
+
+def refused_by_the_service(error: type[Exception], call: Callable[[], Any]) -> bool:
+    """True when the service raises `error`, False when it raises nothing or refuses for another
+    rule (that is not this rule's answer). Whatever it wrote is rolled back."""
+    try:
+        with transaction.atomic():
+            call()
+            raise Kept
+    except error:
+        return True
+    except (Kept, DomainError):
+        return False
 
 
 # Regulated: every case regulating_restrictions() tells apart, plus cases it might be widened to.
 
 REFERENCES = {
-    RestrictionKind.CZ_VRAT: ("Příloha 1, bod 2", "", None),
-    RestrictionKind.CZ_RAT: ("Příloha 2, bod 9", "", None),
+    RestrictionKind.CZ_VRAT: ("annex-1 I.II 2", "", None),
+    RestrictionKind.CZ_RAT: ("annex-2 9", "", None),
     RestrictionKind.DUAL_USE: ("1C351.c", "(EU) 2025/2003", None),
-    RestrictionKind.QUARANTINE_PEST: ("Annex II, Part B", "", None),
-    RestrictionKind.GMO: ("MŽP notification 2026/12", "", 1),
+    RestrictionKind.QUARANTINE_PEST: ("B.2.2", "", None),
+    RestrictionKind.GMO: ("E. coli K-12 pUC19 (test GMO)", "", 1),
 }
 CASES = [
     ("no restriction", 1, None, False),
-    ("no restriction, risk group 3", 3, None, False),
+    ("no restriction, risk group 2", 2, None, False),
     *[(f"active {kind.value}", 1, kind, False) for kind in RestrictionKind],
     ("an ended cz_rat", 1, RestrictionKind.CZ_RAT, True),
 ]
@@ -88,7 +124,32 @@ def restrict(strain: Strain, kind: RestrictionKind) -> StrainRestriction:
         reference=reference,
         act=act,
         gmo_category=gmo_category,
+        # The entry the service would resolve (R-KIND-10): the guard asks one of a dual-use row.
+        list_entry=list_entry(kind, reference),
     )
+
+
+def set_records(strain: Strain, **records: Any) -> None:
+    """The strain's records as the table holds them; a risk group change states its basis and
+    time (R-RISK-07), as the service writes it."""
+    if records.get("risk_group", 1) != 1:
+        records |= {
+            "risk_group_basis": "Stated for the parity test.",
+            "risk_group_set_at": timezone.now(),
+        }
+    if records.get("risk_group") == 1:
+        del records["risk_group"]
+    if records:
+        Strain.objects.filter(pk=strain.pk).update(**records)
+
+
+# One package for every case: UN 3373 is forced or refused by no record these cases hold, so the
+# class check (the next section) answers for none of them.
+UN3373: dict[str, Any] = {
+    "transport_class": TransportClass.UN3373,
+    "classification_basis": ClassificationBasis.INDICATIVE_LIST,
+    "packing_instruction": PackingInstruction.P650,
+}
 
 
 def one_step_shipment(request: DistributionRequest, shipper: User) -> Shipment:
@@ -96,11 +157,9 @@ def one_step_shipment(request: DistributionRequest, shipper: User) -> Shipment:
     return Shipment.objects.create(
         lab=request.lab,
         request=request,
-        transport_class=TransportClass.NOT_SUBJECT,
-        classification_basis=ClassificationBasis.EXEMPT_NON_PATHOGENIC,
+        **UN3373,
         classified_by=shipper,
         classified_at=timezone.now(),
-        packing_instruction=PackingInstruction.TRIPLE,
         responsible=contact,
         carrier="Example Courier",
         shipped_by=shipper,
@@ -108,6 +167,7 @@ def one_step_shipment(request: DistributionRequest, shipper: User) -> Shipment:
     )
 
 
+@pytest.mark.rule("R-SHIP-01")
 @pytest.mark.parametrize(
     ("case", "risk_group", "kind", "ended"), CASES, ids=[case for case, *_ in CASES]
 )
@@ -130,14 +190,32 @@ def test_the_table_refuses_a_one_step_shipment_exactly_when_python_calls_the_str
     request = submit(curator, lab, requester, [(strain, 1)])
     accept_mtas(curator, request)
     request = approve(manager, request, "Approved for the parity test.")
-    Strain.objects.filter(pk=strain.pk).update(risk_group=risk_group)
+    # The recipient's isolation facility, so the quarantine pest gate (R-DIST-16) passes.
+    add_permit(curator, requester, PermitKind.PLANT_HEALTH_ISOLATION)
+    set_records(strain, risk_group=risk_group)
     if kind is not None:
         restriction = restrict(strain, kind)
         if ended:
             end_restriction(restriction, proposer=curator, confirmer=manager)
     regulated = regulating_restrictions().filter(strain=strain).exists()
-    refused = refused_by_the_table(ONE_STEP_REFUSED, lambda: one_step_shipment(request, manager))
-    assert refused == regulated, f"{case}: Python regulated={regulated}, table refused={refused}"
+    table = refused_by_the_table(ONE_STEP_REFUSED, lambda: one_step_shipment(request, manager))
+    # The gates run first and answer for permits, another rule: held open here, so the answer
+    # is the regulated check alone.
+    with (
+        as_actor(manager),
+        mock.patch(
+            "cultures.distribution.services.shipment._gates_today", return_value=permit_today()
+        ),
+    ):
+        service = refused_by_the_service(
+            services.SecondPersonRequired,
+            lambda: services.request_ship(
+                access=access_for(manager), request=request, data=shipment_input(**UN3373)
+            ),
+        )
+    assert table == service == regulated, (
+        f"{case}: Python regulated={regulated}, service refused={service}, table refused={table}"
+    )
 
 
 # Package facts: every field of PACKAGE_FIELDS, changed alone, makes a confirmation refused.
@@ -161,12 +239,29 @@ def different(field: str, prepared: ShipmentPreparation) -> Any:
     return f"{current} changed"
 
 
+# Columns a preparation does not hold, or that the confirmation sets itself: its row's identity,
+# its lab and its times. Everything else of a Package is a package fact.
+NOT_PACKAGE_FACTS = frozenset({"id", "public_id", "lab", "created_at", "updated_at"})
+
+
+def test_package_fields_are_every_column_of_a_package() -> None:
+    """A column added to Package that PACKAGE_FIELDS leaves out is copied by no confirmation
+    and compared by no trigger. This keeps the list whole, the test below keeps the trigger."""
+    columns = {
+        field.name
+        for field in Package._meta.get_fields()
+        if isinstance(field, models.Field) and field.concrete
+    }
+    assert columns - NOT_PACKAGE_FACTS == set(PACKAGE_FIELDS)
+
+
 def test_different_knows_every_package_field(*, curator: User, regulated: Regulated) -> None:
     prepared = open_preparation(regulated(prepared_by=curator))
     for field in PACKAGE_FIELDS:
         assert different(field, prepared) != getattr(prepared, field), field
 
 
+@pytest.mark.rule("R-SHIP-01")
 @pytest.mark.parametrize("field", PACKAGE_FIELDS)
 def test_the_table_refuses_a_confirmation_that_changes_any_package_field(
     *, field: str, curator: User, manager: User, regulated: Regulated
@@ -190,3 +285,110 @@ def test_an_unchanged_confirmation_is_taken(
     assert not refused_by_the_table(
         NOT_AS_PREPARED, lambda: confirmation_row(request, preparation, shipped_by=manager)
     )
+
+
+# The class a GMO line travels under (R-SHIP-02, R-SHIP-10): _check_gmo in the service and
+# distribution_check_gmo_class in both shipment guards, every class against every record shape.
+
+GMO_REFUSED = (
+    "a genetically modified organism is not exempt from the transport rules",
+    "a genetically modified organism travels under the number the records of its request force",
+    "UN 3245 is for a genetically modified micro-organism, and no line of the request is one",
+)
+RECORDS: dict[str, dict[str, Any]] = {
+    "unknown": {},
+    "none known for animals": {"animal_pathogenicity": Pathogenicity.NONE_KNOWN},
+    "pathogenic to animals": {"animal_pathogenicity": Pathogenicity.PATHOGENIC},
+    "risk group 2": {"risk_group": 2},
+    "risk group 2, none known for animals": {
+        "risk_group": 2,
+        "animal_pathogenicity": Pathogenicity.NONE_KNOWN,
+    },
+    "pathogenic to plants only": {
+        "animal_pathogenicity": Pathogenicity.NONE_KNOWN,
+        "plant_pathogenicity": Pathogenicity.PATHOGENIC,
+    },
+}
+# UN 3245 with no GMO line was the drift this test found: the service refused it, the guards
+# took it. Closed by distribution 0023 (ADR 0010, decision of 2026-12-14).
+GMO_CASES = [
+    pytest.param(
+        gmo,
+        records,
+        transport_class,
+        id=f"{'gmo' if gmo else 'no gmo'}, {records}, {transport_class.value}",
+    )
+    for gmo in (True, False)
+    for records in RECORDS
+    for transport_class in TransportClass
+]
+
+
+def package(transport_class: TransportClass) -> dict[str, Any]:
+    """A package of this class that every single-row constraint takes: a basis of the class
+    (BASES), with a note where the basis needs one, in P650 where the class needs it."""
+    basis = sorted(BASES[transport_class])[0]
+    return {
+        "transport_class": transport_class,
+        "classification_basis": basis,
+        "basis_note": "Stated for the parity test.",
+        "packing_instruction": (
+            PackingInstruction.P650
+            if transport_class == TransportClass.UN3373
+            else PackingInstruction.TRIPLE
+        ),
+    }
+
+
+def preparation_row(request: DistributionRequest, preparer: User, **values: Any) -> Any:
+    contact = Contact.objects.create(lab=request.lab, name="Jan Odpovědný", phone="+420 555 000")
+    return ShipmentPreparation.objects.create(
+        lab=request.lab,
+        request=request,
+        responsible=contact,
+        carrier="Example Courier",
+        prepared_by=preparer,
+        prepared_at=timezone.now(),
+        **values,
+    )
+
+
+@pytest.mark.rule("R-SHIP-02", "R-SHIP-10")
+@pytest.mark.parametrize(("gmo", "records", "transport_class"), GMO_CASES)
+def test_the_table_refuses_a_gmo_class_exactly_when_the_service_does(
+    *,
+    gmo: bool,
+    records: str,
+    transport_class: TransportClass,
+    curator: User,
+    manager: User,
+    lab: Any,
+    requester: Any,
+    supply: Supply,
+    exempli: Taxon,
+) -> None:
+    # Approved while unrestricted and of no record, so no gate of the approval stands in the
+    # way; both sides read the records and the restrictions as they are when the package is
+    # written.
+    strain = supply(exempli)
+    request = submit(curator, lab, requester, [(strain, 1)])
+    accept_mtas(curator, request)
+    request = approve(manager, request, "Approved for the parity test.")
+    set_records(strain, **RECORDS[records])
+    if gmo:
+        restrict(strain, RestrictionKind.GMO)
+    values = package(transport_class)
+    table = refused_by_the_table(GMO_REFUSED, lambda: preparation_row(request, curator, **values))
+    service = refused_by_the_service(
+        services.InvalidDistribution,
+        lambda: _check_gmo(transport_class, [Strain.objects.get(pk=strain.pk)]),
+    )
+    assert table == service, f"service refused={service}, table refused={table}"
+
+
+def test_the_gmo_cases_cover_every_class_and_both_answers() -> None:
+    """The cases are not all one answer: each class is tried with and without a GMO line, and
+    the records include each reading recorded_transport_class tells apart."""
+    assert {(gmo, c) for gmo, _, c in (p.values for p in GMO_CASES)} == {
+        (gmo, c) for gmo in (True, False) for c in TransportClass
+    }
