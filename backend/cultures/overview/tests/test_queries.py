@@ -90,8 +90,8 @@ def test_the_overview_query_count_is_exact_and_flat(
     client = logged_in(manager)
     # Session, user, memberships; labs, strains, batches, vials, vials by state, free positions,
     # requests and deposits counted per lab; then deposits, batches, requests, recipient
-    # permits, lab permits, vials to destroy, destructions to confirm and losses to report, each
-    # one query for all its rows.
+    # permits, lab permits, vials to destroy, destructions to confirm, losses to report and
+    # escapes to notify, each one query for all its rows.
     with query_baseline("overview_manager") as captured:
         response = client.get(OVERVIEW_URL)
     kinds = {group["kind"]: group["total"] for group in response.json()["waiting"]}
@@ -104,6 +104,8 @@ def test_the_overview_query_count_is_exact_and_flat(
         "vials_to_destroy": rows,
         "destruction_to_confirm": rows,
         "loss_to_report": rows,
+        # #397: the lost vial is a RAT's, so SÚJB is owed the notice of its escape.
+        "escape_to_notify": rows,
     }
     for table in (
         "deposits_deposit",

@@ -21,7 +21,16 @@ message, not a server error.
 """
 
 from ..models import HELD
-from ._shared import BATCH, CHECK, LIVING, MANUAL_TARGETS, PASSAGE, VIAL, normalised
+from ._shared import (
+    BATCH,
+    CHECK,
+    LIVING,
+    MANUAL_TARGETS,
+    PASSAGE,
+    VIAL,
+    RatTrainingRequired,
+    normalised,
+)
 from .checks import (
     VALUE_STEP,
     NewCheck,
@@ -216,6 +225,7 @@ __all__ = [
     "NotARegisterKeeper",
     "NotAStatutoryRepresentative",
     "PositionTaken",
+    "RatTrainingRequired",
     "RegisterBookClosed",
     "RegisterBookHandedOver",
     "RegisterBookSigned",

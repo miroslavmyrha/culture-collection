@@ -74,6 +74,7 @@ export type TrainingBody = components['schemas']['TrainingInputRequest']
 
 export const TRAINING_KINDS: Record<TrainingKind, string> = {
   vrat_security: 'Security of highly risky agents (VRAT)',
+  rat_security: 'Security of risky agents (RAT)',
   gmo: 'Contained use of GMOs',
   other: 'Other',
 }
@@ -81,7 +82,7 @@ export const TRAINING_KINDS: Record<TrainingKind, string> = {
 /** Record a training: who, about what, when, and who trained. Limits mirror the backend. */
 export const trainingSchema = z.object({
   username: z.string().trim().min(1, 'Enter a username').max(150, 'Use at most 150 characters'),
-  kind: z.enum(['vrat_security', 'gmo', 'other']),
+  kind: z.enum(['vrat_security', 'rat_security', 'gmo', 'other']),
   trained_on: z.iso.date('Enter a date as YYYY-MM-DD'),
   topic: z.string().trim().min(1, 'Say what the training covered').max(2000, 'Use at most 2000 characters'),
   trainer: z.string().trim().min(1, 'Name who trained').max(300, 'Use at most 300 characters'),

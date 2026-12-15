@@ -9,7 +9,8 @@ Brings the database to this state, whatever it was before:
   adds it as a member, changes its role and removes it again;
 - the lab "E2E lab" (code E2E) with the e2e user as its manager, its one workplace "E2E
   workplace" and e2e-curator as its register keeper (#171); e2e-technician has a VRAT security
-  training that counts today, recorded again when none does (#330);
+  training that counts today, recorded again when none does (#330); e2e-user, e2e-curator and
+  e2e-technician hold a GMO training (#354) and a RAT security training (#397) the same way;
 - e2e-curator, e2e-technician and e2e-viewer, members of the lab in those roles, with the
   same password: the strain tests create strains as the curator and check what a viewer may
   not do, the box grid tests move vials as the technician;
@@ -151,6 +152,7 @@ SOLO_LAB_NAME, SOLO_LAB_CODE = "E2E solo lab", "E2S"
 E2E_WORKPLACE = "E2E workplace"
 E2E_GMO_TRAINING_TOPIC = "Contained use of GMOs in the E2E lab (invented example)"
 E2E_TRAINING_TOPIC = "Handling VRAT in the BSL-3 suite (invented example)"
+E2E_RAT_TRAINING_TOPIC = "Securing RAT against misuse, theft and loss (invented example)"
 KEEPER_REASON = "Keeps the register of the e2e lab (invented example)."
 STATUTORY_REASON = "Represents the statutory body of the e2e lab (invented example)."
 # The second factor (#176): the users who sign in with the form get this TOTP secret.
@@ -393,6 +395,14 @@ class Command(BaseCommand):
                     by=user,
                     topic=E2E_GMO_TRAINING_TOPIC,
                     trainer="E2E expert adviser (invented example)",
+                )
+                # #397: who handles the lab's RAT holds a RAT security training of the year.
+                seed_labs.rat_training(
+                    lab,
+                    User.objects.get(username=handler),
+                    by=user,
+                    topic=E2E_RAT_TRAINING_TOPIC,
+                    trainer="E2E safety officer (invented example)",
                 )
             seed_lineage.gmo_diary(
                 notification,

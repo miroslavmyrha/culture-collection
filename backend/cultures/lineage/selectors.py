@@ -178,8 +178,9 @@ def loss_reports_of_this_loss() -> QuerySet[VialLossReport]:
 
 def escape_due(authority: str) -> Q:
     """Vials in a loss `authority` must be told of as an escape (#184): lost while their strain
-    was a VRAT (SÚJB) or a quarantine pest (ÚKZÚZ). Every such loss is an escape, Mirek's
-    decision of 2026-12-06. The service, the vial list and Home read this one definition."""
+    was a VRAT or RAT (SÚJB) or a quarantine pest (ÚKZÚZ). Every such loss is an escape, Mirek's
+    decision of 2026-12-06 (RAT since #397). The service, the vial list and Home read this one
+    definition."""
     kinds = tuple(k for k, who in ESCAPE_NOTIFIED_KINDS.items() if who == authority)
     return Q(status=VialStatus.LOST) & Q(_listed_at_loss(kinds))
 

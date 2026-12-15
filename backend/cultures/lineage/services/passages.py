@@ -55,7 +55,7 @@ from ._shared import (
     _locked_box,
     _locked_vial,
     _ref,
-    _require_vrat_hands,
+    _require_hands,
     _transition,
     _where,
     normalised,
@@ -131,7 +131,7 @@ def passage_subculture(*, access: Access, parent: Passage, growth: Growth | None
             raise NotFound
         strain = _living_strain(fresh.strain_id)
         require_permit_scope(strain)
-        _require_vrat_hands(access, strain)
+        _require_hands(access, strain)
         return _new_passage(strain, fresh.number + 1, growth, source_passage=fresh)
 
 
@@ -146,7 +146,7 @@ def vial_revive(*, access: Access, vial: Vial, growth: Growth | None = None) -> 
         require_committed(access, vial.lab_id, Perm.HANDLE_VIALS)
         strain = _living_strain(vial.batch.strain_id)
         require_permit_scope(strain, workplace=lambda: _vial_workplace_id(vial))
-        _require_vrat_hands(access, strain, lambda: _vial_workplace_id(vial))
+        _require_hands(access, strain, lambda: _vial_workplace_id(vial))
         locked = _locked_vial(vial)
         number = Passage.objects.get(pk=locked.batch.passage_id).number + 1
         _transition(locked, VialStatus.CONSUMED, f"Revived as passage {number}.", access)
@@ -187,9 +187,7 @@ def batch_preserve(*, access: Access, passage: Passage, data: NewBatch) -> Batch
             confirmed=data.within_permit,
             workplace=lambda: _new_vials_workplace_id(passage.lab_id, data.box),
         )
-        _require_vrat_hands(
-            access, strain, lambda: _new_vials_workplace_id(passage.lab_id, data.box)
-        )
+        _require_hands(access, strain, lambda: _new_vials_workplace_id(passage.lab_id, data.box))
         box = None
         if data.box is not None:
             box = _locked_box(data.box, passage.lab_id)

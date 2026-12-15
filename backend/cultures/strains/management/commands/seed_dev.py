@@ -100,6 +100,7 @@ from cultures.biosafety.models import (
     DestructionMethod,
     GmoAuthorisation,
     QuantityUnit,
+    RatNotice,
     RestrictionKind,
 )
 from cultures.biosafety.policy import permit_today
@@ -118,7 +119,7 @@ from cultures.growth import seeding as seed_growth
 from cultures.labs import seeding as seed_labs
 from cultures.labs.access import Access, access_for
 from cultures.labs.models import Lab, Membership, Workplace
-from cultures.labs.permissions import Role
+from cultures.labs.permissions import Perm, Role, role_has
 from cultures.lineage import seeding as seed_lineage
 from cultures.lineage.models import (
     CheckKind,
@@ -267,6 +268,7 @@ class Command(BaseCommand):
                 seed_users.superuser(ADMIN, password)
                 lab_by_code = {row["code"]: self._lab(row, password) for row in data["labs"]}
                 self._extra_users(lab_by_code, password)
+                self._rat_trainings(lab_by_code)
                 self._second_factors(lab_by_code)
                 self._media(data, lab_by_code)
                 self._strains(data, lab_by_code)
@@ -456,6 +458,31 @@ class Command(BaseCommand):
                 topic="Contained use of GMOs and the operating rules (invented example)",
                 trainer="Expert adviser of the institute (invented example)",
             )
+
+    def _rat_trainings(self, lab_by_code: dict[str, Lab]) -> None:
+        """#397: every active member who handles the vials of a lab that notified a RAT (the extra
+        members dev-two-labs and reg-deputy included) holds a RAT security training that counts
+        today, so they may handle its RAT strains and Home lists nobody as stopped."""
+        for lab in lab_by_code.values():
+            if not RatNotice.objects.filter(lab=lab).exists():
+                continue
+            manager = User.objects.get(username=lab_username(lab.code, Role.MANAGER))
+            handlers = Membership.objects.filter(
+                lab=lab,
+                role__in=[r for r in Role if role_has(r, Perm.HANDLE_VIALS)],
+                user__is_active=True,
+            ).order_by("pk")
+            for membership in handlers.select_related("user"):
+                # A training keeps the person's name (#351): an extra member without one gets an
+                # invented name first.
+                person = seed_lineage.named(membership.user, "Ilona", "Zkušební")
+                seed_labs.rat_training(
+                    lab,
+                    person,
+                    by=manager,
+                    topic="Securing risky agents against misuse, theft and loss (invented example)",
+                    trainer="Safety officer of the institute (invented example)",
+                )
 
     def _vrat_access(self, lab: Lab) -> None:
         """#329, #330: the manager, curator and technician of a lab with a VRAT permit in force

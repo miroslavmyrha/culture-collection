@@ -587,20 +587,22 @@ class VialLossReport(PublicModel):
 
 # #184: every loss of a VRAT vial is an escape SÚJB is told of (act 281/2002 Sb., § 13 l)), and of a
 # quarantine pest vial one ÚKZÚZ is told of (Regulation (EU) 2019/829, Art. 8(b)): Mirek's
-# decision of 2026-12-06. A strain that is both owes both.
+# decision of 2026-12-06. A strain that is both owes both. #397: a RAT vial the same, to SÚJB
+# (§ 17c(1) c)), as #184 decided for VRAT.
 ESCAPE_NOTIFIED_KINDS: dict[str, str] = {
     RestrictionKind.CZ_VRAT: Issuer.SUJB,
+    RestrictionKind.CZ_RAT: Issuer.SUJB,
     RestrictionKind.QUARANTINE_PEST: Issuer.UKZUZ,
 }
 ESCAPE_NOTICE_ONE_PER_LOSS = "lineage_vialescapenotice_one_per_loss"
 
 
 class VialEscapeNotice(PublicModel):
-    """That the loss of a VRAT or quarantine pest vial was notified to its authority as an escape
-    (#184): SÚJB without undue delay (act 281/2002 Sb., § 13 l)), ÚKZÚZ immediately (Regulation
-    (EU) 2019/829, Art. 8(b)). The Czech day and the authority's reference, one per loss and
-    authority, the loss named as in VialLossReport. Added once, never changed or deleted (the
-    trigger). The reason is the event's."""
+    """That the loss of a VRAT, RAT or quarantine pest vial was notified to its authority as an
+    escape (#184, #397): SÚJB without undue delay (act 281/2002 Sb., § 13 l), § 17c(1) c)),
+    ÚKZÚZ immediately (Regulation (EU) 2019/829, Art. 8(b)). The Czech day and the authority's
+    reference, one per loss and authority, the loss named as in VialLossReport. Added once, never
+    changed or deleted (the trigger). The reason is the event's."""
 
     lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+")
     # No index of its own: the unique (vial, lost_at, authority) leads with it.

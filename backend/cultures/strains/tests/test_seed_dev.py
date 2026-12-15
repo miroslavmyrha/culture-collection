@@ -37,10 +37,12 @@ from cultures.distribution.policy import evaluate
 from cultures.growth.models import GrowthMedium
 from cultures.labs import services as labs
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, LocationGrant, Membership
+from cultures.labs.models import Lab, LocationGrant, Membership, TrainingKind
 from cultures.labs.permissions import Role
+from cultures.labs.selectors import is_trained
 from cultures.lineage.models import Batch, BatchCheck, BatchStatus, Passage, Vial, VialPlacement
 from cultures.lineage.quarantine_end import end_notices_due
+from cultures.overview.selectors import waiting
 from cultures.storage.models import KIND_SPEC, BoxType, StorageUnit, UnitKind, may_hold
 from cultures.storage.policy import may_store
 from cultures.strains import seeding as seed_strains
@@ -942,3 +944,32 @@ def _box_paths() -> list[tuple[str, ...]]:
     for lab in DATA["labs"]:
         walk(lab["code"], lab["storage"], ())
     return found
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("env")
+def test_every_handler_of_a_rat_lab_holds_a_rat_training() -> None:
+    """#397: the people with access to a lab's RAT are its handlers, the extra members included
+    (dev-two-labs in BAC, reg-deputy in REG): each holds a RAT security training that counts
+    today, so no manager's Home lists one whose RAT work stopped."""
+    seed()
+    today = permit_today()
+    labs_with_rat = set(
+        StrainRestriction.objects.filter(
+            ended_at__isnull=True, kind=RestrictionKind.CZ_RAT
+        ).values_list("strain__lab__code", flat=True)
+    )
+    assert {"BAC", "REG"} <= labs_with_rat
+    for username, code in ((TWO_LABS, "BAC"), ("reg-deputy", "REG")):
+        lab = Lab.objects.get(code=code)
+        user = User.objects.get(username=username)
+        assert is_trained(user=user, lab_id=lab.pk, day=today, kind=TrainingKind.RAT_SECURITY)
+    for code in labs_with_rat:
+        manager = access_for(User.objects.get(username=lab_username(code, Role.MANAGER)))
+        stopped = [
+            item.subject
+            for group in waiting(access=manager)
+            if group.kind == "rat_work_stopped"
+            for item in group.items
+        ]
+        assert stopped == [], code

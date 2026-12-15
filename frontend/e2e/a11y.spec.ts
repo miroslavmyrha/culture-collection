@@ -468,12 +468,14 @@ test.describe('keyboard walk through every page', () => {
       'select:Choose a workplaceE2E workplace',
       'input:',
       'button:Put on the list',
-      // The trainings (#330): the signed-in user holds the GMO training seed_e2e gives (#354),
-      // so its withdrawal (recorded on the Czech day of the seed), then the form.
-      // The seed's day, which is not today when the run crosses midnight (#386).
+      // The trainings (#330): the signed-in user holds the GMO (#354) and RAT security (#397)
+      // trainings seed_e2e gives, so their two withdrawals (recorded on the Czech day of the
+      // seed), then the form. The seed's day, which is not today when the run crosses midnight
+      // (#386).
+      expect.stringMatching(/^button:Withdraw the training of e2e-user on \d{4}-\d{2}-\d{2}$/),
       expect.stringMatching(/^button:Withdraw the training of e2e-user on \d{4}-\d{2}-\d{2}$/),
       'input:',
-      'select:Security of highly risky agents (VRAT)Contained use of GMOsOther',
+      'select:Security of highly risky agents (VRAT)Security of risky agents (RAT)Contained use of GMOsOther',
       'input:', // trained on: day, month and year, then the picker
       'input:',
       'input:',

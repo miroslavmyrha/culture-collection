@@ -90,6 +90,11 @@ def gmo_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) ->
     _training(lab, user, TrainingKind.GMO, by=by, topic=topic, trainer=trainer)
 
 
+def rat_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) -> None:
+    """The member has a RAT security training that counts today (#397): handles the lab's RAT."""
+    _training(lab, user, TrainingKind.RAT_SECURITY, by=by, topic=topic, trainer=trainer)
+
+
 def _training(lab: Lab, user: User, kind: str, *, by: User, topic: str, trainer: str) -> None:
     """One is recorded for today when none of `kind` counts, so a seed run a year later trains
     again."""

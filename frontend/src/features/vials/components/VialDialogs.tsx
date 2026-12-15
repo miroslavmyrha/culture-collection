@@ -298,9 +298,9 @@ export function LossReportDialog({ labId, strainId, vial, lostAt, open, onClose,
 
 type EscapeNoticeProps = LossReportProps & { authority: EscapeAuthority }
 
-/** Every loss of a VRAT or quarantine pest vial is an escape its authority is told of (#184). */
+/** Every loss of a VRAT, RAT or quarantine pest vial is an escape its authority is told of (#184, #397). */
 const ESCAPE_SOURCES: Record<EscapeAuthority, string> = {
-  sujb: 'Act 281/2002 Sb., § 13 l): an escape of a highly risky agent is notified to SÚJB without undue delay.',
+  sujb: 'Act 281/2002 Sb., § 13 l) and § 17c(1) c): an escape of a highly risky or risky agent is notified to SÚJB without undue delay.',
   ukzuz: 'Regulation (EU) 2019/829, Art. 8(b): an escape of quarantine material is notified to ÚKZÚZ immediately.',
 }
 

@@ -4,7 +4,7 @@ kind through the services and asks every role of the lab, and a person who holds
 permission elsewhere but only views here."""
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -112,6 +112,9 @@ LOWEST: dict[Kind, Role] = {
     Kind.GMO_FINAL_REPORT_DUE: Role.MANAGER,
     Kind.GMO_TRAINING_RUNS_OUT: Role.MANAGER,
     Kind.GMO_WORK_STOPPED: Role.MANAGER,
+    # #397: the managers record the RAT security trainings.
+    Kind.RAT_TRAINING_RUNS_OUT: Role.MANAGER,
+    Kind.RAT_WORK_STOPPED: Role.MANAGER,
 }
 # Kinds that wait for a person the lab designated, not for a role.
 BY_PERSON = {
@@ -277,6 +280,12 @@ def make_one(
         Kind.GMO_WORK_STOPPED: lambda: void(
             member_of(lab, Role.TECHNICIAN, "gmo-untrained", gmo_trained=False)
         ),
+        # #397: a RAT strain of the lab and a handler whose RAT training counts 15 days more, or
+        # who holds none.
+        Kind.RAT_TRAINING_RUNS_OUT: lambda: rat_handler(
+            supply, mockia, lab, "rat-runs-out", today - timedelta(days=350)
+        ),
+        Kind.RAT_WORK_STOPPED: lambda: rat_handler(supply, mockia, lab, "rat-untrained", None),
         # #355: a VRAT book of the lab, its one VRAT permit ended today.
         Kind.REGISTER_BOOK_TO_HAND_OVER: lambda: book_to_hand_over(lab, curator),
     }
@@ -368,6 +377,17 @@ def book_to_hand_over(lab: Lab, curator: User) -> None:
         RegisterBook.objects.create(
             lab=lab, workplace=Workplace.objects.get(lab=lab), book="cz_vrat", number=1
         )
+
+
+def rat_handler(
+    supply: Supply, mockia: Taxon, lab: Lab, username: str, trained_on: date | None
+) -> None:
+    """A RAT strain of the lab and a technician with a RAT security training of `trained_on`, or
+    none (#397)."""
+    supply(mockia, restrictions=[RAT], release=False)
+    person = member_of(lab, Role.TECHNICIAN, username, rat_trained=False)
+    if trained_on is not None:
+        train(lab, person, trained_on, kind=TrainingKind.RAT_SECURITY)
 
 
 def void(_: object) -> None:
