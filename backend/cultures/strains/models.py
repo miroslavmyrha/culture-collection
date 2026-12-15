@@ -235,9 +235,11 @@ class Strain(PublicModel, GrowthConditions):
                 condition=Q(name_as_received__regex=r"^\S(.*\S)?$"),
                 name="strains_strain_name_as_received_trimmed",
             ),
+            # Groups 1 to 3 (R-RISK-02, ADR 0010 decision of 2026-12-14): the services refuse
+            # group 4, and so does the table, past them too.
             models.CheckConstraint(
-                condition=Q(risk_group__gte=1, risk_group__lte=4),
-                name="strains_strain_risk_group_1_to_4",
+                condition=Q(risk_group__gte=1, risk_group__lte=3),
+                name="strains_strain_risk_group_1_to_3",
             ),
             # #169: an entry only where words say what the group rests on. Which entry may be
             # named is the guard of migration 0018: a CHECK reads no other table.

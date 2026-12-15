@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from cultures.biosafety.models import RestrictionKind
 from cultures.biosafety.selectors import list_entry
+from cultures.core.exceptions import DomainError
 from cultures.labs.models import Lab
 from cultures.strains.models import (
     RestrictionEndProposal,
@@ -20,6 +21,7 @@ from cultures.strains.models import (
     StrainRestriction,
     StrainStatus,
 )
+from cultures.strains.services._shared import _check_risk_group
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
@@ -113,8 +115,9 @@ def test_legacy_and_pending_strains_have_no_sequence_and_do_not_collide(
         ({"status": "lost"}, "strains_strain_numbered_unless_pending"),
         ({"name_as_received": ""}, "strains_strain_name_as_received_trimmed"),
         ({"name_as_received": "T. exempli "}, "strains_strain_name_as_received_trimmed"),
-        ({"risk_group": 0}, "strains_strain_risk_group_1_to_4"),
-        ({"risk_group": 5}, "strains_strain_risk_group_1_to_4"),
+        ({"risk_group": 0}, "strains_strain_risk_group_1_to_3"),
+        ({"risk_group": 4}, "strains_strain_risk_group_1_to_3"),
+        ({"risk_group": 5}, "strains_strain_risk_group_1_to_3"),
         ({"animal_pathogenicity": "harmless"}, "strains_strain_pathogenicity_valid"),
         ({"plant_pathogenicity": ""}, "strains_strain_pathogenicity_valid"),
         ({"country_of_origin": "XK"}, "strains_strain_country_iso_3166"),
@@ -133,11 +136,46 @@ def test_a_strain_row_that_cannot_be_true_is_refused(
         raw_strain(lab, exempli, **fields)
 
 
-@pytest.mark.parametrize("risk_group", [1, 2, 3, 4])
+@pytest.mark.parametrize("risk_group", [1, 2, 3])
 @pytest.mark.rule("R-RISK-01")
-def test_risk_groups_one_to_four_are_stored(lab: Lab, exempli: Taxon, risk_group: int) -> None:
-    """4 is a valid fact for the database; the services refuse it at accession (ADR 0009)."""
+def test_risk_groups_one_to_three_are_stored(lab: Lab, exempli: Taxon, risk_group: int) -> None:
     assert raw_strain(lab, exempli, risk_group=risk_group).risk_group == risk_group
+
+
+def python_refuses_the_group(risk_group: int) -> bool:
+    try:
+        _check_risk_group(risk_group)
+    except DomainError:
+        return True
+    return False
+
+
+@pytest.mark.parametrize("risk_group", range(7))
+@pytest.mark.rule("R-RISK-01", "R-RISK-02")
+def test_the_table_refuses_a_risk_group_exactly_when_python_does(
+    lab: Lab, exempli: Taxon, risk_group: int
+) -> None:
+    """Built from the Python check (ADR 0010, decision of 2026-12-14): the service and the table
+    give the same answer for every group around the range, group 4 included."""
+    try:
+        with transaction.atomic():
+            raw_strain(lab, exempli, risk_group=risk_group)
+        table = False
+    except IntegrityError as error:
+        assert "strains_strain_risk_group_1_to_3" in str(error), error
+        table = True
+    python = python_refuses_the_group(risk_group)
+    assert table == python, f"group {risk_group}: Python refused={python}, table refused={table}"
+
+
+@pytest.mark.rule("R-RISK-02")
+def test_a_raise_to_group_4_past_the_service_is_refused(lab: Lab, exempli: Taxon) -> None:
+    strain = raw_strain(lab, exempli, risk_group=3)
+    with refused("strains_strain_risk_group_1_to_3"), transaction.atomic():
+        Strain.objects.filter(pk=strain.pk).update(
+            risk_group=4, risk_group_basis="raised", risk_group_set_at=timezone.now()
+        )
+    assert Strain.objects.get(pk=strain.pk).risk_group == 3
 
 
 @pytest.mark.parametrize("value", ["", "2019", "2019-05", "2019-05-31", "CZ"])
