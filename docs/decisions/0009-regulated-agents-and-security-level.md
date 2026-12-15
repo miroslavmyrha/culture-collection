@@ -276,3 +276,4 @@ line points to no file.
 - [Addendum 2026-12-08: notices when regulated material crosses the border (#172)](0009/2026-12-08-172-notices-when-regulated-material-crosses-the.md)
 - [Addendum 2026-12-08: retention per record class and erasures after a restore (#356)](0009/2026-12-08-356-retention-per-record-class-and-erasures.md)
 - [Addendum 2026-12-08: the notice of the end of the quarantine activity (#162)](0009/2026-12-08-162-the-notice-of-the-end-of.md)
+- [Addendum 2026-12-14: a quarantine pest's permit ends, and only its pests carry it on (#394)](0009/2026-12-14-394-a-quarantine-pest-s-permit-ends.md)

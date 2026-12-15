@@ -58,6 +58,22 @@ def test_the_expiry_is_not_before_the_start(lab: Lab) -> None:
     make_permit(lab, permit_reference="one day", expires_on=date(2026, 1, 1))
 
 
+@pytest.mark.rule("R-PERMIT-11")
+def test_the_database_refuses_a_quarantine_permit_without_its_last_day(lab: Lab) -> None:
+    """Migration 0017 (#394): on insert, and an update that clears the day or turns a permit
+    into a quarantine one without it. A VRAT permit may state none."""
+    quarantine = AuthorisationKind.QUARANTINE_PEST
+    with refused("quarantine pest permit states its last day"), transaction.atomic():
+        make_permit(lab, quarantine, permit_reference="Q/1", expires_on=None)
+    permit = make_permit(lab, quarantine, permit_reference="Q/2", destruction_method="autoclave")
+    with refused("quarantine pest permit states its last day"), transaction.atomic():
+        LabAuthorisation.objects.filter(pk=permit.pk).update(expires_on=None)
+    vrat = make_permit(lab, permit_reference="V/1", expires_on=None)
+    with refused("quarantine pest permit states its last day"), transaction.atomic():
+        LabAuthorisation.objects.filter(pk=vrat.pk).update(kind=quarantine, issuer=Issuer.UKZUZ)
+    LabAuthorisation.objects.filter(pk=permit.pk).update(ended_on=date(2026, 6, 1), end_reason="x")
+
+
 def test_the_end_is_not_before_the_start(lab: Lab) -> None:
     with refused("biosafety_labauthorisation_ends_after_start"), transaction.atomic():
         make_permit(lab, ended_on=date(2025, 6, 1), end_reason="entered in error")

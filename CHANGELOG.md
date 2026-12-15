@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- A quarantine pest permit must state its last day of validity (service, admin form, database trigger); one recorded before without it is listed by the database check biosafety.W001 until its end is recorded; the end of a permit's activity is carried on only by a permit that covers all its pests, so an open-ended or unrelated permit no longer hides the notice to ÚKZÚZ (#394, R-PERMIT-11, R-QEND-01).
 - Dependency updates in a second batch: the frontend minor and patch group (TanStack Query and Router, react-hook-form, Playwright 1.65, Vite 8.4, Vitest coverage, MSW, oxlint, Prettier 3.10.2 and others; axe stays 4.13.0 for #377), uv 0.13.13 and Node 26.14.0 images. Dependabot offers no Python minor or pre-release for the backend image and groups image patches (#383).
 - ADR 0009 keeps its 43 amendments and addenda one per file in `docs/decisions/0009/`, listed in an index at the end of the decision, so parallel branches no longer conflict at the end of one file; a test checks that every file is listed and every line has its file (#390).
 - The keyboard walk e2e no longer fails when a run crosses midnight: it takes the seeded training's withdraw button on any day (#386).
