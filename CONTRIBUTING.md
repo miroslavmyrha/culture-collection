@@ -50,3 +50,10 @@ Hotfixes follow the same path from `main`.
 - pre-commit: secrets in staged changes, then `./check.sh`
 - commit-msg: the commit message format
 - pre-push: the branch name format
+
+## Decision records
+One decision per file in `docs/decisions/` (ADR rules: the adr skill). ADR 0009 keeps its
+amendments and addenda apart from the decision: a new one is a new file
+`docs/decisions/0009/YYYY-MM-DD-<first issue>-<short slug>.md` plus one line in the
+"Amendments" index of `0009-regulated-agents-and-security-level.md`, in date order. It is never
+appended to the decision file, because parallel branches would conflict there.
