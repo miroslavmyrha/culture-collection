@@ -98,7 +98,11 @@ class AuthorisationForm(AuthorisationFormBase):
             "end_reason",
         )
         help_texts = {
-            "expires_on": "The last day of validity as the permit states it. Empty: none stated.",
+            "expires_on": (
+                "The last day of validity as the permit states it. Required for a permit to hold"
+                " quarantine pests, which is granted for a limited period; empty for a VRAT"
+                " permit that states none."
+            ),
             "destruction_method": (
                 "For a permit to hold quarantine pests: the method of destruction its"
                 " application declared. Destruction records of the lab must use it."
@@ -113,6 +117,7 @@ class AuthorisationForm(AuthorisationFormBase):
             kind = data.get("kind")
             if kind in ISSUER_OF:
                 self.instance.issuer = ISSUER_OF[AuthorisationKind(kind)]
+                self._check_new(AuthorisationKind(kind), data)
             return data
         ended_on, reason = data.get("ended_on"), (data.get("end_reason") or "").strip()
         if ended_on and not reason:
@@ -120,6 +125,24 @@ class AuthorisationForm(AuthorisationFormBase):
         if reason and not ended_on:
             self.add_error("ended_on", "Enter the day the permit ended.")
         return data
+
+    def _check_new(self, kind: AuthorisationKind, data: dict[str, Any]) -> None:
+        """The service's refusal of a new permit on its field (a quarantine pest's permit
+        without its last day, #394), before the save."""
+        if self.has_error("permit_reference") or self.has_error("valid_from"):
+            return
+        method = data.get("destruction_method")
+        try:
+            services.authorisation_check(
+                kind=kind,
+                permit_reference=data.get("permit_reference") or "",
+                valid_from=data["valid_from"],
+                expires_on=data.get("expires_on"),
+                destruction_method=DestructionMethod(method) if method else None,
+            )
+        except services.InvalidAuthorisation as refused:
+            field = refused.attr if refused.attr in self.fields else None
+            self.add_error(field, str(refused.detail))
 
 
 class AgentForm(AgentFormBase):

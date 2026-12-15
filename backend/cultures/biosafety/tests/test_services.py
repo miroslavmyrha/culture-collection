@@ -117,8 +117,24 @@ def test_a_quarantine_permit_declares_its_destruction_method_and_only_it(
     )
 
 
-def test_a_permit_without_an_expiry(as_staff: AuditContext, lab: Lab) -> None:
-    assert create(lab, expires_on=None).expires_on is None
+@pytest.mark.rule("R-PERMIT-11")
+def test_a_quarantine_permit_without_its_last_day_is_refused(
+    as_staff: AuditContext, lab: Lab
+) -> None:
+    """Regulation (EU) 2016/2031, Art. 8(3); Delegated Regulation (EU) 2019/829, Art. 5: ÚKZÚZ
+    grants it for a limited period (#394). A VRAT permit may state none."""
+    error = refused(
+        services.InvalidAuthorisation,
+        "invalid_authorisation",
+        lambda: create(lab, expires_on=None),
+    )
+    assert (error.attr, error.detail) == (
+        "expires_on",
+        "A permit to hold quarantine pests is granted for a limited period: enter its last day"
+        " of validity.",
+    )
+    vrat = create(lab, kind=AuthorisationKind.CZ_VRAT, permit_reference="SÚJB/1", expires_on=None)
+    assert vrat.expires_on is None
 
 
 def test_a_bad_permit_is_a_field_error(as_staff: AuditContext, lab: Lab) -> None:

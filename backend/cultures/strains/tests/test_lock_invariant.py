@@ -389,6 +389,7 @@ EXEMPT: dict[str, str] = {
     "agents_check": "reads the current list to check the input, writes nothing (#170)",
     "rat_notice_check": "reads the current list to check the input, writes nothing (#181)",
     "gmo_authorisation_check": "a check on the input alone, no query (#182)",
+    "authorisation_check": "a check on the input alone, no query (#394)",
     "normalised": "text normalisation, no query",
 }
 

@@ -167,6 +167,36 @@ def test_an_agent_outside_the_list_of_the_kind_is_refused_on_the_form(
     assert AuditEvent.objects.count() == 0
 
 
+@pytest.mark.rule("R-PERMIT-11")
+def test_a_quarantine_permit_without_its_last_day_is_refused_on_the_form(
+    admin_client: Client, lab: Lab
+) -> None:
+    body = {
+        "lab": lab.pk,
+        "kind": "quarantine_pest",
+        "permit_reference": "ÚKZÚZ/2026/8",
+        "valid_from": "2026-01-01",
+        "expires_on": "",
+        "destruction_method": "autoclave",
+        **agents(("B.2.2", "4", "ampoule")),
+    }
+    response = admin_client.post(reverse("admin:biosafety_labauthorisation_add"), body)
+    assert response.status_code == 200
+    assert response.context["adminform"].form.errors == {
+        "expires_on": [
+            "A permit to hold quarantine pests is granted for a limited period: enter its last"
+            " day of validity."
+        ]
+    }
+    assert not LabAuthorisation.objects.exists()
+    assert AuditEvent.objects.count() == 0
+    response = admin_client.post(
+        reverse("admin:biosafety_labauthorisation_add"), body | {"expires_on": "2028-12-31"}
+    )
+    assert response.status_code == 302, response.content
+    assert LabAuthorisation.objects.get().expires_on == date(2028, 12, 31)
+
+
 @pytest.mark.rule("R-PERMIT-08")
 def test_staff_record_the_agents_of_an_older_permit_once(admin_client: Client, lab: Lab) -> None:
     permit = make_permit(lab)

@@ -628,6 +628,25 @@ and the rules and duties it decides are changed in the same commit.
   date a deadline. The same holds for a quarantine pest's permit by our reading (2019/829,
   Annex I (h) and (i): the final use and the method of destruction on completion).
 
+#### R-PERMIT-11 A quarantine pest's permit states its last day of validity
+
+- Kind: law
+- Source: Regulation (EU) 2016/2031, Art. 8(3); Delegated Regulation (EU) 2019/829, Art. 5
+  (texts on EUR-Lex, 2016/2031 consolidated 2026-07-06); issue #394
+- Quote: "Authorisations granted pursuant to paragraph 1 shall be limited as to the quantity of the pest that can be introduced, moved, held, multiplied or used and the length of time that are adequate for the activity concerned." and "The authorisation of the introduction into, and movement within, holding, multiplication and use, in the Union of the specified material, in accordance, as applicable, with Articles 8(1) and 48(1) of Regulation (EU) 2016/2031 shall be granted by the Member States for a limited period of time and only where the following conditions are satisfied:"
+- Code: `backend/cultures/biosafety/services.py::QUARANTINE_EXPIRY_REQUIRED`, `backend/cultures/biosafety/services.py::authorisation_create`, `backend/cultures/biosafety/services.py::authorisation_check`, `backend/cultures/biosafety/admin.py::AuthorisationForm`, `backend/cultures/biosafety/migrations/0017_quarantine_permit_expiry_guard.py::"biosafety_labauthorisation_quarantine_expiry"`, `backend/cultures/biosafety/checks.py::open_ended_quarantine_permits`
+- Tests: `backend/cultures/biosafety/tests/test_services.py::test_a_quarantine_permit_without_its_last_day_is_refused`, `backend/cultures/biosafety/tests/test_models.py::test_the_database_refuses_a_quarantine_permit_without_its_last_day`, `backend/cultures/biosafety/tests/test_admin.py::test_a_quarantine_permit_without_its_last_day_is_refused_on_the_form`, `backend/cultures/biosafety/tests/test_quarantine_expiry_migration.py::test_an_older_permit_without_its_last_day_is_listed_until_its_end_is_recorded`
+- How: the service and the admin form refuse a quarantine pest's permit without `expires_on`
+  with "A permit to hold quarantine pests is granted for a limited period: enter its last day of
+  validity." on that field. A trigger refuses the same row for every writer: an insert without
+  the day, an update that clears it or turns a permit into a quarantine one without it. A VRAT
+  permit may still state no expiry (act 281/2002 Sb. sets none).
+- Limits: a permit recorded before #394 without its day keeps its row: the migration does not
+  fail on it, and the database check `biosafety.W001` lists each one in force at every
+  `migrate` and with `manage.py check --database default`, until staff record its end (the day
+  after the last day the paper states). Until then Home asks no notice of its end, and it
+  carries no other permit on (R-QEND-01).
+
 ### RAT notices to SÚJB
 
 #### R-RAT-01 A RAT is handled only 14 days after the lab's notice that names it
@@ -837,17 +856,27 @@ and the rules and duties it decides are changed in the same commit.
 - Source: ÚKZÚZ guide for confinement facilities (2022), on the holder's duties
 - Quote: „oznámit ukončení činnosti alespoň 1 měsíc před plánovaným termínem ukončení“
 - English: notify the end of the activity at least one month before its planned end.
-- Code: `backend/cultures/lineage/quarantine_end.py::end_notices_due`, `backend/cultures/lineage/quarantine_end.py::month_before`, `backend/cultures/overview/selectors.py::_quarantine_ends_to_notify`
-- Tests: `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_ending_is_owed_its_notice_from_45_days_before`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_an_early_end_counts_from_its_day_before`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_without_an_end_or_carried_on_owes_nothing`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_home_asks_the_managers`
+- Code: `backend/cultures/lineage/quarantine_end.py::end_notices_due`, `backend/cultures/lineage/quarantine_end.py::month_before`, `backend/cultures/lineage/quarantine_end.py::_carried_on`, `backend/cultures/overview/selectors.py::_quarantine_ends_to_notify`
+- Tests: `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_ending_is_owed_its_notice_from_45_days_before`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_an_early_end_counts_from_its_day_before`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_is_carried_on_only_by_one_that_covers_its_pests`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_without_an_end_carries_nothing_on`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_a_permit_without_its_agents_is_carried_on_by_none`, `backend/cultures/lineage/tests/test_quarantine_end.py::test_home_asks_the_managers`
 - How: the planned end is the permit's last valid day: its expiry, or the day before a recorded
   end (`ended_on` is the first day it no longer holds; a recorded end in the future is the
   planned one). From 45 Czech days before it, Home asks the lab's managers for the notice, with
   the last day to send it: the same day of the month before (31 March gives the end of February),
   counted back by the calendar month as the Administrative Procedure Code § 40(1) c) counts
-  months forward (Q-UKZUZ-6). A permit another quarantine pest permit of the lab carries on (in
-  force on the day after its last day) owes nothing: the activity does not end.
-- Limits: the app does not send the notice; a permit with no expiry and no recorded end owes
-  nothing until one is recorded.
+  months forward (Q-UKZUZ-6). A permit that another quarantine pest permit of the lab carries
+  on owes nothing: the activity does not end. Since #394 the other permit carries it on only
+  when it is in force on the day after the last day and covers every agent of the ending one,
+  by list and code (R-PERMIT-08), and states its last day: a permit with no agent recorded is
+  carried on by none, and one without its last day carries none on. A permit is granted for
+  its pests and for a limited period (2016/2031, Art. 8(3): "limited as to the quantity of the pest … and the length of time that are adequate for the activity
+  concerned"; 2019/829, Art. 5: "shall be granted by the Member States for a limited period of
+  time"), so a permit for other pests does not continue the activity, and every new permit
+  states its last day (R-PERMIT-11).
+- Limits: the app does not send the notice. One other permit must cover all the agents: two
+  permits that cover them only together do not carry it on, so the notice is asked (the
+  stricter reading). A permit recorded before #394 with no expiry and no recorded end owes
+  nothing until its end is recorded and carries no other permit on; the database check
+  `biosafety.W001` lists it (R-PERMIT-11).
 
 #### R-QEND-02 ÚKZÚZ is told when the last material of a quarantine pest strain is destroyed
 

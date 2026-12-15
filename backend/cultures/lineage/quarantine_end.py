@@ -3,8 +3,9 @@
 The ÚKZÚZ guide for confinement facilities (2022): "oznámit ukončení činnosti alespoň 1 měsíc
 před plánovaným termínem ukončení" (docs/compliance.md D-14, R-QEND-01, R-QEND-02). Home asks a
 manager for the notice from END_NOTICE_LEAD_DAYS before a quarantine pest permit's last valid
-day, unless another quarantine pest permit of the lab carries the activity on, and once the last
-material of a quarantine pest strain of the lab was destroyed. A recorded notice settles it.
+day, unless another quarantine pest permit of the lab that covers the same pests carries the
+activity on (#394), and once the last material of a quarantine pest strain of the lab was
+destroyed. A recorded notice settles it.
 Only ends and destructions on or after the Czech day the feature was deployed count (Mirek's
 decision of 2026-12-09): that day is QuarantineEndWatch.since, recorded by lineage 0028.
 """
@@ -14,9 +15,16 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from django.db.models import Exists, Max, OuterRef, Q, QuerySet, Subquery
+from django.contrib.postgres.expressions import ArraySubquery
+from django.db.models import Exists, Max, OuterRef, Q, QuerySet, Subquery, Value
+from django.db.models.functions import Concat
 
-from cultures.biosafety.models import AuthorisationKind, LabAuthorisation, RestrictionKind
+from cultures.biosafety.models import (
+    AuthorisationKind,
+    LabAuthorisation,
+    PermitAgent,
+    RestrictionKind,
+)
 from cultures.biosafety.policy import PERMIT_TIME_ZONE
 from cultures.strains.models import Strain, StrainRestriction
 
@@ -70,15 +78,28 @@ class EndDue:
         return self.ends_on - timedelta(days=END_NOTICE_LEAD_DAYS)
 
 
+def _pests(permit: LabAuthorisation) -> set[str]:
+    """The agents the permit covers, each as its list and code ("annex-ii B.2.2"): the same
+    entry in whatever reading of the list (biosafety.policy.covering)."""
+    return set(getattr(permit, "pests", None) or ())
+
+
 def _carried_on(permit: LabAuthorisation, others: list[LabAuthorisation], last: date) -> bool:
-    """Another quarantine pest permit of the lab valid on the day after `last`: the activity
-    does not end, it moves to that permit."""
+    """Another quarantine pest permit of the lab valid on the day after `last` that covers every
+    agent of this one (#394): the activity with those pests does not end, it moves to that
+    permit. ÚKZÚZ grants a permit for its pests and for a limited period (Regulation (EU)
+    2016/2031, Art. 8(3); Delegated Regulation (EU) 2019/829, Art. 5). What is unknown carries
+    nothing on, so the notice is asked: a permit with no agent recorded is carried on by none,
+    and a permit recorded before #394 without its last day carries none on."""
+    pests = _pests(permit)
+    if not pests:
+        return False
     after = last + timedelta(days=1)
     for other in others:
         if other.pk == permit.pk or other.valid_from > after:
             continue
         other_last = last_valid_day(other)
-        if other_last is None or other_last >= after:
+        if other_last is not None and other_last >= after and pests <= _pests(other):
             return True
     return False
 
@@ -103,6 +124,12 @@ def _permits(lab_ids: Iterable[int]) -> list[LabAuthorisation]:
         .annotate(
             notified=Exists(notified),
             watch_since=_watch_since(),
+            # The agents each covers, in the same query: _carried_on compares them (#394).
+            pests=ArraySubquery(
+                PermitAgent.objects.filter(authorisation=OuterRef("pk")).values(
+                    key=Concat("list_entry__list__code", Value(" "), "list_entry__code")
+                )
+            ),
             # Whether the lab has a strain whose last material is gone: the strains are read only
             # then, so Home asks one query, two only when a strain owes a notice.
             strain_gone=Exists(_gone_strains().filter(lab_id=OuterRef("lab_id"))),

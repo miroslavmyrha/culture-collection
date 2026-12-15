@@ -77,6 +77,12 @@ AUTHORISATION = "lab_authorisation"
 # The most a quantity may be, and its decimals: the column (models.PermitAgent.quantity).
 MAX_QUANTITY = Decimal("999999999.999")
 QUANTITY_PLACES = 3
+# ÚKZÚZ grants a quarantine pest's permit for a limited period (Regulation (EU) 2016/2031,
+# Art. 8(3); Delegated Regulation (EU) 2019/829, Art. 5), so it states its last day (#394).
+QUARANTINE_EXPIRY_REQUIRED = (
+    "A permit to hold quarantine pests is granted for a limited period: enter its last day of"
+    " validity."
+)
 
 
 @dataclass(frozen=True)
@@ -166,6 +172,20 @@ def authorisation_agents_record(
         if PermitAgent.objects.filter(authorisation=locked).exists():
             raise AgentsRecorded
         return _write_agents(locked, _agents(AuthorisationKind(locked.kind), agents))
+
+
+def authorisation_check(
+    *,
+    kind: AuthorisationKind,
+    permit_reference: str,
+    valid_from: date,
+    expires_on: date | None,
+    destruction_method: DestructionMethod | None,
+) -> None:
+    """The permit as authorisation_create takes it, checked without a write: the admin form asks
+    it to show the error on its field."""
+    reference = " ".join(permit_reference.split())
+    _check_authorisation(kind, reference, valid_from, expires_on, destruction_method)
 
 
 def agents_check(kind: AuthorisationKind, agents: Sequence[NewAgent]) -> None:
@@ -269,6 +289,8 @@ def _check_authorisation(
             "Only a permit for quarantine pests declares a destruction method.",
             attr="destruction_method",
         )
+    if kind == AuthorisationKind.QUARANTINE_PEST and expires_on is None:
+        raise InvalidAuthorisation(QUARANTINE_EXPIRY_REQUIRED, attr="expires_on")
     if expires_on is not None and expires_on < valid_from:
         raise InvalidAuthorisation("The expiry comes before the start.", attr="expires_on")
 
