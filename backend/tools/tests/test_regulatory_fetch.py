@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from tools.fetch_regulatory_lists import (
+    ADR_ID,
     ANNEX_I_CELEX,
     ANNEX_II_BASE,
     BY_ID,
@@ -43,6 +44,7 @@ from tools.fetch_regulatory_lists import (
     latest_consolidated,
     load_fixture,
     main,
+    parse_adr_category_a,
     parse_eu_2019_2072_annex_ii,
     prune_children,
     remove_element,
@@ -458,3 +460,58 @@ def test_a_source_the_parser_cannot_read_fails_the_run(
 def test_the_fixtures_command_writes_the_slices(hosts: SavedSources, tmp_path: Path) -> None:
     assert main(["fixtures", "--out", str(tmp_path)]) == 0
     assert read_json(tmp_path / EXPECTED) == read_json(FIXTURE_DIR / EXPECTED)
+
+
+# --------------------------------------------------------------------------------------
+# ADR 2025, 2.2.62.1.4.1 (#401)
+
+ADR_SLICE = FIXTURE_DIR / "adr-2025-2-2-62-1-4-1.slice.txt"
+
+
+def test_the_adr_table_reads_as_its_61_entries_with_their_un_numbers() -> None:
+    records = parse_adr_category_a(ADR_SLICE.read_text(encoding="utf-8"))
+    assert len(records) == 61
+    by_code = {record["code"]: record for record in records}
+    assert by_code["UN2814-08"] == {
+        "code": "UN2814-08",
+        "name": "Clostridium botulinum (pouze kultury)",
+        "kind": "organism",
+        "un_number": "2814",
+        "cultures_only": True,
+        "diagnostic_footnote": False,
+        "taxon": "Clostridium botulinum",
+        "part_of_taxon": None,
+    }
+    # An entry the layout wraps onto the next line is one entry.
+    assert by_code["UN2900-02"]["name"].endswith("drůbeže(pouze kultury)")
+    assert by_code["UN2900-06"]["taxon"] == "Mycoplasma mycoides"
+    assert by_code["UN2814-15"]["taxon"] is None
+    assert sum(1 for r in records if r["taxon"]) == 18
+
+
+def test_the_adr_table_parsed_again_is_the_committed_data_file() -> None:
+    committed = read_json(DATA_DIR / f"{ADR_ID}.json")
+    assert parse_adr_category_a(ADR_SLICE.read_text(encoding="utf-8")) == committed["entries"]
+
+
+def test_an_adr_table_with_an_entry_less_is_refused() -> None:
+    text = ADR_SLICE.read_text(encoding="utf-8").replace("Yersinia pestis (pouze kultury)", "")
+    with pytest.raises(ShapeError, match="the 2025 table has"):
+        parse_adr_category_a(text)
+
+
+def test_an_adr_text_without_the_table_is_refused() -> None:
+    with pytest.raises(ShapeError, match="is not in the text"):
+        parse_adr_category_a("2.2.62.1.4.1 Kategorie A")
+
+
+def test_an_adr_entry_before_any_un_number_is_refused() -> None:
+    text = ADR_SLICE.read_text(encoding="utf-8").replace("UN 2814", "").replace("UN2814", "")
+    with pytest.raises(ShapeError, match="an entry before any UN number"):
+        parse_adr_category_a(text)
+
+
+def test_an_adr_entry_that_no_longer_names_its_part_of_a_species_is_refused() -> None:
+    text = ADR_SLICE.read_text(encoding="utf-8").replace("verotoxigenická", "patogenní")
+    with pytest.raises(ShapeError, match="no longer names 'verotoxigenická'"):
+        parse_adr_category_a(text)

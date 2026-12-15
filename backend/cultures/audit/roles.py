@@ -87,6 +87,7 @@ APP_ROLE_GRANTS: dict[str, tuple[str, ...]] = {
     # biosafety 0005 refuse both anyway.
     "biosafety_regulatorylist": ("SELECT", "INSERT", "UPDATE"),
     "biosafety_regulatorylistentry": ("SELECT", "INSERT"),
+    "biosafety_categoryaentry": ("SELECT", "INSERT"),
     # Strains and their history are never deleted: numbers are never reused (ADR 0008, D2),
     # identifications and restrictions are history. A trigger refuses deletes too.
     "strains_strain": ("SELECT", "INSERT", "UPDATE"),

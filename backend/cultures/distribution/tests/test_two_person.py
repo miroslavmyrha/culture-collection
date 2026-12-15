@@ -686,7 +686,7 @@ def test_the_table_refuses_a_prepared_package_whose_class_and_basis_do_not_belon
             request=request,
             transport_class=TransportClass.UN3245,
             classification_basis=ClassificationBasis.EXEMPT_NON_PATHOGENIC,
-            packing_instruction=PackingInstruction.TRIPLE,
+            packing_instruction=PackingInstruction.P904,
             responsible=contact,
             carrier="Example Courier",
             prepared_by=manager,

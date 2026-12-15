@@ -5,6 +5,7 @@ against any writer. Regulated examples are the invented Mockia vulgaris."""
 
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import pytest
@@ -396,6 +397,7 @@ def test_a_gmo_line_is_not_shipped_as_exempt_and_goes_as_un_3245(
         request,
         transport_class=TransportClass.UN3245,
         classification_basis=ClassificationBasis.GMO_NOT_INFECTIOUS,
+        packing_instruction=PackingInstruction.P904,
     )
     confirm(manager, request)
     shipment = Shipment.objects.get(request=request)
@@ -418,6 +420,7 @@ def test_un_3245_is_refused_for_a_request_with_no_gmo_line(
             request,
             transport_class=TransportClass.UN3245,
             classification_basis=ClassificationBasis.GMO_NOT_INFECTIOUS,
+            packing_instruction=PackingInstruction.P904,
         ),
         attr="transport_class",
     )
@@ -425,6 +428,110 @@ def test_un_3245_is_refused_for_a_request_with_no_gmo_line(
         "UN 3245 is for a genetically modified micro-organism, and no strain of this request"
         " is one."
     )
+
+
+UN3245_PACKAGE_FIELDS: dict[str, Any] = {
+    "transport_class": TransportClass.UN3245,
+    "classification_basis": ClassificationBasis.GMO_NOT_INFECTIOUS,
+}
+
+
+@pytest.mark.rule("R-SHIP-04")
+def test_un_3245_is_packed_to_p904_and_to_nothing_else(
+    *, curator: User, manager: User, gmo_approved: Any
+) -> None:
+    """ADR 2025 4.1.4.1 P904: "Tento pokyn se použije pro UN číslo 3245." (#401)."""
+    request = gmo_approved()
+    for packing in (PackingInstruction.TRIPLE, PackingInstruction.P650):
+        error = refused(
+            services.InvalidDistribution,
+            "un3245_not_in_p904",
+            partial(
+                prepare,
+                curator,
+                request,
+                transport_class=TransportClass.UN3245,
+                classification_basis=ClassificationBasis.GMO_NOT_INFECTIOUS,
+                packing_instruction=packing,
+            ),
+            attr="packing_instruction",
+        )
+        assert error.detail == "UN 3245 is packed to P904."
+    prepare(curator, request, **UN3245_PACKAGE)
+    confirm(manager, request)
+    assert Shipment.objects.get(request=request).packing_instruction == PackingInstruction.P904
+
+
+@pytest.mark.parametrize(
+    "package",
+    [
+        {
+            "transport_class": TransportClass.UN3373,
+            "classification_basis": ClassificationBasis.INDICATIVE_LIST,
+        },
+        {
+            "transport_class": TransportClass.NOT_SUBJECT,
+            "classification_basis": ClassificationBasis.EXEMPT_NON_PATHOGENIC,
+        },
+    ],
+    ids=["un3373", "exempt"],
+)
+@pytest.mark.rule("R-SHIP-04")
+def test_p904_is_refused_for_any_class_but_un_3245(
+    *, package: dict[str, Any], curator: User, supply: Supply, approved: Any
+) -> None:
+    request = approved(supply(vials=6))
+    error = refused(
+        services.InvalidDistribution,
+        "invalid"
+        if package["transport_class"] == TransportClass.UN3373
+        else "p904_not_for_this_class",
+        lambda: ship(curator, request, **package, packing_instruction=PackingInstruction.P904),
+        attr="packing_instruction",
+    )
+    assert error.detail == (
+        "UN 3373 is packed to P650."
+        if package["transport_class"] == TransportClass.UN3373
+        else "P904 is the packing of UN 3245 only."
+    )
+
+
+@pytest.mark.parametrize(
+    "packing", [PackingInstruction.TRIPLE, PackingInstruction.P650], ids=["triple", "p650"]
+)
+@pytest.mark.rule("R-SHIP-04")
+def test_the_table_refuses_un_3245_off_p904(
+    *, packing: PackingInstruction, manager: User, gmo_approved: Any
+) -> None:
+    """Past the service: the check holds the pair in the table. A GMO request is regulated, so
+    its package is a preparation first (#89), and the check refuses the preparation."""
+    request = gmo_approved()
+    contact = Contact.objects.create(lab=request.lab, name="Jan Odpovědný", phone="+420 555 000")
+    with (
+        pytest.raises(IntegrityError, match="distribution_shipmentpreparation_un3245_in_p904"),
+        transaction.atomic(),
+    ):
+        ShipmentPreparation.objects.create(
+            lab=request.lab,
+            request=request,
+            **UN3245_PACKAGE_FIELDS,
+            packing_instruction=packing,
+            responsible=contact,
+            carrier="Example Courier",
+            prepared_by=manager,
+            prepared_at=timezone.now(),
+        )
+
+
+@pytest.mark.rule("R-SHIP-04")
+def test_the_table_refuses_p904_off_un_3245(*, supply: Supply, approved: Any) -> None:
+    """Past the service: an exempt shipment in P904 is refused by the same check."""
+    request = approved(supply(vials=6))
+    with (
+        pytest.raises(IntegrityError, match="distribution_shipment_un3245_in_p904"),
+        transaction.atomic(),
+    ):
+        shipment_row(request, packing_instruction=PackingInstruction.P904)
 
 
 # The number a GMO travels under, which the records force where they say anything (#197).
@@ -464,6 +571,7 @@ UN3373_PACKAGE: dict[str, Any] = {
 UN3245_PACKAGE: dict[str, Any] = {
     "transport_class": TransportClass.UN3245,
     "classification_basis": ClassificationBasis.GMO_NOT_INFECTIOUS,
+    "packing_instruction": PackingInstruction.P904,
 }
 
 
@@ -902,7 +1010,6 @@ def test_the_table_refuses_un_3245_with_no_gmo_line_and_on_a_basis_not_its_own(
             **(
                 UN3245_PACKAGE | {"classification_basis": ClassificationBasis.EXEMPT_NON_PATHOGENIC}
             ),
-            packing_instruction=PackingInstruction.TRIPLE,
             responsible=contact,
             carrier="Example Courier",
             prepared_by=manager,
@@ -931,7 +1038,6 @@ def test_the_table_refuses_a_gmo_package_the_records_do_not_allow(
             lab=request.lab,
             request=request,
             **UN3245_PACKAGE,
-            packing_instruction=PackingInstruction.TRIPLE,
             responsible=contact,
             carrier="Example Courier",
             prepared_by=manager,

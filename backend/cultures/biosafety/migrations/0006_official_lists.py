@@ -21,9 +21,18 @@ from django.db import migrations
 
 from cultures.biosafety import lists
 
+# The codes as they were here, copied: the ADR table of #401 needs the table migration 0018
+# adds, and migration 0019 loads it.
+FIRST_LISTS = (
+    "cz-474-2002",
+    "cz-361-2007-annex-7",
+    "eu-2021-821-annex-i",
+    "eu-2019-2072-annex-ii",
+)
+
 
 def load(apps: Any, schema_editor: Any) -> None:
-    lists.load(record=False)
+    lists.load(record=False, codes=FIRST_LISTS)
 
 
 class Migration(migrations.Migration):

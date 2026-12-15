@@ -32,6 +32,8 @@ from cultures.taxonomy.models import Taxon
 
 from . import lists
 from .models import (
+    AGENT_LISTS,
+    CATEGORY_A_LIST,
     RISK_GROUP_LIST,
     DiagnosticDesignation,
     GmoAuthorisation,
@@ -291,7 +293,9 @@ def list_matches(taxon: Taxon) -> QuerySet[RegulatoryListEntry]:
         output_field=CharField(),
     )
     return (
-        RegulatoryListEntry.objects.filter(matching(names), list__is_current=True)
+        RegulatoryListEntry.objects.filter(
+            matching(names), list__is_current=True, list__code__in=AGENT_LISTS
+        )
         .annotate(through_synonym=through)
         .select_related("list")
         .order_by("list__code", "code", "pk")
@@ -314,7 +318,9 @@ def entries_for(
     genera = {name for found in names.values() for name in found.genera}
     entries = list(
         RegulatoryListEntry.objects.filter(
-            matching(MatchNames(frozenset(exact), frozenset(genera))), list__is_current=True
+            matching(MatchNames(frozenset(exact), frozenset(genera))),
+            list__is_current=True,
+            list__code__in=AGENT_LISTS,
         )
         .select_related("list")
         .order_by("list__code", "code", "pk")
@@ -401,3 +407,28 @@ def lab_gmo_list(*, access: Access, lab: Lab) -> QuerySet[LabGmo]:
     return (
         LabGmo.objects.for_access(access, Perm.VIEW_STRAINS).filter(lab=lab).order_by("name", "pk")
     )
+
+
+def category_a_entries(taxa: Iterable[Taxon]) -> dict[int, list[RegulatoryListEntry]]:
+    """The entries of the ADR table of Category A (#401) each of these taxa matches, by taxon id,
+    with what the table says of each (`category_a`). Two queries whatever the number of taxa.
+
+    Matched the way every list is matched (`matching`): the taxon's name, its accepted name and
+    every synonym of that, whole names only. The table names a species, so a genus reaches
+    nothing; an entry named only in Czech (a virus) has no name to match and reaches nothing.
+    """
+    names = match_names_for(taxa)
+    if not names:
+        return {}
+    exact = {name for found in names.values() for name in found.exact}
+    entries = list(
+        RegulatoryListEntry.objects.filter(
+            match_scope=MatchScope.EXACT,
+            match_name__in=sorted(exact),
+            list__code=CATEGORY_A_LIST,
+            list__is_current=True,
+        )
+        .select_related("list", "category_a")
+        .order_by("code", "pk")
+    )
+    return {pk: [e for e in entries if matches(e, found)] for pk, found in names.items()}

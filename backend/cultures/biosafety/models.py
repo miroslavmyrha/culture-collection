@@ -666,6 +666,10 @@ class ListCode(models.TextChoices):
         "eu-2019-2072-annex-ii",
         "Implementing Regulation (EU) 2019/2072, Annex II (Union quarantine pests)",
     )
+    ADR_2025_CATEGORY_A = (
+        "adr-2025-2-2-62-1-4-1",
+        "ADR 2025, 2.2.62.1.4.1 (indicative examples of Category A infectious substances)",
+    )
 
 
 # Which restriction a list's entry gives a strain, where the list is about one restriction.
@@ -676,9 +680,15 @@ LIST_RESTRICTIONS: dict[str, frozenset[str]] = {
     ListCode.CZ_361_2007_ANNEX_7: frozenset(),
     ListCode.EU_2021_821_ANNEX_I: frozenset({RestrictionKind.DUAL_USE}),
     ListCode.EU_2019_2072_ANNEX_II: frozenset({RestrictionKind.QUARANTINE_PEST}),
+    ListCode.ADR_2025_CATEGORY_A: frozenset(),
 }
 # The one list that states a risk group.
 RISK_GROUP_LIST = ListCode.CZ_361_2007_ANNEX_7
+# The one list about transport (#401): its entries give no restriction and no risk group, they
+# make a culture Category A, which this collection does not ship (ADR 0009).
+CATEGORY_A_LIST = ListCode.ADR_2025_CATEGORY_A
+# The lists about what a strain is, which the classification of a strain is compared with.
+AGENT_LISTS: tuple[str, ...] = tuple(code for code in ListCode.values if code != CATEGORY_A_LIST)
 
 
 class EntryKind(models.TextChoices):
@@ -830,3 +840,39 @@ class RegulatoryListEntry(PublicModel):
 
     def __str__(self) -> str:
         return f"{self.code} {self.name}"
+
+
+class UnNumber(models.TextChoices):
+    """The two UN numbers of Category A (ADR 2.2.62.1.4.1 (a))."""
+
+    UN2814 = "2814", "UN 2814, Infectious substance, affecting humans"
+    UN2900 = "2900", "UN 2900, Infectious substance, affecting animals only"
+
+
+class CategoryAEntry(PublicModel):
+    """What the ADR table of 2.2.62.1.4.1 says about one of its entries (#401): the UN number,
+    whether only cultures are Category A, the footnote that lets diagnostic or clinical cultures
+    be Category B, and the part of a species the entry names when it names one (a pathotype, a
+    serotype, the avian strains). Inserted with its entry, never edited, never deleted
+    (migration 0019)."""
+
+    entry = models.OneToOneField(
+        RegulatoryListEntry, on_delete=models.PROTECT, related_name="category_a"
+    )
+    un_number = models.CharField(max_length=4, choices=UnNumber.choices)
+    cultures_only = models.BooleanField()
+    diagnostic_footnote = models.BooleanField()
+    # The words of the entry that narrow its species, as printed ("verotoxigenická"), or "".
+    part_of_taxon = models.CharField(max_length=60, blank=True, db_default="")
+
+    class Meta(PublicModel.Meta):
+        constraints = [
+            *PublicModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=Q(un_number__in=UnNumber.values),
+                name="biosafety_categoryaentry_un_number_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"UN {self.un_number} {self.entry_id}"

@@ -719,10 +719,12 @@ BASES: dict[TransportClass, frozenset[ClassificationBasis]] = {
 
 
 class PackingInstruction(models.TextChoices):
-    """UN 3373 travels in P650 (RID and ADR 4.1.4.1, IATA PI 650); an exempt culture by air in a
-    basic triple packaging (WHO 4.6), which P650 packaging also is."""
+    """UN 3373 travels in P650 and UN 3245 in P904 (ADR 2025 4.1.4.1: "Tento pokyn se použije
+    pro UN číslo 3373." and "Tento pokyn se použije pro UN číslo 3245.", #401); an exempt
+    culture by air in a basic triple packaging (WHO 4.6), which P650 packaging also is."""
 
     P650 = "p650", "P650"
+    P904 = "p904", "P904"
     TRIPLE = "triple_packaging", "Basic triple packaging"
 
 
@@ -763,6 +765,18 @@ def package_constraints() -> list[models.BaseConstraint]:
                 | Q(packing_instruction=PackingInstruction.P650)
             ),
             name="%(app_label)s_%(class)s_un3373_in_p650",
+        ),
+        # P904 is the packing instruction of UN 3245 and of no other number (ADR 4.1.4.1, #401).
+        models.CheckConstraint(
+            condition=Q(
+                transport_class=TransportClass.UN3245,
+                packing_instruction=PackingInstruction.P904,
+            )
+            | (
+                ~Q(transport_class=TransportClass.UN3245)
+                & ~Q(packing_instruction=PackingInstruction.P904)
+            ),
+            name="%(app_label)s_%(class)s_un3245_in_p904",
         ),
         models.CheckConstraint(
             condition=Q(coolant=Coolant.NONE, coolant_kg__isnull=True)

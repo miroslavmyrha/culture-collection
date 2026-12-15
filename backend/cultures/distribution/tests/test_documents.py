@@ -19,6 +19,7 @@ from cultures.distribution import documents, services
 from cultures.distribution.models import (
     ClassificationBasis,
     DistributionRequest,
+    PackingInstruction,
     PermitKind,
     Requester,
     Shipment,
@@ -266,6 +267,7 @@ def test_only_a_gmo_line_carries_the_words_of_section_11_1(
         gmo,
         transport_class=TransportClass.UN3245,
         classification_basis=ClassificationBasis.GMO_NOT_INFECTIOUS,
+        packing_instruction=PackingInstruction.P904,
     )
     text = note(request)
     assert text.count(documents.GMO_NOTICE) == 1

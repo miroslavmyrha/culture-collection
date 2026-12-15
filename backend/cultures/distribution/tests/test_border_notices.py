@@ -24,6 +24,7 @@ from cultures.distribution.models import (
     BorderNoticeKind,
     ClassificationBasis,
     DistributionRequest,
+    PackingInstruction,
     PermitKind,
     Requester,
     TransportClass,
@@ -58,6 +59,7 @@ pytestmark = pytest.mark.django_db
 GMO_SHIPMENT: dict[str, Any] = {
     "transport_class": TransportClass.UN3245,
     "classification_basis": ClassificationBasis.GMO_NOT_INFECTIOUS,
+    "packing_instruction": PackingInstruction.P904,
 }
 CARRIER: dict[str, Any] = {
     "carrier_informed_on": date(2026, 10, 2),

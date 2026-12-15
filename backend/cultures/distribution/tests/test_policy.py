@@ -10,7 +10,7 @@ from django.db import connection
 from django.utils import timezone
 
 from cultures.audit.context import AuditContext
-from cultures.biosafety.models import RestrictionKind
+from cultures.biosafety.models import CATEGORY_A_LIST, RegulatoryListEntry, RestrictionKind
 from cultures.biosafety.policy import permit_today
 from cultures.core.testing import QueryBaseline
 from cultures.deposits import services as deposits
@@ -46,7 +46,7 @@ from cultures.lineage.models import Batch
 from cultures.strains.models import Strain
 from cultures.strains.services import RestrictionInput
 from cultures.taxonomy.models import Rank, Taxon
-from cultures.taxonomy.tests.conftest import make_synonym
+from cultures.taxonomy.tests.conftest import make_synonym, make_taxon
 from cultures.users.models import User
 
 from .support import (
@@ -216,6 +216,100 @@ def test_risk_group_3_may_be_category_a(
     assert codes(ask(supply(risk_group=3), containment_level=3)) == {
         "category_a_possible": Severity.MANAGER
     }
+
+
+def adr_taxon(name: str) -> Taxon:
+    """A real species the ADR table of 2.2.62.1.4.1 names (#401), under its genus."""
+    genus = make_taxon(name.split(" ", maxsplit=1)[0], Rank.GENUS)
+    return make_taxon(name, Rank.SPECIES, genus)
+
+
+def adr_said(entry_code: str) -> str:
+    """How the gate names an entry of the table: its words as the Czech text prints them, the
+    reading's act and version, and its UN number."""
+    entry = RegulatoryListEntry.objects.select_related("list", "category_a").get(
+        list__code=CATEGORY_A_LIST, list__is_current=True, code=entry_code
+    )
+    return (
+        f'ADR 2.2.62.1.4.1 ({entry.list.act}, {entry.list.version}) lists "{entry.name}"'
+        f" as Category A, UN {entry.category_a.un_number}"
+    )
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_a_culture_of_clostridium_botulinum_is_category_a_at_risk_group_2(
+    ask: Any, supply: Supply, requester: Requester, curator: User
+) -> None:
+    """Annex 7 of 361/2007 Sb. puts Clostridium botulinum in group 2 (entry 1.53); the ADR table
+    names its cultures as UN 2814. The table decides, not the group."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=2)
+    strain = supply(adr_taxon("Clostridium botulinum"), risk_group=2)
+    found = evaluate(ask(strain, containment_level=2), permit_today()).findings
+    assert [(f.code, f.severity) for f in found] == [("category_a_listed", Severity.BLOCK)]
+    assert found[0].sentence == (
+        f"{strain.accession_number}: {adr_said('UN2814-08')}. A culture of it is Category A,"
+        " which this collection does not ship."
+    )
+    assert '"Clostridium botulinum (pouze kultury)" as Category A, UN 2814' in found[0].sentence
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_an_agent_of_animals_only_is_category_a_as_un_2900(
+    ask: Any, supply: Supply, requester: Requester, curator: User
+) -> None:
+    """Mycoplasma mycoides is group 2 in annex 7 (1.130, Mycoplasma spp.), and the ADR table
+    names its cultures as UN 2900, infectious for animals only."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=2)
+    strain = supply(adr_taxon("Mycoplasma mycoides"), risk_group=2)
+    found = evaluate(ask(strain, containment_level=2), permit_today()).findings
+    assert [(f.code, f.severity) for f in found] == [("category_a_listed", Severity.BLOCK)]
+    assert found[0].sentence == (
+        f"{strain.accession_number}: {adr_said('UN2900-06')}. A culture of it is Category A,"
+        " which this collection does not ship."
+    )
+    assert "UN 2900" in found[0].sentence
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_a_synonym_of_a_listed_species_is_category_a_too(
+    ask: Any, supply: Supply, requester: Requester, curator: User
+) -> None:
+    """Matched as every list is: a strain named under a synonym of a listed species."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=2)
+    accepted = adr_taxon("Clostridium botulinum")
+    synonym = make_synonym("Bacillus botulinus", Rank.SPECIES, accepted)
+    assert codes(ask(supply(synonym, risk_group=2), containment_level=2)) == {
+        "category_a_listed": Severity.BLOCK
+    }
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_an_entry_for_a_part_of_a_species_leaves_a_manager_to_decide(
+    ask: Any, supply: Supply, requester: Requester, curator: User
+) -> None:
+    """The table names "Escherichia coli, verotoxigenická": an E. coli strain is Category A only
+    when it is verotoxigenic, which the record does not say. Annex 7 puts E. coli (except the
+    non-pathogenic strains) in group 2 (1.73)."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=2)
+    strain = supply(adr_taxon("Escherichia coli"), risk_group=2)
+    found = evaluate(ask(strain, containment_level=2), permit_today()).findings
+    assert [(f.code, f.severity) for f in found] == [("category_a_part_listed", Severity.MANAGER)]
+    assert found[0].sentence == (
+        f"{strain.accession_number}: {adr_said('UN2814-14')}, for verotoxigenická only. This"
+        " collection does not ship Category A: a manager approves only when this strain is not"
+        " verotoxigenická."
+    )
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_a_strain_off_the_table_at_risk_group_3_is_still_warned(
+    ask: Any, supply: Supply, requester: Requester, curator: User, mockia: Taxon
+) -> None:
+    """Note 2 of 2.2.62.1.4.1: the table is not exhaustive, and in doubt it is Category A."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=3)
+    strain = supply(mockia, risk_group=3)
+    found = evaluate(ask(strain, containment_level=3), permit_today()).findings
+    assert [(f.code, f.severity) for f in found] == [("category_a_possible", Severity.MANAGER)]
 
 
 @pytest.mark.rule("R-DIST-03")

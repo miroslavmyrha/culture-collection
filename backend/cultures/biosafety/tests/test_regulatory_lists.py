@@ -24,12 +24,17 @@ from cultures.audit.tests.conftest import TEST_ROLES, refused
 from cultures.biosafety import lists
 from cultures.biosafety.api import urls
 from cultures.biosafety.models import (
+    CATEGORY_A_LIST,
+    CategoryAEntry,
     EntryKind,
     ListCode,
     MatchScope,
     RegulatoryList,
     RegulatoryListEntry,
 )
+from cultures.biosafety.selectors import list_matches
+from cultures.taxonomy.models import Rank
+from cultures.taxonomy.tests.conftest import make_taxon
 
 pytestmark = pytest.mark.django_db
 
@@ -40,12 +45,14 @@ ENTRIES = {
     ListCode.CZ_361_2007_ANNEX_7: 603,
     ListCode.EU_2021_821_ANNEX_I: 147,
     ListCode.EU_2019_2072_ANNEX_II: 186,
+    ListCode.ADR_2025_CATEGORY_A: 61,
 }
 MATCHED = {
     ListCode.CZ_474_2002: 51,
     ListCode.CZ_361_2007_ANNEX_7: 473,
     ListCode.EU_2021_821_ANNEX_I: 82,
     ListCode.EU_2019_2072_ANNEX_II: 156,
+    ListCode.ADR_2025_CATEGORY_A: 18,
 }
 
 
@@ -223,6 +230,7 @@ def test_each_entry_carries_what_its_own_list_says_and_nothing_else() -> None:
         ListCode.CZ_361_2007_ANNEX_7: {""},
         ListCode.EU_2021_821_ANNEX_I: {"dual_use"},
         ListCode.EU_2019_2072_ANNEX_II: {"quarantine_pest"},
+        ListCode.ADR_2025_CATEGORY_A: {""},
     }
     for code, kinds in by_list.items():
         entries = current(code).entries.all()
@@ -287,6 +295,104 @@ def test_a_match_name_never_comes_from_a_part_of_a_word() -> None:
     """Nothing matches by substring: the rule reads whole words only."""
     assert lists.match_of("Mockiana fictiva") == lists.Match("mockiana fictiva", MatchScope.EXACT)
     assert lists.match_of("Mo fictiva") is None
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_the_adr_table_carries_its_un_numbers_and_the_cultures_only_flag() -> None:
+    """ADR 2025, 2.2.62.1.4.1 (#401): 49 entries of UN 2814 and 12 of UN 2900, as the Czech text
+    prints them, each with what the table says of it."""
+    version = current(CATEGORY_A_LIST)
+    assert version.act == "ADR 2025"
+    assert version.source_url.startswith("https://md.gov.cz/")
+    said = {
+        row.entry.code: row
+        for row in CategoryAEntry.objects.filter(entry__list=version).select_related("entry")
+    }
+    assert len(said) == version.entry_count == 61
+    assert sum(1 for row in said.values() if row.un_number == "2814") == 49
+    assert sum(1 for row in said.values() if row.un_number == "2900") == 12
+    botulinum = said["UN2814-08"]
+    assert botulinum.entry.name == "Clostridium botulinum (pouze kultury)"
+    assert (botulinum.entry.match_name, botulinum.entry.match_scope) == (
+        "clostridium botulinum",
+        MatchScope.EXACT,
+    )
+    assert (botulinum.un_number, botulinum.cultures_only, botulinum.part_of_taxon) == (
+        "2814",
+        True,
+        "",
+    )
+    mycoides = said["UN2900-06"]
+    assert mycoides.entry.match_name == "mycoplasma mycoides"
+    assert (mycoides.un_number, mycoides.cultures_only) == ("2900", True)
+    ebola = said["UN2814-15"]
+    assert (ebola.entry.name, ebola.entry.match_name, ebola.cultures_only) == (
+        "virus Ebola",
+        "",
+        False,
+    )
+    assert said["UN2814-14"].part_of_taxon == "verotoxigenická"
+    assert said["UN2814-14"].diagnostic_footnote
+    assert {code for code, row in said.items() if row.part_of_taxon} == {
+        "UN2814-07",
+        "UN2814-14",
+        "UN2814-43",
+    }
+
+
+@pytest.mark.parametrize(
+    ("change", "refusal"),
+    [
+        ({"un_number": "3373"}, "UN number '3373'"),
+        ({"cultures_only": "yes"}, "the flags are"),
+        ({"diagnostic_footnote": None}, "the flags are"),
+        ({"part_of_taxon": 1}, "the part of the taxon is 1"),
+    ],
+)
+def test_an_adr_entry_that_does_not_say_what_the_table_says_is_refused(
+    change: dict[str, Any], refusal: str
+) -> None:
+    entry = {
+        "code": "UN2814-01",
+        "un_number": "2814",
+        "cultures_only": True,
+        "diagnostic_footnote": False,
+        "part_of_taxon": None,
+    }
+    assert lists.category_a_rows({"entries": [entry]})["UN2814-01"]["part_of_taxon"] == ""
+    with pytest.raises(lists.ListDataError, match=refusal):
+        lists.category_a_rows({"entries": [entry | change]})
+
+
+@pytest.mark.parametrize("taxon", ["Testella spp.", "virus Ebola", 7])
+def test_an_adr_taxon_that_is_not_one_species_is_refused(taxon: Any) -> None:
+    assert lists._category_a_match({"taxon": None}, "UN2814-01") is None
+    with pytest.raises(lists.ListDataError, match="is not one species"):
+        lists._category_a_match({"taxon": taxon}, "UN2814-01")
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_the_adr_table_suggests_no_restriction_and_no_risk_group() -> None:
+    """The table is about transport: its entries are left out of the suggestions of #169."""
+    genus = make_taxon("Clostridium", Rank.GENUS)
+    taxon = make_taxon("Clostridium botulinum", Rank.SPECIES, genus)
+    assert CATEGORY_A_LIST not in {entry.list.code for entry in list_matches(taxon)}
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_the_database_refuses_to_edit_what_the_adr_table_says() -> None:
+    row = CategoryAEntry.objects.first()
+    assert row is not None
+    with pytest.raises(IntegrityError, match="never edited"), transaction.atomic():
+        CategoryAEntry.objects.filter(pk=row.pk).update(un_number="2900")
+    with pytest.raises(IntegrityError, match="never deleted"), transaction.atomic():
+        CategoryAEntry.objects.filter(pk=row.pk).delete()
+    other = current(ListCode.CZ_474_2002).entries.first()
+    assert other is not None
+    with pytest.raises(IntegrityError, match="only by the ADR table"), transaction.atomic():
+        CategoryAEntry.objects.create(
+            entry=other, un_number="2814", cultures_only=True, diagnostic_footnote=False
+        )
 
 
 @pytest.mark.rule("R-LIST-04")

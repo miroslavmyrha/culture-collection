@@ -1989,6 +1989,11 @@ NOT_ROW_AUDITED: dict[str, str] = {
         "deleted. A row change per entry would put a thousand rows in the trail for every "
         "load and say nothing the list row's checksum does not"
     ),
+    "biosafety_categoryaentry": (
+        "what the ADR table of Category A says of each of its entries (#401): inserted with its "
+        "entry, never updated, never deleted (biosafety 0019), covered by the list row's "
+        "checksum like the entries"
+    ),
     "deposits_contact": (
         "names, e-mail and postal addresses of people (ADR 0008, D11): kept out of every "
         "append-only row, so an erasure needs no audit row changed. Its services record "

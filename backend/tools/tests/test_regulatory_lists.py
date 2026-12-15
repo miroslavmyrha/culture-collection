@@ -19,6 +19,7 @@ from typing import Any, NamedTuple
 import pytest
 
 from tools.fetch_regulatory_lists import (
+    ADR_ID,
     BY_ID,
     DATA_DIR,
     EXPECTED,
@@ -41,6 +42,8 @@ from tools.fetch_regulatory_lists import (
 from tools.tests.support import fixture_path, read_json, xhtml
 
 IDS = [source.id for source in SOURCES]
+# Every data file: the ADR table is read from a PDF with adr-file, so it is no fetched source.
+DATA_IDS = [*IDS, ADR_ID]
 
 # The fragment type codes and depths the e-Sbirka texts of these two acts print, named here so
 # a reshape says what it changes in the source rather than which constant the parser reads.
@@ -73,10 +76,10 @@ def expected() -> dict[str, Any]:
 def test_the_manifest_lists_every_data_file(manifest: dict[str, Any]) -> None:
     written = {path.name for path in DATA_DIR.glob("*.json")} - {MANIFEST}
     assert written == {row["file"] for row in manifest.values()}
-    assert set(manifest) == set(IDS)
+    assert set(manifest) == set(DATA_IDS)
 
 
-@pytest.mark.parametrize("key", IDS)
+@pytest.mark.parametrize("key", DATA_IDS)
 def test_a_data_file_carries_what_the_manifest_records(key: str, manifest: dict[str, Any]) -> None:
     row = manifest[key]
     path = DATA_DIR / row["file"]
@@ -88,11 +91,11 @@ def test_a_data_file_carries_what_the_manifest_records(key: str, manifest: dict[
     assert payload["entry_count"] == row["entry_count"] == len(payload["entries"])
 
 
-@pytest.mark.parametrize("key", IDS)
+@pytest.mark.parametrize("key", DATA_IDS)
 def test_a_data_file_carries_its_provenance(key: str) -> None:
     payload = read_json(DATA_DIR / f"{key}.json")
     assert payload["source_url"].startswith(
-        ("https://e-sbirka.gov.cz/", "http://publications.europa.eu/")
+        ("https://e-sbirka.gov.cz/", "http://publications.europa.eu/", "https://md.gov.cz/")
     )
     assert payload["version"]
     for field in ("version_date", "fetched_on"):
@@ -102,7 +105,7 @@ def test_a_data_file_carries_its_provenance(key: str) -> None:
     assert int(payload["sha256"], 16) >= 0
 
 
-@pytest.mark.parametrize("key", IDS)
+@pytest.mark.parametrize("key", DATA_IDS)
 def test_every_record_of_a_data_file_is_whole(key: str) -> None:
     payload = read_json(DATA_DIR / f"{key}.json")
     entries = payload["entries"]
@@ -120,7 +123,7 @@ def test_every_record_of_a_data_file_is_whole(key: str) -> None:
     assert len(keys) == payload["entry_count"]
 
 
-@pytest.mark.parametrize("key", IDS)
+@pytest.mark.parametrize("key", DATA_IDS)
 def test_the_counts_add_up_to_the_entry_count(key: str) -> None:
     payload = read_json(DATA_DIR / f"{key}.json")
     assert sum(payload["counts"].values()) == payload["entry_count"]

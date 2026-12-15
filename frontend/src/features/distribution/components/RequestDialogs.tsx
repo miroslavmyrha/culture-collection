@@ -37,6 +37,7 @@ import {
   options,
   PACKING_INSTRUCTIONS,
   PACKING_LABELS,
+  PACKING_OF,
   type Request,
   SIGNER_ROLE_LABELS,
   SIGNER_ROLES,
@@ -605,7 +606,7 @@ function PackageFields({ register, errors }: Pick<ShipFieldsProps, 'register' | 
 
 /**
  * The shipper's record of the package (WHO transport guidance, 2.1: the shipper classifies):
- * the class with its basis, the packing (P650 for UN 3373, filled when it is chosen), the
+ * the class with its basis, the packing (P650 for UN 3373, P904 for UN 3245, filled when it is chosen), the
  * coolant, who answers the phone about it, and the carrier. Every reserved vial goes at once.
  * With `prepare` the same record is step 1 of a regulated request (#89): nothing leaves until a
  * second person confirms it.
@@ -626,7 +627,8 @@ export function ShipDialog({ labId, request, open, onClose, onExited, prepare = 
   const transportClass = register('transport_class', {
     onChange: (event: { target: { value: string } }) => {
       setValue('classification_basis', '')
-      if (event.target.value === 'un3373') setValue('packing_instruction', 'p650')
+      const packing = isTransportClass(event.target.value) ? PACKING_OF[event.target.value] : undefined
+      if (packing) setValue('packing_instruction', packing)
     },
   })
   const onSubmit = handleSubmit((values) => {

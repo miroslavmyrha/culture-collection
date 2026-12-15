@@ -70,9 +70,12 @@ and the rules and duties it decides are changed in the same commit.
 #### R-LIST-01 Each official list is held as a reading of its source, with its version, its dates and its checksums
 
 - Kind: own control
-- Source: ADR 0009, amendment 2026-11-08 (#169). The four lists are legal texts (decree
+- Source: ADR 0009, amendment 2026-11-08 (#169). The five lists are legal texts (decree
   474/2002 Sb. Annexes 1 and 2, government order 361/2007 Sb. Annex 7, Regulation (EU) 2021/821
-  Annex I, Implementing Regulation (EU) 2019/2072 Annex II); that the app holds each reading of
+  Annex I, Implementing Regulation (EU) 2019/2072 Annex II, and since #401 the table of
+  ADR 2025, 2.2.62.1.4.1, read from the Czech text of the Ministry of Transport, which is not
+  yet officially published, by `tools/fetch_regulatory_lists.py adr-file`, loaded by migration
+  biosafety 0019); that the app holds each reading of
   one with its source URL, version, version date, fetch date and two checksums, and that a
   changed data file is a new reading with the one before it kept, is our own control.
 - Code: `backend/cultures/biosafety/models.py::RegulatoryList`, `backend/cultures/biosafety/lists.py::load`, `backend/cultures/biosafety/lists.py::load_one`, `backend/cultures/biosafety/management/commands/load_regulatory_lists.py::Command`, `backend/cultures/biosafety/migrations/0006_official_lists.py::load`, `backend/cultures/biosafety/models.py::"biosafety_regulatorylist_one_current"`
@@ -1463,15 +1466,42 @@ and the rules and duties it decides are changed in the same commit.
 - Tests: `backend/cultures/distribution/tests/test_policy.py::test_a_pathogen_without_a_work_permit_needs_a_manager`
 - Gate codes: `work_permit_missing`
 
-#### R-DIST-12 Risk group 3 may be Category A, so a manager decides
+#### R-DIST-12 A culture of a species the ADR table of Category A names is not shipped, and risk group 3 off the table needs a manager
 
-- Kind: own control
-- Source: a scope choice (ADR 0009, amendment 2026-10-20: Category A is not shipped). The
-  transport rules behind it (IATA DGR 3.6.2.2.2.1, the WHO transport guidance) were read only
-  through study s10: not verified.
-- Code: `backend/cultures/distribution/policy.py::_LineCheck.biosafety`
-- Tests: `backend/cultures/distribution/tests/test_policy.py::test_risk_group_3_may_be_category_a`
-- Gate codes: `category_a_possible`
+- Kind: law in part
+- Source: ADR 2025, 2.2.62.1.4.1 (a) and note 2 below it, in the Czech text of the Ministry of
+  Transport (https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/04_ADR-2025_Cast-2.pdf.aspx,
+  read 2026-12-12; the ministry notes that ADR 2025 is not yet officially published in Czech in
+  the Collection of international treaties, so this is its working text). The table of
+  2.2.62.1.4.1 is held as an official list (R-LIST-01, `adr-2025-2-2-62-1-4-1`, 61 entries,
+  the SHA-256 of the PDF in `backend/cultures/biosafety/data/manifest.json`), each entry with
+  its UN number and the "(pouze kultury)" flag. That the collection ships no Category A is a
+  scope choice (ADR 0009, amendment 2026-10-20). Matching an entry to a strain by the scientific
+  name the table prints, the manager's decision for an entry that names only a part of a
+  species (a pathotype, a serotype, the avian strains), and the manager's decision for risk
+  group 3 off the table are our own (#401).
+- Quote: „Infekční látky splňující tato kritéria, které způsobují nemoc u lidí, nebo u lidí i zvířat musí být přiřazeny k UN číslu 2814. Infekční látky, které způsobují nemoc jen u zvířat, musí být přiřazeny k UN číslu 2900;“ „Následující tabulka není vyčerpávající. Infekční látky, včetně nových nebo nově se objevivších původců nemocí, které nejsou uvedeny v tabulce, avšak které splňují stejná kritéria, musí být přiřazeny ke kategorii A. Kromě toho, je-li pochybnost, zda látka splňuje či nesplňuje tato kritéria, musí být začleněna do kategorie A.“
+- English: Infectious substances meeting these criteria which cause disease in humans or both in
+  humans and animals shall be assigned to UN No. 2814. Infectious substances which cause disease
+  only in animals shall be assigned to UN No. 2900. (Note 2) The following table is not
+  exhaustive. Infectious substances, including new or emerging pathogens, which do not appear
+  in the table but which meet the same criteria shall be assigned to Category A. In addition,
+  if there is doubt as to whether or not a substance meets the criteria it shall be included in
+  Category A.
+- Code: `backend/cultures/distribution/policy.py::_LineCheck.category_a`, `backend/cultures/distribution/policy.py::_LineCheck.biosafety`, `backend/cultures/biosafety/selectors.py::category_a_entries`, `backend/cultures/biosafety/models.py::CategoryAEntry`, `backend/cultures/biosafety/lists.py::category_a_rows`, `backend/cultures/biosafety/migrations/0019_category_a_guards_and_load.py::load`, `backend/tools/fetch_regulatory_lists.py::parse_adr_category_a`
+- Tests: `backend/cultures/distribution/tests/test_policy.py::test_a_culture_of_clostridium_botulinum_is_category_a_at_risk_group_2`, `backend/cultures/distribution/tests/test_policy.py::test_an_agent_of_animals_only_is_category_a_as_un_2900`, `backend/cultures/distribution/tests/test_policy.py::test_a_synonym_of_a_listed_species_is_category_a_too`, `backend/cultures/distribution/tests/test_policy.py::test_an_entry_for_a_part_of_a_species_leaves_a_manager_to_decide`, `backend/cultures/distribution/tests/test_policy.py::test_a_strain_off_the_table_at_risk_group_3_is_still_warned`, `backend/cultures/distribution/tests/test_policy.py::test_risk_group_3_may_be_category_a`, `backend/cultures/biosafety/tests/test_regulatory_lists.py::test_the_adr_table_carries_its_un_numbers_and_the_cultures_only_flag`, `backend/cultures/biosafety/tests/test_regulatory_lists.py::test_the_adr_table_suggests_no_restriction_and_no_risk_group`, `backend/cultures/biosafety/tests/test_regulatory_lists.py::test_the_database_refuses_to_edit_what_the_adr_table_says`
+- Gate codes: `category_a_listed`, `category_a_part_listed`, `category_a_possible`
+- Limits: 18 of the 61 entries name a species by its scientific name and match a taxon; the 43
+  viruses (and the hantaviruses) are named in Czech common names and match nothing, so a virus
+  strain gets only the risk group 3 warning, and none below group 3. Three
+  entries name a part of a species ("Escherichia coli, verotoxigenická", "Chlamydia psittaci –
+  ptačí kmeny", "Shigella dysenteriae typ 1"): the record has no field for a pathotype, so a
+  manager decides with a reason on every request (Mirek's decision of 2026-12-15). The footnote
+  that lets cultures for diagnostic or clinical purposes be Category B (marked "*") is stored
+  and not used: the collection's cultures are not diagnostic or clinical consignments, so
+  M. tuberculosis is always blocked (Mirek's decision of 2026-12-15). Note 2 beyond the table (a
+  pathogen not listed that meets the criteria) is left to the manager through the risk group 3
+  warning, not decided by the app. Issue: none
 
 #### R-DIST-13 Material in scope of the ABS regulation goes out only for the uses its terms cover, and an unknown scope blocks
 
@@ -1551,13 +1581,23 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 #### R-SHIP-02 A shipment is exempt, UN 3373 or, for a GMO line, UN 3245, never Category A
 
-- Kind: not verified
-- Source: that Category A (UN 2814, UN 2900) is not shipped is a scope choice, ADR 0009,
-  amendment 2026-10-22. That a GMO travels under UN 3245 when it is not an infectious substance
-  is study s10, section 1, reading the WHO transport guidance 4.5 and IATA 3.6.2.4: "GMOs that
-  are not infectious go to UN 3245 (WHO 4.5 note)". Neither text was read in the original (RID
-  and ADR 2.2.9 are not among the sources), so the class rests on the study. An infectious GMO
-  is an infectious substance and stays Category B, which this collection ships as UN 3373.
+- Kind: law in part
+- Source: ADR 2025, 2.2.62.1.4, 2.2.62.1.4.2 and 2.2.9.1.11, in the Czech text of ADR 2025 the Ministry of Transport publishes (part 2, https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/04_ADR-2025_Cast-2.pdf.aspx; part 4, https://md.gov.cz/getattachment/4c2f0375-380a-4f80-8ecd-80e1e066cbea/10_ADR-2025_Cast-4.pdf.aspx;
+  read 2026-12-12). The ministry notes that this text of ADR 2025 is not yet officially published in
+  Czech (Sbírka mezinárodních smluv), so it is quoted as the ministry's text with that remark.
+  An infectious substance is class 6.2 with one of the numbers of 2.2.62.1.4, Category B is
+  UN 3373, and a GMO that is not an infectious substance is class 9, UN 3245; an infectious GMO
+  is class 6.2 (2.2.9.1.11, note 1), which this collection ships as UN 3373. That Category A
+  (UN 2814, UN 2900) is not shipped is a scope choice of our own, ADR 0009, amendment
+  2026-10-22.
+- Quote: „Infekční látky musí být zařazeny do třídy 6.2 a přiřazeny k UN číslům 2814, 2900, 3291, 3373 nebo 3549.“; „Infekční látky v kategorii B musí být přiřazeny k UN číslu 3373.“; „Jsou přiřazeny ke třídě 9 (UN číslu 3245), pokud neodpovídají definici toxických látek nebo infekčních látek, ale jsou schopné měnit zvířata, rostliny nebo mikrobiologické látky způsobem, který není normálně výsledkem přirozené reprodukce.“; „GMMO a GMO, které jsou infekční, jsou látkami třídy 6.2, UN čísel 2814, 2900 nebo 3373.“
+- English: Infectious substances shall be assigned to Class 6.2 and to UN Nos. 2814, 2900, 3291,
+  3373 or 3549. Infectious substances in Category B shall be assigned to UN No. 3373. They
+  (genetically modified micro-organisms and organisms) are assigned to Class 9 (UN No. 3245) if
+  they do not meet the definition of toxic or infectious substances but are capable of altering
+  animals, plants or microbiological substances in a way not normally the result of natural
+  reproduction. GMMOs and GMOs which are infectious are substances of Class 6.2, UN Nos. 2814,
+  2900 or 3373.
 - Code: `backend/cultures/distribution/models.py::TransportClass`, `backend/cultures/distribution/models.py::BASES`, `backend/cultures/distribution/services/shipment.py::_check_gmo`, `backend/cultures/distribution/migrations/0015_un3245_for_a_gmo.py::"distribution_shipment_class_and_basis"`, `backend/cultures/distribution/migrations/0023_un3245_for_a_gmo_only.py::"distribution_check_gmo_class"`
 - Tests: `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_a_shipment_the_rules_refuse`, `backend/cultures/distribution/tests/test_shipment.py::test_a_gmo_line_is_not_shipped_as_exempt_and_goes_as_un_3245`, `backend/cultures/distribution/tests/test_shipment.py::test_un_3245_is_refused_for_a_request_with_no_gmo_line`, `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_un_3245_with_no_gmo_line_and_on_a_basis_not_its_own`, `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_a_gmo_package_the_records_do_not_allow`, `backend/cultures/distribution/tests/test_two_person.py::test_a_gmo_restriction_added_after_the_preparation_refuses_the_exemption_at_confirmation`, `backend/cultures/distribution/tests/test_two_person.py::test_the_table_refuses_a_prepared_package_whose_class_and_basis_do_not_belong_together`, `backend/cultures/distribution/tests/test_shipment.py::test_the_gmo_exemption_refusal_names_every_gmo_strain`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_gmo_class_exactly_when_the_service_does`
 - Limits: that a GMO line is never exempt and that UN 3245 is for a GMO line only is held in the
@@ -1567,36 +1607,56 @@ listed here so that the test can tell them from a regulated gate without a rule.
   active GMO restriction on both sides: a restriction ended after the preparation makes the
   confirmation of a UN 3245 package refused. Which of UN 3245 and UN 3373 a GMO is was the
   shipper's alone until #197: since then the record decides it where the record says something,
-  and the shipper states it where the record does not (R-SHIP-10). The packing instruction of
-  UN 3245 is not modelled: such a package takes either packing the app holds, and no source read
-  here says which one it must be.
+  and the shipper states it where the record does not (R-SHIP-10). The packing of UN 3245 is
+  P904 (R-SHIP-04, #401). The Czech text is the ministry's, not yet the officially published one:
+  when it is published, the quotes are compared with it.
 
 #### R-SHIP-03 A strain pathogenic to humans, animals or plants is not shipped as exempt, non-pathogenic
 
-- Kind: not verified
-- Source: IATA DGR 3.6.2.2.3.2 ("non-pathogenic to humans or animals"), read only through study
-  s10. The IATA text is not among the sources read. That the risk group alone does not answer the
-  question is read in the original: government order 361/2007 Sb., § 36(2) a) and Directive
-  2000/54/EC, Art. 2 rate human disease only, so an organism pathogenic to animals or to plants
-  holds group 1 and its recorded pathogenicity is read beside the group (R-RISK-05).
-- Quote: „Biologické činitele se člení podle míry rizika infekce na biologické činitele a) skupiny 1, u nichž není pravděpodobné, že by mohly způsobit onemocnění člověka“; Directive 2000/54/EC, Art. 2: "group 1 biological agent means one that is unlikely to cause human disease"
-- English: biological agents are divided by their level of risk of infection into a) group 1,
-  which are unlikely to cause human disease.
+- Kind: law in part
+- Source: ADR 2025, 2.2.62.1.5.2, in the Czech text of ADR 2025 the Ministry of Transport publishes (part 2, https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/04_ADR-2025_Cast-2.pdf.aspx; part 4, https://md.gov.cz/getattachment/4c2f0375-380a-4f80-8ecd-80e1e066cbea/10_ADR-2025_Cast-4.pdf.aspx;
+  read 2026-12-12). The ministry notes that this text of ADR 2025 is not yet officially published in
+  Czech (Sbírka mezinárodních smluv), so it is quoted as the ministry's text with that remark
+  (IATA DGR 3.6.2.2.3.2 says the same for air, read only through study s10). That the risk
+  group alone does not answer the question is read in the original: government order 361/2007
+  Sb., § 36(2) a) and Directive 2000/54/EC, Art. 2 rate human disease only, so an organism
+  pathogenic to animals or to plants holds group 1 and its recorded pathogenicity is read beside
+  the group (R-RISK-05).
+- Quote: „Látky obsahující mikroorganismy, které jsou nepatogenní vůči lidem nebo zvířatům, nepodléhají ustanovením ADR, ledaže splňují kritéria pro zařazení do jiné třídy.“; „Biologické činitele se člení podle míry rizika infekce na biologické činitele a) skupiny 1, u nichž není pravděpodobné, že by mohly způsobit onemocnění člověka“; Directive 2000/54/EC, Art. 2: "group 1 biological agent means one that is unlikely to cause human disease"
+- English: Substances containing micro-organisms which are non-pathogenic to humans or animals
+  are not subject to ADR unless they meet the criteria for inclusion in another class.
+  Biological agents are divided by their level of risk of infection into a) group 1, which are
+  unlikely to cause human disease.
 - Code: `backend/cultures/distribution/services/shipment.py::_check_exempt`, `backend/cultures/distribution/services/shipment.py::_pathogenic`
 - Tests: `backend/cultures/distribution/tests/test_shipment.py::test_a_manager_finding_is_not_asked_again_at_shipment`, `backend/cultures/distribution/tests/test_shipment.py::test_a_pathogen_of_risk_group_1_is_not_shipped_as_exempt`, `backend/cultures/distribution/tests/test_shipment.py::test_a_strain_with_no_pathogenicity_known_ships_as_exempt`, `backend/cultures/distribution/tests/test_two_person.py::test_a_risk_group_raised_after_the_preparation_makes_the_exemption_refused_at_confirmation`, `backend/cultures/distribution/tests/test_shipment.py::test_the_exempt_refusal_names_each_pathogen_in_one_sentence`, `backend/cultures/distribution/tests/test_two_person.py::test_a_pathogen_is_not_prepared_as_exempt`
 - Limits: an unknown pathogenicity does not refuse the exemption, and unknown is what most
   deposits state (R-RISK-05): the shipper answers for the basis. The plant half goes further than
   the source, which names humans and animals; study s10 reads a culture of a plant-only pathogen
   as outside Division 6.2, so refusing the exemption for a plant pathogen is this collection's
-  own choice, the safe side, until the IATA text is read.
+  own choice, the safe side: ADR 2.2.62.1.5.2 too names humans and animals only.
 
-#### R-SHIP-04 UN 3373 is packed to P650, and dry ice is shipped with its quantity
+#### R-SHIP-04 UN 3373 is packed to P650, UN 3245 to P904 and nothing else to P904, and dry ice is shipped with its quantity
 
-- Kind: not verified
-- Source: RID and ADR 4.1.4.1 P650 and IATA PI 650, read only through study s10. The texts are
-  not among the sources read.
-- Code: `backend/cultures/distribution/services/shipment.py::_checked_class`, `backend/cultures/distribution/services/shipment.py::_checked_coolant`
-- Tests: `backend/cultures/distribution/tests/test_shipment.py::test_shipment_errors_name_their_field_and_change_nothing`, `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_a_shipment_the_rules_refuse`, `backend/cultures/distribution/tests/test_shipment.py::test_a_coolant_quantity_above_0_and_up_to_the_limit_is_accepted`
+- Kind: law in part
+- Source: ADR 2025, 4.1.4.1, packing instructions P650 and P904, in the Czech text of ADR 2025 the Ministry of Transport publishes (part 2, https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/04_ADR-2025_Cast-2.pdf.aspx; part 4, https://md.gov.cz/getattachment/4c2f0375-380a-4f80-8ecd-80e1e066cbea/10_ADR-2025_Cast-4.pdf.aspx;
+  read 2026-12-12). The ministry notes that this text of ADR 2025 is not yet officially published in
+  Czech (Sbírka mezinárodních smluv), so it is quoted as the ministry's text with that remark.
+  That P904 is refused for any other number is the same sentence read the other way: the
+  instruction applies to UN 3245. That dry ice is recorded with its quantity is IATA PI 650,
+  read only through study s10 (ADR P650 (9) a) sends dry ice to the rules of 5.5.3), so that
+  half rests on the study for now.
+- Quote: P650: „Tento pokyn se použije pro UN číslo 3373.“; P904: „Tento pokyn se použije pro UN číslo 3245.“
+- English: P650: This instruction applies to UN No. 3373. P904: This instruction applies to
+  UN No. 3245.
+- Code: `backend/cultures/distribution/services/shipment.py::_checked_class`, `backend/cultures/distribution/services/shipment.py::_checked_coolant`, `backend/cultures/distribution/models.py::PackingInstruction`, `backend/cultures/distribution/models.py::package_constraints`, `backend/cultures/distribution/migrations/0024_un3245_in_p904.py::"distribution_shipment_un3245_in_p904"`
+- Tests: `backend/cultures/distribution/tests/test_shipment.py::test_shipment_errors_name_their_field_and_change_nothing`, `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_a_shipment_the_rules_refuse`, `backend/cultures/distribution/tests/test_shipment.py::test_a_coolant_quantity_above_0_and_up_to_the_limit_is_accepted`, `backend/cultures/distribution/tests/test_shipment.py::test_un_3245_is_packed_to_p904_and_to_nothing_else`, `backend/cultures/distribution/tests/test_shipment.py::test_p904_is_refused_for_any_class_but_un_3245`, `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_un_3245_off_p904`, `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_p904_off_un_3245`, `backend/cultures/distribution/tests/test_p904_migration.py::test_the_migration_stops_on_un_3245_in_another_packing_and_the_query_finds_it`
+- Limits: the app records which instruction the package follows, not that the packaging meets
+  it: that is the shipper's. The Czech text is the ministry's, not yet the
+  officially published one. Migration distribution 0024 adds the check and fails on a database
+  that already holds a shipment or a preparation of UN 3245 in another packing, a withdrawn
+  preparation included: a shipping record is never rewritten, so nothing repairs such a row by
+  itself. ADR 0009, addendum 2026-12-15 (#401) has the query that finds these rows; run it
+  before the upgrade.
 
 #### R-SHIP-05 The delivery note of a dual-use line says the item is subject to controls if exported
 
@@ -1657,20 +1717,23 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 #### R-SHIP-10 The number a GMO shipment travels under follows the strains' own records, and an unknown pathogenicity leaves the class to the shipper
 
-- Kind: not verified
-- Source: ADR 0009, amendment 2026-11-12 (#197). The two numbers themselves are R-SHIP-02: study
-  s10, section 1, reading the WHO transport guidance 4.5 and IATA 3.6.2.4, and neither RID and
-  ADR 2.2.9 nor the IATA DGR is among the sources read, so what the class rests on is the study
-  and this rule stays not verified with them. What is read in the original is the reading of the
-  record: the risk group rates human disease only (government order 361/2007 Sb., § 36(2) a),
+- Kind: law in part
+- Source: ADR 0009, amendment 2026-11-12 (#197). The two numbers themselves are R-SHIP-02: ADR
+  2025, 2.2.9.1.11 and its note 1, in the Czech text of ADR 2025 the Ministry of Transport publishes (part 2, https://md.gov.cz/getattachment/d609f52b-216d-467a-91bd-1c272b77a592/04_ADR-2025_Cast-2.pdf.aspx; part 4, https://md.gov.cz/getattachment/4c2f0375-380a-4f80-8ecd-80e1e066cbea/10_ADR-2025_Cast-4.pdf.aspx;
+  read 2026-12-12). The ministry notes that this text of ADR 2025 is not yet officially published in
+  Czech (Sbírka mezinárodních smluv), so it is quoted as the ministry's text with that remark: a GMO
+  that is not an infectious substance is UN 3245, an infectious one class 6.2. Reading the
+  strain's record as that answer is our own control. What is read in the original is the
+  reading of the record: the risk group rates human disease only (government order 361/2007 Sb., § 36(2) a),
   Directive 2000/54/EC, Art. 2), so group 2 or higher is the record "pathogenic to humans",
   group 1 is the record that it is not, and animals are the strain's own recorded pathogenicity
   beside the group (R-RISK-05). Three cases: a strain recorded as pathogenic to humans or to
   animals forces UN 3373 and refuses UN 3245; every strain recorded as pathogenic to neither
   forces UN 3245 and refuses UN 3373; an unknown pathogenicity on either side forces nothing and
   the shipper states the class with its basis, which the delivery note carries.
-- Quote: „Biologické činitele se člení podle míry rizika infekce na biologické činitele a) skupiny 1, u nichž není pravděpodobné, že by mohly způsobit onemocnění člověka“; Directive 2000/54/EC, Art. 2: "group 1 biological agent means one that is unlikely to cause human disease"
-- English: biological agents are divided by their level of risk of infection into a) group 1,
+- Quote: „GMMO a GMO, které jsou infekční, jsou látkami třídy 6.2, UN čísel 2814, 2900 nebo 3373.“; „Biologické činitele se člení podle míry rizika infekce na biologické činitele a) skupiny 1, u nichž není pravděpodobné, že by mohly způsobit onemocnění člověka“; Directive 2000/54/EC, Art. 2: "group 1 biological agent means one that is unlikely to cause human disease"
+- English: GMMOs and GMOs which are infectious are substances of Class 6.2, UN Nos. 2814, 2900
+  or 3373. Biological agents are divided by their level of risk of infection into a) group 1,
   which are unlikely to cause human disease.
 - Code: `backend/cultures/distribution/policy.py::Infectiousness`, `backend/cultures/distribution/policy.py::pathogenic_for_transport`, `backend/cultures/distribution/policy.py::recorded_transport_class`, `backend/cultures/distribution/services/shipment.py::_check_gmo_number`, `backend/cultures/distribution/documents.py::delivery_note`, `backend/cultures/distribution/migrations/0016_gmo_transport_class.py::"distribution_recorded_transport_class"`, `backend/cultures/distribution/migrations/0023_un3245_for_a_gmo_only.py::"distribution_check_gmo_class"`
 - Tests: `backend/cultures/distribution/tests/test_shipment.py::test_a_gmo_recorded_as_a_pathogen_travels_as_un_3373_and_never_as_un_3245`, `backend/cultures/distribution/tests/test_shipment.py::test_a_gmo_recorded_as_pathogenic_to_neither_travels_as_un_3245_and_never_as_un_3373`, `backend/cultures/distribution/tests/test_shipment.py::test_a_gmo_of_unknown_pathogenicity_is_classified_by_the_shipper`, `backend/cultures/distribution/tests/test_shipment.py::test_the_service_and_the_trigger_read_the_same_class_from_the_records`, `backend/cultures/distribution/tests/test_shipment.py::test_the_table_refuses_a_gmo_package_the_records_do_not_allow`, `backend/cultures/distribution/tests/test_shipment.py::test_the_un_3245_refusal_names_each_pathogen_in_one_sentence`, `backend/cultures/distribution/tests/test_shipment.py::test_the_un_3373_refusal_for_a_non_pathogen_says_why_word_for_word`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_gmo_class_exactly_when_the_service_does`
@@ -1678,8 +1741,8 @@ listed here so that the test can tell them from a regulated gate without a rule.
   and nothing is forced there. A plant pathogen is read by neither case: the transport rules ask
   about humans and animals, and the wider plant half of R-SHIP-03 is about the exemption only. A
   strain recorded as group 1 with no pathogenicity known for animals is read as a record that
-  the culture is not an infectious substance, which is the record, not a proof: the rule holds
-  until RID, ADR 2.2.9 or the IATA DGR is read in the original and says otherwise. Whether a
+  the culture is not an infectious substance, which is the record, not a proof. The Czech ADR text
+  is the ministry's, not yet the officially published one. Whether a
   culture is an infectious substance in the sense of the transport rules is still the shipper's
   statement wherever the record is silent (WHO 2.1).
 

@@ -88,7 +88,7 @@ describe('the shipment form', () => {
 
   it('refuses a basis the class does not rest on', () => {
     expect(shipIssues(shipment({ classification_basis: 'indicative_list' }))).toEqual(['classification_basis: Choose the basis of the classification'])
-    expect(shipIssues(shipment({ transport_class: 'un3245', classification_basis: 'gmo_not_infectious', packing_instruction: 'p650' }))).toEqual([])
+    expect(shipIssues(shipment({ transport_class: 'un3245', classification_basis: 'gmo_not_infectious', packing_instruction: 'p904' }))).toEqual([])
   })
 
   it('asks a professional judgement for what it rests on', () => {
@@ -101,6 +101,13 @@ describe('the shipment form', () => {
     expect(shipIssues(shipment({ transport_class: 'un3373', classification_basis: 'indicative_list' }))).toEqual([
       'packing_instruction: UN 3373 is packed to P650',
     ])
+  })
+
+  it('packs UN 3245 to P904 and nothing else to P904', () => {
+    const gmo = { transport_class: 'un3245', classification_basis: 'gmo_not_infectious' }
+    expect(shipIssues(shipment({ ...gmo, packing_instruction: 'p650' }))).toEqual(['packing_instruction: UN 3245 is packed to P904'])
+    expect(shipIssues(shipment({ ...gmo, packing_instruction: 'triple_packaging' }))).toEqual(['packing_instruction: UN 3245 is packed to P904'])
+    expect(shipIssues(shipment({ packing_instruction: 'p904' }))).toEqual(['packing_instruction: P904 is the packing of UN 3245 only'])
   })
 
   it('asks dry ice for its quantity and a quantity for its coolant', () => {

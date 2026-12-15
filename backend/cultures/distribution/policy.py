@@ -25,8 +25,9 @@ from enum import StrEnum
 
 from django.db.models import Count, Sum
 
-from cultures.biosafety.models import RestrictionKind
+from cultures.biosafety.models import RegulatoryListEntry, RestrictionKind
 from cultures.biosafety.policy import valid_on
+from cultures.biosafety.selectors import category_a_entries
 from cultures.deposits.models import AbsScope, Decision, DepositTerms, TermsUse, Use
 from cultures.lineage.distributable import distributable
 from cultures.lineage.models import Vial, VialStatus
@@ -164,6 +165,8 @@ class _Facts:
     answers: dict[int, tuple[bool, date]]
     # #197: the requester's authorisations of an isolation facility that hold on the day.
     isolation_facilities: list[RecipientPermit]
+    # #401: per taxon of a line, the entries of the ADR table of Category A it matches.
+    category_a: dict[int, list[RegulatoryListEntry]]
 
 
 def _restrictions_of(strain_ids: list[int]) -> dict[int, list[StrainRestriction]]:
@@ -261,6 +264,7 @@ def _facts(request: DistributionRequest, lines: list[RequestLine], day: date) ->
         reserved=_reserved(request) if request.status in HOLDING else {},
         answers=_answers(lines),
         isolation_facilities=isolation_facilities(request.requester_id, day),
+        category_a=category_a_entries(line.strain.taxon for line in lines),
     )
 
 
@@ -453,7 +457,7 @@ class _LineCheck:
                 f"{self.name} is risk group {group}; the requester declares containment level"
                 f" {self.request.containment_level}.",
             )
-        if group >= 3:  # noqa: PLR2004 (risk group 3, Directive 2000/54/EC)
+        if not self.category_a() and group >= 3:  # noqa: PLR2004 (Directive 2000/54/EC)
             self.manager(
                 "category_a_possible",
                 f"{self.name} is risk group 3: its culture may be Category A (UN 2814), which"
@@ -476,6 +480,36 @@ class _LineCheck:
                 f"{self.name} is risk group {group} and the requester shows no permit to work"
                 " with it. A manager approves when the destination needs none.",
             )
+
+    def category_a(self) -> bool:
+        """ADR 2.2.62.1.4.1 (#401): a culture of a species its table names is Category A, UN 2814
+        or UN 2900 whatever its risk group, and this collection does not ship Category A (ADR
+        0009). Every culture this collection sends is a culture, so "(cultures only)" applies.
+        An entry that names a part of the species only (a pathotype, a serotype, the avian
+        strains) leaves a manager to decide whether this strain is that part. Whether a finding
+        came: the risk group 3 warning is for a strain the table does not name (note 2)."""
+        entries = self.facts.category_a.get(self.strain.taxon_id, [])
+        whole = [e for e in entries if not e.category_a.part_of_taxon]
+        for entry in whole[:1] or entries[:1]:
+            said = entry.category_a
+            listed = (
+                f'ADR 2.2.62.1.4.1 ({entry.list.act}, {entry.list.version}) lists "{entry.name}"'
+                f" as Category A, UN {said.un_number}"
+            )
+            if whole:
+                self.block(
+                    "category_a_listed",
+                    f"{self.name}: {listed}. A culture of it is Category A, which this collection"
+                    " does not ship.",
+                )
+            else:
+                self.manager(
+                    "category_a_part_listed",
+                    f"{self.name}: {listed}, for {said.part_of_taxon} only. This collection does"
+                    " not ship Category A: a manager approves only when this strain is not"
+                    f" {said.part_of_taxon}.",
+                )
+        return bool(entries)
 
     def restriction(self, restriction: StrainRestriction) -> None:
         """The gate of one restriction: one step per kind, each named for what it asks for."""
@@ -694,6 +728,8 @@ GATES: tuple[tuple[str, Severity], ...] = (
     ("mta_missing", Severity.BLOCK),
     ("mta_not_accepted", Severity.BLOCK),
     ("containment_too_low", Severity.BLOCK),
+    ("category_a_listed", Severity.BLOCK),
+    ("category_a_part_listed", Severity.MANAGER),
     ("category_a_possible", Severity.MANAGER),
     ("work_permit_missing", Severity.MANAGER),
     ("regulated", Severity.MANAGER),

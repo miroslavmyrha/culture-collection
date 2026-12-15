@@ -149,8 +149,10 @@ export const BASES: Record<TransportClass, readonly ClassificationBasis[]> = {
   un3373: ['indicative_list', 'professional_judgement'],
   un3245: ['gmo_not_infectious'],
 }
-export const PACKING_INSTRUCTIONS = ['p650', 'triple_packaging'] as const satisfies readonly PackingInstruction[]
-export const PACKING_LABELS: Record<PackingInstruction, string> = { p650: 'P650', triple_packaging: 'Basic triple packaging' }
+export const PACKING_INSTRUCTIONS = ['p650', 'p904', 'triple_packaging'] as const satisfies readonly PackingInstruction[]
+export const PACKING_LABELS: Record<PackingInstruction, string> = { p650: 'P650', p904: 'P904', triple_packaging: 'Basic triple packaging' }
+/** The packing a class takes, filled when the class is chosen (ADR 4.1.4.1: P650 for UN 3373, P904 for UN 3245). */
+export const PACKING_OF: Partial<Record<TransportClass, PackingInstruction>> = { un3373: 'p650', un3245: 'p904' }
 export const isTransportClass = (value: string): value is TransportClass => TRANSPORT_CLASSES.some((c) => c === value)
 export const COOLANTS = ['dry_ice', 'cold_packs', 'liquid_nitrogen'] as const satisfies readonly Coolant[]
 export const COOLANT_LABELS: Record<Coolant, string> = {
@@ -354,6 +356,8 @@ const SHIP_RULES: readonly Rule<ShipFields>[] = [
   (v) => issueIf(!BASES[v.transport_class].some((b) => b === v.classification_basis), 'classification_basis', 'Choose the basis of the classification'),
   (v) => issueIf(v.classification_basis === 'professional_judgement' && !v.basis_note, 'basis_note', 'Say what the judgement rests on'),
   (v) => issueIf(v.transport_class === 'un3373' && v.packing_instruction !== 'p650', 'packing_instruction', 'UN 3373 is packed to P650'),
+  (v) => issueIf(v.transport_class === 'un3245' && v.packing_instruction !== 'p904', 'packing_instruction', 'UN 3245 is packed to P904'),
+  (v) => issueIf(v.transport_class !== 'un3245' && v.packing_instruction === 'p904', 'packing_instruction', 'P904 is the packing of UN 3245 only'),
   (v) => issueIf(v.coolant === 'dry_ice' && !v.coolant_kg, 'coolant_kg', 'Give the quantity of dry ice: it is marked on the package'),
   (v) => issueIf(v.coolant === '' && Boolean(v.coolant_kg), 'coolant', 'Choose the coolant of this quantity'),
   (v) => issueIf(Boolean(v.coolant_kg) && Number(v.coolant_kg.replace(',', '.')) <= 0, 'coolant_kg', 'Give more than 0 kg'),
