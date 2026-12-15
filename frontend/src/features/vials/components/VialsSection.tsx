@@ -218,7 +218,7 @@ function PoliceReport({ report }: { report: NonNullable<Vial['police_report']> }
   )
 }
 
-/** The notices of an escape a lost VRAT or quarantine pest vial owes (#184): one line each. */
+/** The notices of an escape a lost VRAT, RAT or quarantine pest vial owes (#184, #397): one line each. */
 function EscapeNotices({ notices }: { notices: Vial['escape_notices'] }) {
   return notices.map((n) => (
     <Typography key={n.authority} variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>

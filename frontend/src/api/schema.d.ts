@@ -6614,11 +6614,12 @@ export interface components {
         };
         /**
          * @description * `vrat_security` - Security of highly risky agents (VRAT)
+         *     * `rat_security` - Security of risky agents (RAT)
          *     * `gmo` - Contained use of GMOs
          *     * `other` - Other
          * @enum {string}
          */
-        TrainingKind: "vrat_security" | "gmo" | "other";
+        TrainingKind: "vrat_security" | "rat_security" | "gmo" | "other";
         /**
          * @description A training a person of the lab took (#330): its kind, day, topic and trainer, who recorded
          *     it, and `valid_until`, the last Czech day it counts (a year by the calendar). Withdrawn when
@@ -6925,9 +6926,11 @@ export interface components {
          *     * `gmo_final_report_due` - gmo_final_report_due
          *     * `gmo_training_runs_out` - gmo_training_runs_out
          *     * `gmo_work_stopped` - gmo_work_stopped
+         *     * `rat_training_runs_out` - rat_training_runs_out
+         *     * `rat_work_stopped` - rat_work_stopped
          * @enum {string}
          */
-        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "border_notice_owed" | "quarantine_end_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped";
+        WaitingGroupKindEnum: "loss_to_report" | "escape_to_notify" | "border_notice_owed" | "quarantine_end_to_notify" | "deposit_received" | "deposit_checking" | "batch_checks_missing" | "batch_to_release" | "batch_on_hold" | "request_to_decide" | "shipment_to_confirm" | "request_to_ship" | "recipient_permit_expiring" | "lab_permit_expiring" | "lab_permit_agents_missing" | "vials_under_ended_permit" | "rat_without_notice" | "health_notice_missing" | "gmo_without_authorisation" | "gmo_permit_expiring" | "diagnostic_culture_due" | "vials_to_destroy" | "destruction_to_confirm" | "register_to_sign" | "register_book_to_complete" | "register_book_to_hand_over" | "register_book_statutory_to_sign" | "gmo_diary_to_sign" | "gmo_handler_without_name" | "vrat_training_runs_out" | "vrat_access_stopped" | "gmo_final_report_due" | "gmo_training_runs_out" | "gmo_work_stopped" | "rat_training_runs_out" | "rat_work_stopped";
         WaitingItem: {
             /** Format: uuid */
             readonly lab: string;

@@ -172,6 +172,8 @@ class Kind(StrEnum):
     GMO_FINAL_REPORT_DUE = "gmo_final_report_due"
     GMO_TRAINING_RUNS_OUT = "gmo_training_runs_out"
     GMO_WORK_STOPPED = "gmo_work_stopped"
+    RAT_TRAINING_RUNS_OUT = "rat_training_runs_out"
+    RAT_WORK_STOPPED = "rat_work_stopped"
 
 
 # Who may act on each kind: the permission the handling page checks. The one source: every query
@@ -246,6 +248,10 @@ KIND_PERM: dict[Kind, Perm] = {
     # § 19 g)): the managers record the trainings.
     Kind.GMO_TRAINING_RUNS_OUT: Perm.MANAGE_MEMBERS,
     Kind.GMO_WORK_STOPPED: Perm.MANAGE_MEMBERS,
+    # #397: the same for a member who handles a lab's RAT and its RAT security training (act
+    # 281/2002 Sb., § 17c(1) d)).
+    Kind.RAT_TRAINING_RUNS_OUT: Perm.MANAGE_MEMBERS,
+    Kind.RAT_WORK_STOPPED: Perm.MANAGE_MEMBERS,
 }
 
 
@@ -1031,7 +1037,8 @@ def _losses_to_report(access: Access) -> list[tuple[Item, int]]:
 
 
 ESCAPE_TEXT = {
-    Issuer.SUJB: "Lost, so escaped: notify SÚJB without undue delay (act 281/2002 Sb., § 13 l)),"
+    Issuer.SUJB: "Lost, so escaped: notify SÚJB without undue delay (act 281/2002 Sb., § 13 l),"
+    " § 17c(1) c)),"
     " then record the day and the reference",
     Issuer.UKZUZ: "Lost, so escaped: notify ÚKZÚZ immediately (Regulation (EU) 2019/829,"
     " Art. 8(b)), then record the day and the reference",
@@ -1496,41 +1503,94 @@ NO_GMO_TRAINING = (
 def _gmo_training_to_renew(access: Access, today: date) -> list[tuple[Item, int]]:
     """Members who handle the vials of a lab holding a GMO authorisation not ended (#354): those
     whose latest GMO training runs out within GMO_TRAINING_WARN_DAYS, and those with none that
-    counts today, who move none of the lab's GMO. One item per member, for the managers."""
-    lab_ids = access.labs_with(KIND_PERM[Kind.GMO_WORK_STOPPED])
+    counts today, who move none of the lab's GMO. One item per member, for the managers. A member
+    with no name is listed for the name first (gmo_handler_without_name)."""
+    return _handler_training_to_renew(
+        access,
+        today,
+        HandlerTraining(
+            kind=TrainingKind.GMO,
+            runs_out=Kind.GMO_TRAINING_RUNS_OUT,
+            stopped=Kind.GMO_WORK_STOPPED,
+            stopped_reason=NO_GMO_TRAINING,
+            counts="The GMO training counts through {}",
+            warn_days=GMO_TRAINING_WARN_DAYS,
+            holds=Exists(
+                GmoAuthorisation.objects.filter(lab=OuterRef("lab"), ended_on__isnull=True)
+            ),
+            named_only=True,
+        ),
+    )
+
+
+# Home warns a manager this many days before a RAT security training runs out (#397: as the
+# VRAT security training of #330 and the GMO training of #354).
+RAT_TRAINING_WARN_DAYS = 30
+NO_RAT_TRAINING = (
+    "No RAT security training from the last year: handles none of the lab's RAT until a training"
+    " is recorded (act 281/2002 Sb., § 17c(1) d))"
+)
+
+
+def _rat_training_to_renew(access: Access, today: date) -> list[tuple[Item, int]]:
+    """Members who handle the vials of a lab holding a strain with an active RAT restriction
+    (#397, the people with access to its RAT): those whose latest RAT security training runs out
+    within RAT_TRAINING_WARN_DAYS, and those with none that counts today, who handle none of the
+    lab's RAT. One item per member, for the managers."""
+    return _handler_training_to_renew(
+        access,
+        today,
+        HandlerTraining(
+            kind=TrainingKind.RAT_SECURITY,
+            runs_out=Kind.RAT_TRAINING_RUNS_OUT,
+            stopped=Kind.RAT_WORK_STOPPED,
+            stopped_reason=NO_RAT_TRAINING,
+            counts="The RAT security training counts through {}",
+            warn_days=RAT_TRAINING_WARN_DAYS,
+            holds=Exists(
+                StrainRestriction.objects.filter(
+                    strain__lab=OuterRef("lab"),
+                    kind=RestrictionKind.CZ_RAT,
+                    ended_at__isnull=True,
+                )
+            ),
+            named_only=False,
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class HandlerTraining:
+    """A yearly training every handler of a lab holding some material needs (#354 GMO, #397
+    RAT): its kind, the two Home kinds, the texts, the warning days, which labs hold the material
+    (an Exists on the membership's lab) and whether members without a name are left to another
+    item."""
+
+    kind: str
+    runs_out: Kind
+    stopped: Kind
+    stopped_reason: str
+    counts: str
+    warn_days: int
+    holds: Exists
+    named_only: bool
+
+
+def _handler_training_to_renew(
+    access: Access, today: date, spec: HandlerTraining
+) -> list[tuple[Item, int]]:
+    """The handlers (technician and up, active) of the labs the person manages that hold the
+    material: who run out within the warning days (the first to run out first), and who hold no
+    training that counts today (the longest stopped first)."""
+    lab_ids = access.labs_with(KIND_PERM[spec.stopped])
     if not lab_ids:
         return []
-    authorised = GmoAuthorisation.objects.filter(lab=OuterRef("lab"), ended_on__isnull=True)
-    latest = Subquery(
-        Training.objects.filter(
-            lab_id=OuterRef("lab_id"),
-            user_id=OuterRef("user_id"),
-            kind=TrainingKind.GMO,
-            withdrawn_at__isnull=True,
-            trained_on__lte=today,
-        )
-        .order_by("-trained_on")
-        .values("trained_on")[:1]
-    )
-    members = (
-        Membership.objects.filter(
-            lab_id__in=lab_ids,
-            role__in=[r for r in Role if role_has(r, Perm.HANDLE_VIALS)],
-            user__is_active=True,
-        )
-        .filter(Exists(authorised))
-        # A member with no name is listed for the name first (gmo_handler_without_name).
-        .exclude(Q(user__first_name="") | Q(user__last_name=""))
-        .annotate(trained_on=latest)
-        .select_related("user")
-        .order_by("created_at", "pk")
-    )
     soon: list[Item] = []
     stopped: list[Item] = []
-    for member in members:
-        item = _gmo_renewal(member, today)
+    for member in _handlers(lab_ids, today, spec):
+        item = _handler_renewal(member, today, spec)
         if item is not None:
-            (soon if item.kind == Kind.GMO_TRAINING_RUNS_OUT else stopped).append(item)
+            (soon if item.kind == spec.runs_out else stopped).append(item)
     soon.sort(key=lambda item: item.due or today)
     stopped.sort(key=lambda item: item.since)
     return [
@@ -1539,25 +1599,50 @@ def _gmo_training_to_renew(access: Access, today: date) -> list[tuple[Item, int]
     ]
 
 
-def _gmo_renewal(member: Membership, today: date) -> Item | None:
-    """What Home says of one member: their GMO work stopped (no training, or the latest ran out:
+def _handlers(lab_ids: frozenset[int], today: date, spec: HandlerTraining) -> QuerySet[Membership]:
+    """The active handlers of `lab_ids` whose lab holds the material, each with the day of their
+    latest training of the kind taken by `today` (`trained_on`, None without one), in the order
+    they joined. One query."""
+    latest = Subquery(
+        Training.objects.filter(
+            lab_id=OuterRef("lab_id"),
+            user_id=OuterRef("user_id"),
+            kind=spec.kind,
+            withdrawn_at__isnull=True,
+            trained_on__lte=today,
+        )
+        .order_by("-trained_on")
+        .values("trained_on")[:1]
+    )
+    members = Membership.objects.filter(
+        lab_id__in=lab_ids,
+        role__in=[r for r in Role if role_has(r, Perm.HANDLE_VIALS)],
+        user__is_active=True,
+    ).filter(spec.holds)
+    if spec.named_only:
+        members = members.exclude(Q(user__first_name="") | Q(user__last_name=""))
+    return members.annotate(trained_on=latest).select_related("user").order_by("created_at", "pk")
+
+
+def _handler_renewal(member: Membership, today: date, spec: HandlerTraining) -> Item | None:
+    """What Home says of one member: their work stopped (no training, or the latest ran out:
     waiting since the day after its year, or since they joined), their training runs out within
-    GMO_TRAINING_WARN_DAYS (due its last day), or nothing."""
+    the warning days (due its last day), or nothing."""
     subject = member.user.username
     trained_on: date | None = getattr(member, "trained_on", None)
     joined = czech_day(member.created_at)
     if trained_on is None:
-        return _gmo_stopped(member, subject, joined)
+        return _handler_stopped(member, subject, joined, spec)
     last = training_valid_until(trained_on)
     if last < today:
-        return _gmo_stopped(member, subject, max(joined, last + timedelta(days=1)))
-    if last > today + timedelta(days=GMO_TRAINING_WARN_DAYS):
+        return _handler_stopped(member, subject, max(joined, last + timedelta(days=1)), spec)
+    if last > today + timedelta(days=spec.warn_days):
         return None
     return Item(
-        Kind.GMO_TRAINING_RUNS_OUT,
+        spec.runs_out,
         member.lab_id,
         subject,
-        f"The GMO training counts through {last.isoformat()}",
+        spec.counts.format(last.isoformat()),
         trained_on,
         Target.LAB,
         None,
@@ -1565,10 +1650,8 @@ def _gmo_renewal(member: Membership, today: date) -> Item | None:
     )
 
 
-def _gmo_stopped(member: Membership, subject: str, since: date) -> Item:
-    return Item(
-        Kind.GMO_WORK_STOPPED, member.lab_id, subject, NO_GMO_TRAINING, since, Target.LAB, None
-    )
+def _handler_stopped(member: Membership, subject: str, since: date, spec: HandlerTraining) -> Item:
+    return Item(spec.stopped, member.lab_id, subject, spec.stopped_reason, since, Target.LAB, None)
 
 
 BORDER_TEXT = (
@@ -1660,6 +1743,7 @@ def waiting(*, access: Access) -> list[Group]:
             *_vrat_access_to_renew(access, today),
             *_gmo_final_reports_due(access, today),
             *_gmo_training_to_renew(access, today),
+            *_rat_training_to_renew(access, today),
         ]
     )
 

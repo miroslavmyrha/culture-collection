@@ -46,6 +46,8 @@ export const KIND_TITLES: Record<Kind, string> = {
   gmo_final_report_due: 'GMO final reports to send to the ministry',
   gmo_training_runs_out: 'GMO trainings running out',
   gmo_work_stopped: 'Members whose GMO work stopped without a training',
+  rat_training_runs_out: 'RAT security trainings running out',
+  rat_work_stopped: 'Members whose RAT work stopped without a training',
 }
 
 export const ACTION_LABELS: Record<Action, string> = {
