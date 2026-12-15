@@ -22956,11 +22956,13 @@ components:
     TrainingKind:
       enum:
       - vrat_security
+      - rat_security
       - gmo
       - other
       type: string
       description: |-
         * `vrat_security` - Security of highly risky agents (VRAT)
+        * `rat_security` - Security of risky agents (RAT)
         * `gmo` - Contained use of GMOs
         * `other` - Other
     TrainingOutput:
@@ -23748,6 +23750,8 @@ components:
       - gmo_final_report_due
       - gmo_training_runs_out
       - gmo_work_stopped
+      - rat_training_runs_out
+      - rat_work_stopped
       type: string
       description: |-
         * `loss_to_report` - loss_to_report
@@ -23784,6 +23788,8 @@ components:
         * `gmo_final_report_due` - gmo_final_report_due
         * `gmo_training_runs_out` - gmo_training_runs_out
         * `gmo_work_stopped` - gmo_work_stopped
+        * `rat_training_runs_out` - rat_training_runs_out
+        * `rat_work_stopped` - rat_work_stopped
     WaitingItem:
       type: object
       properties:

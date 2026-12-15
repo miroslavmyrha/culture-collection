@@ -309,9 +309,11 @@ class RegisterKeeper(PublicModel):
 
 class TrainingKind(models.TextChoices):
     """What a training was about. VRAT security is the yearly training of act 281/2002 Sb.,
-    § 14a(6) (#330); GMO the training of act 78/2004 Sb., § 19 g) (#354 reads it)."""
+    § 14a(6) (#330); RAT security the one of § 17c(1) d) (#397); GMO the training of act 78/2004
+    Sb., § 19 g) (#354 reads it)."""
 
     VRAT_SECURITY = "vrat_security", "Security of highly risky agents (VRAT)"
+    RAT_SECURITY = "rat_security", "Security of risky agents (RAT)"
     GMO = "gmo", "Contained use of GMOs"
     OTHER = "other", "Other"
 

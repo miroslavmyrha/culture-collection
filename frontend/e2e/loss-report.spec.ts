@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test'
 import { riskGroupBasis, runId, signedInAs, username, watchCsp } from './support.js'
 
 // #159, act 281/2002 Sb., § 5(5): a manager marks a vial of a RAT strain lost, is told of the duty
-// to report the loss to the police, finds the loss on Home and records the report there. The
+// to report the loss to the police, finds the loss on Home and records the report there. #397,
+// § 17c(1) c): the lost RAT vial is also an escape SÚJB is told of, so Home lists it a second time
+// until that notice is recorded too. The
 // strain, its box and its two vials are this run's own, made through the API with e2e-user's
 // session (the lab's manager): strains are never deleted, so the spec finds its own by a
 // run-unique name. The strain is a Clostridium perfringens strain, a RAT of decree 474/2002 Sb.
@@ -10,7 +12,7 @@ import { riskGroupBasis, runId, signedInAs, username, watchCsp } from './support
 const RUN = runId()
 const NAME = `Clostridium perfringens lost ${RUN}`
 
-test('a manager is told to report a lost RAT vial to the police, and records the report from Home', async ({ browser }) => {
+test('a manager is told to report a lost RAT vial to the police and to notify SÚJB of its escape, and records both from Home', async ({ browser }) => {
   const context = await browser.newContext({ storageState: signedInAs(username) })
   const page = await context.newPage()
   const violations = await watchCsp(page)
@@ -113,9 +115,11 @@ test('a manager is told to report a lost RAT vial to the police, and records the
   const vials = page.getByRole('table', { name: 'Vials' })
   await expect(vials.getByRole('row', { name: new RegExp(label) })).toContainText('Not reported to the police yet')
 
-  // Home lists the loss for the manager and opens the vial on its strain's Material tab.
+  // Home lists the loss for the manager twice: the police report and the escape notice to SÚJB.
   await page.goto('/')
   const losses = page.getByRole('region', { name: /^Losses to report to the police/ })
+  const escapes = page.getByRole('region', { name: /^Escapes to notify to SÚJB or ÚKZÚZ/ })
+  await expect(escapes.getByRole('link', { name: label, exact: true })).toBeVisible()
   await losses.getByRole('link', { name: label, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/labs/${made.lab}/strains/${made.strain}/material\\?vial=`))
   await expect(vials.getByRole('row')).toHaveCount(2)
@@ -129,7 +133,23 @@ test('a manager is told to report a lost RAT vial to the police, and records the
   await expect(record).toBeHidden()
   await expect(vials.getByRole('row', { name: new RegExp(label) })).toContainText(`reference KRPB-${RUN}/TČ-2026 (invented example)`)
 
-  // Recorded: it waits no more.
+  // The police report alone does not settle it: Home still lists the escape owed to SÚJB.
+  await page.goto('/')
+  await expect(losses.getByRole('link', { name: label, exact: true })).toHaveCount(0)
+  await escapes.getByRole('link', { name: label, exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/labs/${made.lab}/strains/${made.strain}/material\\?vial=`))
+  await expect(vials.getByRole('row', { name: new RegExp(label) })).toContainText('Escape not notified to SÚJB yet')
+  await page.getByRole('button', { name: `Actions for vial ${label}` }).click()
+  await page.getByRole('menuitem', { name: 'Record the escape notice to SÚJB' }).click()
+  const notice = page.getByRole('dialog', { name: `Record the escape notice of vial ${label} to SÚJB` })
+  await expect(notice).toHaveAccessibleDescription(/§ 17c\(1\) c\)/)
+  await notice.getByRole('textbox', { name: 'SÚJB reference' }).fill(`SÚJB-${RUN} (invented example)`)
+  await notice.getByRole('textbox', { name: 'Reason' }).fill('Notified by the data box the same day.')
+  await notice.getByRole('button', { name: 'Record notice' }).click()
+  await expect(notice).toBeHidden()
+  await expect(vials.getByRole('row', { name: new RegExp(label) })).toContainText(`reference SÚJB-${RUN} (invented example)`)
+
+  // Both recorded: it waits no more.
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 2, name: /^Waiting for you/ })).toBeVisible()
   await expect(page.getByRole('link', { name: label, exact: true })).toHaveCount(0)

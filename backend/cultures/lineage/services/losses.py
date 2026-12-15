@@ -153,10 +153,11 @@ def vial_escape_notice(
     reason: str,
 ) -> VialEscapeNotice:
     """Records that the loss the vial is in was notified to `authority` as an escape (#184):
-    every loss of a VRAT vial to SÚJB "bez zbytečného odkladu" (act 281/2002 Sb., § 13 l)), of a
-    quarantine pest vial to ÚKZÚZ "immediately" (Regulation (EU) 2019/829, Art. 8(b)); neither
-    sets a number of days, so Home lists the loss until the notice is recorded. `lost_at` is the
-    vial's status_changed_at as the caller read it (409 loss_changed otherwise)."""
+    every loss of a VRAT or RAT vial to SÚJB "bez zbytečného odkladu" (act 281/2002 Sb., § 13 l),
+    § 17c(1) c); #397 for RAT), of a quarantine pest vial to ÚKZÚZ "immediately" (Regulation
+    (EU) 2019/829, Art. 8(b)); neither sets a number of days, so Home lists the loss until the
+    notice is recorded. `lost_at` is the vial's status_changed_at as the caller read it (409
+    loss_changed otherwise)."""
     reason = _check_reason(reason)
     reference = _escape_text(reference, authority, notified_on)
     with audited_atomic():

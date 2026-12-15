@@ -183,6 +183,7 @@ TRAINING_TOPICS: dict[str, str] = {
         "Security of highly risky agents against misuse, loss and theft (test)"
     ),
     TrainingKind.GMO: "Contained use of GMOs and the workplace's operating rules (test)",
+    TrainingKind.RAT_SECURITY: "Security of risky agents against misuse, theft and loss (test)",
 }
 
 
@@ -247,12 +248,14 @@ def member_of(
     *,
     vrat_access: bool = True,
     gmo_trained: bool = True,
+    rat_trained: bool = True,
     **fields: Any,
 ) -> User:
     """A member of the lab with a first and last name: the GMO diary keeps the names of who moves
     a GMO (#183), and the test labs hold a GMO permit. Pass empty names to test a member without.
     A handler gets a GMO training (#354) unless `gmo_trained` is False: a test not about trainings
-    gets a person who may move the lab's GMO."""
+    gets a person who may move the lab's GMO. The same for the RAT security training (#397)
+    unless `rat_trained` is False."""
     fields.setdefault("first_name", "Test")
     fields.setdefault("last_name", username)
     user = make_user(username, **fields)
@@ -262,6 +265,8 @@ def member_of(
             give_vrat_access(lab, user, place)
     if gmo_trained and user.is_active and role in HANDLER_ROLES:
         train(lab, user, kind=TrainingKind.GMO)
+    if rat_trained and user.is_active and role in HANDLER_ROLES:
+        train(lab, user, kind=TrainingKind.RAT_SECURITY)
     return user
 
 
