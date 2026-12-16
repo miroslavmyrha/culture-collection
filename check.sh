@@ -3,8 +3,9 @@
 #   ./check.sh        secrets, static analysis and its rule tests, migrations, API contract, lint, types, tests and the
 #                     code risk score of every function (both sides)
 #   ./check.sh e2e    plus Playwright against the real API (backend running, test user seeded)
-#   ./check.sh audit  plus known-vulnerability audit of Python and npm dependencies (network)
-#   ./check.sh backend|frontend [e2e|audit]  one part of it, as CI runs them side by side (#416);
+#   ./check.sh audit  only the known-vulnerability audit of Python and npm dependencies (network); it
+#                     waits for no test, so a slow test run cannot stop it at night (#427)
+#   ./check.sh backend|frontend [e2e]  one part of it, as CI runs them side by side (#416);
 #                     e2e belongs to the frontend. Without a part, both run one after the other.
 # Each failure says what to run to fix it.
 set -euo pipefail
@@ -16,10 +17,11 @@ SEMGREP_IMAGE=semgrep/semgrep:1.179.0@sha256:93963d9295a366f59e4850127b1550400ee
 # Every step belongs to a part, and the whole check is nothing but its parts in turn.
 PARTS="backend frontend"
 case "$*" in
-  "" | e2e | audit) parts=$PARTS level=$* ;;
+  "" | e2e) parts=$PARTS level=$* ;;
+  audit) parts= level=audit ;;
   backend | frontend) parts=$1 level= ;;
-  "frontend e2e" | "backend audit" | "frontend audit") parts=$1 level=$2 ;;
-  *) fail "unknown arguments '$*': ./check.sh [backend|frontend] [e2e|audit], e2e not with backend" ;;
+  "frontend e2e") parts=$1 level=$2 ;;
+  *) fail "unknown arguments '$*': ./check.sh [e2e], ./check.sh backend, ./check.sh frontend [e2e] or ./check.sh audit" ;;
 esac
 
 # Secrets, static analysis, images, the workflow, and everything of backend/.
@@ -134,9 +136,6 @@ check_backend() {
     python tools/crap.py --py-coverage /tmp/py-coverage.json --py-radon /tmp/py-radon.json --top 5 --gate 10 \
       || fail "code risk: the function named above scores over 10 or was not measured; cover its branches with tests or split it (CONTRIBUTING.md)"
   '
-  if [ "$level" = "audit" ]; then
-    docker compose run --rm -T backend pip-audit || fail "vulnerable Python dependency (see above)"
-  fi
 }
 
 # Everything of frontend/, and with e2e Playwright against the running API.
@@ -163,9 +162,19 @@ check_frontend() {
       --ts-complexity "$risk/complexity.json" --ts-root "$PWD" --top 5 --gate 10 \
       || fail "code risk: the function named above scores over 10 or was not measured; cover its branches with tests or split it (CONTRIBUTING.md)"
     rm -rf "$risk"
-    if [ "$level" = "audit" ]; then npm audit --audit-level=high || fail "vulnerable npm dependency (see above)"; fi
     if [ "$level" = "e2e" ]; then npx playwright test || fail "Playwright e2e (see above)"; fi
   )
+}
+
+# Both audits run, so a finding in one does not hide the other.
+audit() {
+  local found=""
+  echo "== Python dependencies"
+  APP_UID="${APP_UID:-$(id -u)}" docker compose run --rm -T --no-deps backend pip-audit || found="Python"
+  echo "== npm dependencies"
+  (cd frontend && npm audit --audit-level=high) || found="${found:+$found and }npm"
+  [ -z "$found" ] || fail "vulnerable $found dependency, or the audit could not run (see above)"
+  echo "audit passed"
 }
 
 echo "== parts"
@@ -181,6 +190,9 @@ ci_has per-commit " +part: \\[${PARTS// /, }\\]" "its matrix must hold every par
 ci_has per-commit ' +(- )?run: \./check\.sh \$\{\{ matrix\.part \}\}' "it must run ./check.sh on the part of its matrix"
 # The e2e tests must meet the API as the runtime role (ADR 0005), as production runs it.
 ci_has frontend ' +tools/up-with-runtime-role\.sh *' "it must start the API with tools/up-with-runtime-role.sh before the e2e tests"
+# Nothing else looks for a new advisory on code that does not change (#427).
+ci_has audit ' +(- )?run: \./check\.sh audit' "it must run ./check.sh audit"
 
+if [ "$level" = "audit" ]; then audit; exit; fi
 for part in $parts; do "check_$part"; done
 if [ "$parts" = "$PARTS" ]; then echo "all checks passed"; else echo "$parts checks passed"; fi
