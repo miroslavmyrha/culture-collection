@@ -14,14 +14,23 @@ from typing import Any
 
 import pytest
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction
 from django.http import JsonResponse
 from django.test import Client
 from model_bakery import baker
 
+from cultures.audit.context import current_context
 from cultures.core import testing
 from cultures.core.errors import problem
-from cultures.core.testing import assert_problem, logged_in, run_before, with_second_factor
+from cultures.core.testing import (
+    Raced,
+    acting_as,
+    assert_problem,
+    logged_in,
+    race,
+    run_before,
+    with_second_factor,
+)
 from cultures.core.testing.queries import UPDATE_ENV, check_query_baseline
 from cultures.users.models import User
 
@@ -87,6 +96,65 @@ def test_run_before_runs_the_competitor_once_before_the_first_call() -> None:
         target.work()
     assert calls == ["competitor", "work", "work"]
     assert target.work is original  # restored after the block
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.slow
+class TestRace:
+    """Two calls that each add a letter to one user's name: read, then write what was read."""
+
+    @pytest.fixture
+    def user(self) -> User:
+        user: User = baker.make(User, username="raced", first_name="")
+        return user
+
+    @pytest.fixture
+    def step(self) -> SimpleNamespace:
+        return SimpleNamespace(read=lambda: None)
+
+    def add_a_letter(self, user: User, step: SimpleNamespace, *, lock: bool) -> None:
+        rows = User.objects.filter(pk=user.pk)
+        with transaction.atomic():
+            fresh = (rows.select_for_update() if lock else rows).get()
+            step.read()
+            fresh.first_name += "x"
+            fresh.save(update_fields=["first_name"])
+
+    def test_the_second_waits_at_the_lock_and_sees_the_first(
+        self, user: User, step: SimpleNamespace
+    ) -> None:
+        def call() -> None:
+            self.add_a_letter(user, step, lock=True)
+
+        raced = race(call, call, pause=(step, "read"))
+        assert raced == Raced(("done", "done"), waited_on="users_user")
+        user.refresh_from_db()
+        assert user.first_name == "xx"
+
+    def test_without_the_lock_the_second_decides_on_what_was_there_before(
+        self, user: User, step: SimpleNamespace
+    ) -> None:
+        def call() -> None:
+            self.add_a_letter(user, step, lock=False)
+
+        raced = race(call, call, pause=(step, "read"))
+        assert raced == Raced(("done", "done"), waited_on=None)
+        user.refresh_from_db()
+        assert user.first_name == "x"  # one letter lost
+
+    def test_a_first_call_that_never_reaches_the_pause_fails(self, step: SimpleNamespace) -> None:
+        def call() -> None:
+            raise LookupError
+
+        with pytest.raises(AssertionError, match="ended before read: LookupError"):
+            race(call, call, pause=(step, "read"))
+
+
+@pytest.mark.django_db
+def test_acting_as_enters_the_users_own_audit_context() -> None:
+    user: User = baker.make(User, username="actor")
+    assert acting_as(user, lambda: current_context().actor)() == user
+    assert acting_as(None, lambda: current_context().actor_label)() == "command:race"
 
 
 def run_counted(counts: Path, key: str, queries: int) -> None:
@@ -157,6 +225,11 @@ SELF_TESTS = {
     "PROBLEM_KEYS": "cultures.core.tests.test_testing_tools:TestAssertProblem",
     "assert_problem": "cultures.core.tests.test_testing_tools:TestAssertProblem",
     "logged_in": "cultures.core.tests.test_testing_tools:test_logged_in_gives_the_users_session",
+    "Raced": "cultures.core.tests.test_testing_tools:TestRace",
+    "acting_as": (
+        "cultures.core.tests.test_testing_tools:test_acting_as_enters_the_users_own_audit_context"
+    ),
+    "race": "cultures.core.tests.test_testing_tools:TestRace",
     "run_before": (
         "cultures.core.tests.test_testing_tools:"
         "test_run_before_runs_the_competitor_once_before_the_first_call"

@@ -1,20 +1,20 @@
 """Two placements into one position: exactly one wins.
 
-The thread race runs two real transactions through the service at once: the lab lock makes
-the second wait and then see the first's placement. The injected race puts a competing
-insert right before the service's own, past every lock, so the partial unique index alone
-decides, and the service turns its violation into the same answer.
+The thread race runs two real transactions through the service (core.testing.race): while the
+first holds the lab, the vial and the box, the second stands at the lab lock and then sees the
+first's placement. Without the lab lock it would stand at the box's row instead. The injected
+race puts a competing insert right before the service's own, past every lock, so the partial
+unique index alone decides, and the service turns its violation into the same answer.
 """
 
-import threading
+from collections.abc import Callable
 
 import pytest
-from django.db import connection
 from django.utils import timezone
 
-from cultures.audit.context import AuditContext, audit_context
-from cultures.audit.models import AuditEvent, Channel
-from cultures.core.testing import run_before
+from cultures.audit.context import AuditContext
+from cultures.audit.models import AuditEvent
+from cultures.core.testing import Raced, acting_as, race, run_before
 from cultures.labs.access import access_for
 from cultures.lineage import services
 from cultures.lineage.models import Passage, Vial, VialPlacement
@@ -32,29 +32,18 @@ def test_two_placements_into_one_position_one_wins(
     technician: User, curator: User, passage0: Passage, make_batch: MakeBatch, tree: Tree
 ) -> None:
     first, second = vials_of(make_batch(passage0, vial_count=2))
-    barrier = threading.Barrier(2)
-    outcomes: dict[str, str] = {}
 
-    def place(name: str, actor: User, vial: Vial) -> None:
-        try:
-            with audit_context(channel=Channel.API, actor=actor, request_id=f"req-{name}"):
-                barrier.wait(timeout=5)
-                services.vial_place(access=access_for(actor), vial=vial, box=tree.box, row=3, col=3)
-            outcomes[name] = "placed"
-        except services.PositionTaken:
-            outcomes[name] = "taken"
-        finally:
-            connection.close()
+    def place(actor: User, vial: Vial) -> Callable[[], object]:
+        access = access_for(actor)
+        return acting_as(
+            actor,
+            lambda: services.vial_place(access=access, vial=vial, box=tree.box, row=3, col=3),
+        )
 
-    threads = [
-        threading.Thread(target=place, args=("a", technician, first)),
-        threading.Thread(target=place, args=("b", curator, second)),
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert sorted(outcomes.values()) == ["placed", "taken"]
+    raced = race(
+        place(technician, first), place(curator, second), pause=(services.vials, "_locked_box")
+    )
+    assert raced == Raced(("done", "position_taken"), waited_on="labs_lab")
     (placement,) = VialPlacement.objects.filter(box=tree.box, row=3, col=3)
     assert placement.removed_at is None
     assert AuditEvent.objects.filter(event_type="vial_placed").count() == 1
