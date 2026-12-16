@@ -1570,14 +1570,16 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 ### Shipment and its documents
 
-#### R-SHIP-01 A regulated request ships in two steps by two people, and the confirmer is neither the approver nor the preparer
+#### R-SHIP-01 A regulated request ships in two steps by two people, and the confirmer is neither the preparer nor anyone who approved it, also at a second approval
 
 - Kind: own control
 - Source: ADR 0009, amendments 2026-10-20 and 2026-10-22. WHO Laboratory biosecurity guidance
   (2024), 7.3.3: "the involvement of two persons in critical steps in the shipping process" (a
   guidance, not a law).
-- Code: `backend/cultures/distribution/services/two_person.py::request_prepare_shipment`, `backend/cultures/distribution/services/two_person.py::request_confirm_shipment`, `backend/cultures/distribution/services/errors.py::ConfirmOwnApproval`, `backend/cultures/distribution/services/errors.py::ConfirmOwnPreparation`, `backend/cultures/distribution/migrations/0008_preparation_audit_and_guards.py::"distribution_shipment_guard"`
-- Tests: `backend/cultures/distribution/tests/test_two_person.py::test_the_approver_does_not_confirm`, `backend/cultures/distribution/tests/test_two_person.py::test_the_preparer_does_not_confirm`, `backend/cultures/distribution/tests/test_two_person.py::test_a_regulated_request_is_not_shipped_in_one_step`, `backend/cultures/distribution/tests/test_two_person.py::test_the_table_refuses_a_confirmation_by_the_preparer_or_the_approver`, `backend/cultures/distribution/tests/test_two_person.py::test_the_table_refuses_a_regulated_shipment_without_a_preparation`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_one_step_shipment_exactly_when_python_calls_the_strain_regulated`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_confirmation_that_changes_any_package_field`
+- Code: `backend/cultures/distribution/services/two_person.py::request_prepare_shipment`, `backend/cultures/distribution/services/two_person.py::request_confirm_shipment`, `backend/cultures/distribution/services/errors.py::ConfirmOwnApproval`, `backend/cultures/distribution/services/errors.py::ConfirmOwnPreparation`, `backend/cultures/distribution/migrations/0008_preparation_audit_and_guards.py::"distribution_shipment_guard"`, `backend/cultures/distribution/migrations/0025_reapprover_never_confirms.py::"nobody confirms the shipment of their own approval"`
+- Tests: `backend/cultures/distribution/tests/test_two_person.py::test_the_approver_does_not_confirm`, `backend/cultures/distribution/tests/test_two_person.py::test_the_preparer_does_not_confirm`, `backend/cultures/distribution/tests/test_two_person.py::test_a_regulated_request_is_not_shipped_in_one_step`, `backend/cultures/distribution/tests/test_two_person.py::test_the_table_refuses_a_confirmation_by_the_preparer_or_the_approver`, `backend/cultures/distribution/tests/test_two_person.py::test_the_table_refuses_a_regulated_shipment_without_a_preparation`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_one_step_shipment_exactly_when_python_calls_the_strain_regulated`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_confirmation_that_changes_any_package_field`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_confirmer_exactly_when_the_service_does`, `backend/cultures/distribution/tests/test_shipment_guard_parity.py::test_a_role_on_another_request_or_a_withdrawn_preparation_shuts_nobody_out`
+- Limits: the database refuses who approved the request a second time since distribution 0025
+  (#417, ADR 0010); a shipment written before that migration is not read again.
 
 #### R-SHIP-02 A shipment is exempt, UN 3373 or, for a GMO line, UN 3245, never Category A
 

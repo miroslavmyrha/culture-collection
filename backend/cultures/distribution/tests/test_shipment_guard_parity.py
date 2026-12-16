@@ -1,11 +1,13 @@
 """The shipment guards restate Python rules by hand (ADR 0010, #125): which strain is regulated
 (regulating_restrictions()), which package facts a confirmation repeats from its preparation
-(PACKAGE_FIELDS) and which transport class a GMO line may travel under (_check_gmo). These
-tests are built from the Python side and ask the service and the table the same question, so a
-change on one side that the other does not follow fails here, in either direction."""
+(PACKAGE_FIELDS), who may not confirm (request_confirm_shipment, #417) and which transport class
+a GMO line may travel under (_check_gmo). These tests are built from the Python side and ask the
+service and the table the same question, so a change on one side that the other does not follow
+fails here, in either direction."""
 
 from collections.abc import Callable
 from decimal import Decimal
+from itertools import combinations
 from typing import Any
 from unittest import mock
 
@@ -34,9 +36,10 @@ from cultures.distribution.models import (
 )
 from cultures.distribution.services.shipment import _check_gmo
 from cultures.labs.access import access_for
+from cultures.strains import services as strains
 from cultures.strains.models import Pathogenicity, Strain, StrainRestriction
 from cultures.strains.selectors import regulating_restrictions
-from cultures.strains.tests.conftest import end_restriction
+from cultures.strains.tests.conftest import DUAL_USE, end_restriction
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
@@ -47,10 +50,14 @@ from .support import (
     add_permit,
     approve,
     as_actor,
+    confirm,
     open_preparation,
+    prepare,
     shipment_input,
     submit,
+    withdraw,
 )
+from .test_approve_again import approve_again
 from .test_two_person import confirmation_row
 
 pytestmark = pytest.mark.django_db
@@ -285,6 +292,90 @@ def test_an_unchanged_confirmation_is_taken(
     assert not refused_by_the_table(
         NOT_AS_PREPARED, lambda: confirmation_row(request, preparation, shipped_by=manager)
     )
+
+
+# Who confirms: every set of the roles that shut a person out, held by the confirmer (#417).
+
+ROLES = ("approver", "first re-approver", "last re-approver", "preparer")
+HELD = [held for n in range(len(ROLES) + 1) for held in combinations(ROLES, n)]
+CONFIRMER_REFUSED = (
+    "nobody confirms their own preparation",
+    "nobody confirms the shipment of their own approval",
+)
+MakePrepared = Callable[[dict[str, User]], DistributionRequest]
+
+
+@pytest.fixture
+def prepared_by_roles(
+    *, curator: User, lab: Any, requester: Any, supply: Supply, mockia: Taxon
+) -> MakePrepared:
+    """A request awaiting confirmation, each step made by the person of its role, through the
+    services. Both lines are restricted only after the approval, one after the other, so each
+    brings a finding of its own and the approver decided none: the approval and the two
+    decisions are told apart."""
+
+    def make(people: dict[str, User]) -> DistributionRequest:
+        lines = [supply(mockia), supply(mockia)]
+        request = submit(curator, lab, requester, [(strain, 1) for strain in lines])
+        accept_mtas(curator, request)
+        approve(people["approver"], request)
+        for strain, role in zip(lines, ("first re-approver", "last re-approver"), strict=True):
+            with as_actor(curator):
+                strains.strain_restriction_add(
+                    access=access_for(curator),
+                    strain=strain,
+                    restriction=DUAL_USE,
+                    reason="Read in Annex I (invented example).",
+                )
+            approve_again(people[role], request)
+        return prepare(people["preparer"], request)
+
+    return make
+
+
+def refused_as_the_confirmer(confirmer: User, request: DistributionRequest) -> tuple[bool, bool]:
+    """(service, table): whether each refuses this person for who they are. Any other refusal
+    is a broken test and raises. Whatever was written is rolled back."""
+    preparation = open_preparation(request)
+    table = refused_by_the_table(
+        CONFIRMER_REFUSED, lambda: confirmation_row(request, preparation, shipped_by=confirmer)
+    )
+    try:
+        with transaction.atomic():
+            confirm(confirmer, request)
+            raise Kept
+    except (services.ConfirmOwnApproval, services.ConfirmOwnPreparation):
+        return True, table
+    except Kept:
+        return False, table
+    except IntegrityError as error:
+        # The service let the person through and the table stopped its write.
+        assert any(one in str(error) for one in CONFIRMER_REFUSED), error
+        return False, table
+
+
+@pytest.mark.rule("R-SHIP-01")
+@pytest.mark.parametrize("held", HELD, ids=[" and ".join(held) or "no role" for held in HELD])
+def test_the_table_refuses_a_confirmer_exactly_when_the_service_does(
+    *, held: tuple[str, ...], manager: User, approver: User, prepared_by_roles: MakePrepared
+) -> None:
+    # The manager confirms and holds the roles of the case; another manager holds the rest.
+    request = prepared_by_roles({role: manager if role in held else approver for role in ROLES})
+    service, table = refused_as_the_confirmer(manager, request)
+    assert service == table == bool(held), f"service refused={service}, table refused={table}"
+
+
+@pytest.mark.rule("R-SHIP-01")
+def test_a_role_on_another_request_or_a_withdrawn_preparation_shuts_nobody_out(
+    *, manager: User, approver: User, prepared_by_roles: MakePrepared
+) -> None:
+    """Both sides read the decisions of this request and its open preparation only."""
+    prepared_by_roles(dict.fromkeys(ROLES, manager))
+    request = prepared_by_roles(dict.fromkeys(ROLES, approver) | {"preparer": manager})
+    assert refused_as_the_confirmer(manager, request) == (True, True)
+    withdraw(manager, request)
+    prepare(approver, request)
+    assert refused_as_the_confirmer(manager, request) == (False, False)
 
 
 # The class a GMO line travels under (R-SHIP-02, R-SHIP-10): _check_gmo in the service and
