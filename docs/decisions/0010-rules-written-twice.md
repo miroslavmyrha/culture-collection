@@ -1,7 +1,8 @@
 # 0010 Rules written twice in Python and the database
 
-Date: 2026-10-25, brought up to date 2026-12-12, two drifts decided 2026-12-14
-Status: proposed (#122)
+Date: 2026-10-25, brought up to date 2026-12-12, two drifts decided 2026-12-14, a third
+2026-12-15
+Status: accepted 2026-12-15 (#122)
 Deciders: maintainer
 
 ## Context
@@ -25,7 +26,10 @@ border notices, destruction records and retention guards added more:
 | Examples or one side only | 49 | 41 |
 
 With #125 the shipment guards and the risk group range gain every-pair tests: 21 twins (15
-regulated) have one, and 45 (37 regulated) rest on examples or one side.
+regulated) have one, and 45 (37 regulated) rest on examples or one side. #401 adds a twin,
+the packing of UN 3245 (R-SHIP-04), held by examples. With it and #417 (who confirms a shipment)
+there are 72 twins (56 regulated): 22 (16 regulated) have an every-pair test and 45 (37 regulated)
+rest on examples or one side.
 
 Drift in one direction fails closed: Python allows something new, the database refuses, a test
 goes red. Drift in the other direction is the danger: Python is stricter, the database keeps the
@@ -34,8 +38,9 @@ The inventory found 9 places where the sides differ today, 8 of them with Python
 them: risk group 4 (refused by the service, allowed by the constraint), a list entry required for
 VRAT, RAT and quarantine pest restrictions (the database asks it of dual use only), VRAT list
 training (not in `labs_vrataccess_guard`), a re-approver confirming a shipment, and UN 3245 on a
-request with no GMO line (found by the parity test of #125). The last two are closed by the
-decision of 2026-12-14 below, which leaves 7 places, 6 of them with Python stricter.
+request with no GMO line (found by the parity test of #125). Risk group 4 and UN 3245 are closed
+by the decision of 2026-12-14 below, the re-approver by that of 2026-12-15. That leaves 6 places,
+5 of them with Python stricter.
 
 Nine more twins agree today only because two literals happen to match, with no test reading
 both: `NOT_IN_A_BOX`, `KEEPS_MATERIAL`, `DUAL_USE_ORGANISM`, `LIST_RESTRICTIONS`, `ISSUER_OF`,
@@ -103,15 +108,41 @@ Proof, as decision 4 asks: `strains/tests/test_models.py::test_the_table_refuses
 failures that marked the UN 3245 drift are gone. Each test fails when either side is loosened
 alone.
 
+## Decision of 2026-12-15: who confirms a shipment
+
+The maintainer accepted this ADR and decided the third drift the same way: the database refuses
+what Python refuses. The service refuses as the confirmer the approver, the preparer and whoever
+decided a finding of the request at a second approval (R-SHIP-01, #263). Distribution 0025
+rebuilds `distribution_shipment_guard`, which knew only the first two, so the table refuses all
+three (#417).
+
+The guard reads only the row being written, and a shipment never changes, so the migration fails
+on no existing row and no row is read again. This query lists the shipments a re-approver
+confirmed, which only a write past the services could have made. A person reads them, nothing
+rewrites them:
+
+```sql
+SELECT DISTINCT s.public_id, s.shipped_at
+FROM distribution_shipment s
+JOIN distribution_findingdecision d
+  ON d.request_id = s.request_id AND d.decided_by_id = s.shipped_by_id
+WHERE s.preparation_id IS NOT NULL;
+```
+
+Proof: `distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_confirmer_exactly_when_the_service_does`
+gives the confirmer every set of the roles (approver, first and last re-approver, preparer) and
+asks both sides. It fails when any of the three checks is loosened on either side.
+
 ## Follow-up, by risk
 
-One issue each. The first and the fifth are done in #125.
+One issue each. The first and the fifth are done in #125, the second in #417.
 
 1. Shipment guard (#125): "regulated" on a one-step shipment, the package facts and the GMO
    transport class, service against table. Found: UN 3245 with no GMO line passes the table.
    Closed there by distribution 0023 (decision of 2026-12-14).
 2. Two-person roles at confirmation (R-SHIP-01): approver, re-approver through a finding
-   decision, preparer. The re-approver is refused by Python only.
+   decision, preparer. Found: the re-approver was refused by Python only. Done in #417 with
+   distribution 0025 (decision of 2026-12-15).
 3. Shipment documents (R-SHIP-07): `REGISTERED` and `needs()` against
    `distribution_shipment_documented`, every restriction kind and ABS scope.
 4. A restriction's list entry (R-KIND-10, R-KIND-11): every kind against each kind of entry. The
@@ -129,7 +160,7 @@ One issue each. The first and the fifth are done in #125.
 
 - A rule change is one constant plus one migration, and a test fails until both are in.
 - The dangerous drift becomes a red test instead of a quiet gap, rule by rule as the follow-ups
-  land. Until then 41 regulated twins rest on example tests.
+  land. Until then 37 regulated twins rest on example tests (41 before #125).
 - More tests, each exhaustive over a small set: seconds per rule, not minutes.
 - The inventory is a document and can go stale. Revisit decision 7 when a twin is found missing
   from it.
