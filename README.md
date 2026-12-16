@@ -78,6 +78,7 @@ tools/install-hooks.sh   # once per clone: secrets + ./check.sh, commit message 
 ./check.sh               # secrets, static analysis (tools/semgrep), migrations, API contract, lint, types, tests
 ./check.sh e2e           # plus Playwright against the real API (backend running, seeded below)
 ./check.sh audit         # plus pip-audit and npm audit (network)
+./check.sh backend       # one part alone, or frontend: CI runs the two side by side
 ```
 
 The audit and the regulated services are mutation-tested every night (the Mutation workflow, one
