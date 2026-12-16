@@ -2,7 +2,6 @@
 may_store gate, kept after placement). The refusal names no box: a regulated strain's place
 stays masked. Lowering always fits."""
 
-import threading
 from collections.abc import Callable
 
 import pytest
@@ -12,7 +11,7 @@ from django.utils import timezone
 
 from cultures.audit.context import AuditContext, audit_context
 from cultures.audit.models import AuditEvent, Channel
-from cultures.core.testing import assert_problem, logged_in, run_before
+from cultures.core.testing import Raced, acting_as, assert_problem, logged_in, race, run_before
 from cultures.labs.access import access_for
 from cultures.labs.tests.test_lock_invariant import first, locks
 from cultures.lineage import services as lineage
@@ -211,8 +210,10 @@ def test_a_placement_written_just_before_the_box_read_is_seen(
 
 @pytest.mark.slow
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("raised_first", [True, False])
 def test_a_raise_and_a_placement_at_once_never_both_win(
     *,
+    raised_first: bool,
     curator: User,
     technician: User,
     strain: Strain,
@@ -220,43 +221,27 @@ def test_a_raise_and_a_placement_at_once_never_both_win(
     make_batch: MakeBatch,
     boxes: tuple[StorageUnit, StorageUnit],
 ) -> None:
+    """Whichever comes first stops past its check, the other stands at the lab lock and is then
+    refused. Without the lab lock a raise beside a placement that came first passes too and the
+    box holds a group above its cap; a placement beside a raise that came first ends in a
+    deadlock."""
     vial = vials_of(make_batch(passage0, vial_count=1))[0]
-    barrier = threading.Barrier(2)
-    outcomes: dict[str, str] = {}
-
-    def raise_group() -> None:
-        try:
-            with audit_context(channel=Channel.API, actor=curator, request_id="req-a"):
-                barrier.wait(timeout=5)
-                set_group(curator, strain, 2)
-            outcomes["raise"] = "done"
-        except strains.RiskGroupAboveBoxCap:
-            outcomes["raise"] = "refused"
-        finally:
-            connection.close()
-
-    def place() -> None:
-        try:
-            with audit_context(channel=Channel.API, actor=technician, request_id="req-b"):
-                barrier.wait(timeout=5)
-                lineage.vial_place(
-                    access=access_for(technician), vial=vial, box=boxes[1], row=1, col=1
-                )
-            outcomes["place"] = "done"
-        except lineage.InvalidVial:
-            outcomes["place"] = "refused"
-        finally:
-            connection.close()
-
-    threads = [threading.Thread(target=raise_group), threading.Thread(target=place)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert sorted(outcomes.values()) == ["done", "refused"], outcomes
-    group = Strain.objects.get(pk=strain.pk).risk_group
-    placed = VialPlacement.objects.filter(vial=vial, box=boxes[1], removed_at__isnull=True)
-    assert (group == 2) != placed.exists()
+    access = access_for(technician)
+    raised = acting_as(curator, lambda: set_group(curator, strain, 2))
+    placed = acting_as(
+        technician,
+        lambda: lineage.vial_place(access=access, vial=vial, box=boxes[1], row=1, col=1),
+    )
+    if raised_first:
+        raced = race(raised, placed, pause=(strains.risk_group, "_check_boxes_hold"))
+        refusal = "risk_group_above_cap"
+    else:
+        raced = race(placed, raised, pause=(lineage.vials, "_check_may_store"))
+        refusal = "risk_group_above_box_cap"
+    assert raced == Raced(("done", refusal), waited_on="labs_lab")
+    assert Strain.objects.get(pk=strain.pk).risk_group == (2 if raised_first else 1)
+    in_the_box = VialPlacement.objects.filter(vial=vial, box=boxes[1], removed_at__isnull=True)
+    assert in_the_box.exists() != raised_first
 
 
 @pytest.mark.rule("R-RISK-04")

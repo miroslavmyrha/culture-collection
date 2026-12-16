@@ -1,14 +1,17 @@
 """Reservations, request numbers, shipments and their confirmations under concurrency.
 
-Two approvals of requests for the same few vials run as real transactions at once: the lab
-lock makes the second wait and then see what the first reserved, so it is blocked, never given
-a vial twice. A vial another transaction holds is skipped, not waited for
+The thread races run real transactions (core.testing.race): the first call stops past its checks,
+the second stands at the lab lock and then decides on what the first committed. Behind the lab
+lock stand the rows of the request, its strains and the counter, so without it `waited_on` names
+the next lock. Two approvals of requests for the same few vials: the second is blocked, never
+given a vial twice. A vial another transaction holds is skipped, not waited for
 (select_for_update(skip_locked=True)). The injected races put a competing write right before
 the service's own, past every lock, so the partial unique index and the counter's unique
 constraint alone decide, and the service turns their violation into a conflict.
 """
 
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -18,7 +21,7 @@ from django.utils import timezone
 from cultures.audit.context import audit_context
 from cultures.audit.models import AuditEvent, Channel
 from cultures.biosafety.policy import permit_today
-from cultures.core.testing import run_before
+from cultures.core.testing import Raced, acting_as, race, run_before
 from cultures.distribution import services
 from cultures.distribution.models import (
     DistributionRequest,
@@ -45,6 +48,8 @@ from .support import (
 
 pytestmark = pytest.mark.django_db
 
+Call = Callable[[], object]
+
 
 @pytest.fixture
 def two_requests(
@@ -63,29 +68,17 @@ def two_requests(
 def test_two_approvals_of_the_same_vials_one_wins(
     curator: User, manager: User, two_requests: list[DistributionRequest]
 ) -> None:
-    barrier = threading.Barrier(2)
-    outcomes: dict[str, str] = {}
+    def approval(actor: User, request: DistributionRequest) -> Call:
+        return acting_as(
+            actor, lambda: services.request_approve(access=access_for(actor), request=request)
+        )
 
-    def run(name: str, actor: User, request: DistributionRequest) -> None:
-        try:
-            with audit_context(channel=Channel.API, actor=actor, request_id=f"req-{name}"):
-                barrier.wait(timeout=5)
-                services.request_approve(access=access_for(actor), request=request)
-            outcomes[name] = "approved"
-        except (services.RequestBlocked, services.NotEnoughVials):
-            outcomes[name] = "short"
-        finally:
-            connection.close()
-
-    threads = [
-        threading.Thread(target=run, args=("a", curator, two_requests[0])),
-        threading.Thread(target=run, args=("b", manager, two_requests[1])),
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert sorted(outcomes.values()) == ["approved", "short"]
+    raced = race(
+        approval(curator, two_requests[0]),
+        approval(manager, two_requests[1]),
+        pause=(services.decisions, "_chosen_vials"),
+    )
+    assert raced == Raced(("done", "request_blocked"), waited_on="labs_lab")
     assert VialReservation.objects.count() == 2
     assert Vial.objects.filter(status="reserved").count() == 2
     assert AuditEvent.objects.filter(event_type="request_approved").count() == 1
@@ -177,31 +170,25 @@ def test_a_number_taken_at_the_same_moment_is_a_conflict(
 @pytest.mark.slow
 @pytest.mark.django_db(transaction=True)
 def test_two_requests_entered_at_once_get_two_numbers(
-    curator: User, manager: User, lab: Lab, requester: Any, supply: Supply
+    curator: User, manager: User, lab: Lab, make_requester: Any, supply: Supply
 ) -> None:
-    strain = supply()
-    barrier = threading.Barrier(2)
-    numbers: list[int] = []
+    """The second has another strain and another requester, so the lab is all they share."""
+    strains = supply(), supply()
+    requesters = make_requester(), make_requester()
 
-    def run(name: str, actor: User) -> None:
-        try:
-            with audit_context(channel=Channel.API, actor=actor, request_id=f"req-{name}"):
-                barrier.wait(timeout=5)
-                created = services.request_submit(
-                    access=access_for(actor), lab=lab, data=new_request(requester, [(strain, 1)])
-                )
-            numbers.append(created.number)
-        finally:
-            connection.close()
+    def entry(actor: User, i: int) -> Call:
+        return acting_as(
+            actor,
+            lambda: services.request_submit(
+                access=access_for(actor),
+                lab=lab,
+                data=new_request(requesters[i], [(strains[i], 1)]),
+            ),
+        )
 
-    threads = [
-        threading.Thread(target=run, args=(n, a)) for n, a in (("a", curator), ("b", manager))
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert sorted(numbers) == [1, 2]
+    raced = race(entry(curator, 0), entry(manager, 1), pause=(services.requests, "_next_number"))
+    assert raced == Raced(("done", "done"), waited_on="labs_lab")
+    assert sorted(DistributionRequest.objects.values_list("number", flat=True)) == [1, 2]
 
 
 @pytest.mark.slow
@@ -216,31 +203,17 @@ def test_two_shipments_of_one_request_one_ships(
         request = submit(curator, lab, requester, [(strain, 2)])
         accept_mtas(curator, request)
         approve(curator, request)
-    barrier = threading.Barrier(2)
-    outcomes: dict[str, str] = {}
 
-    def run(name: str, actor: User) -> None:
-        try:
-            with audit_context(channel=Channel.API, actor=actor, request_id=f"req-{name}"):
-                barrier.wait(timeout=5)
-                services.request_ship(
-                    access=access_for(actor), request=request, data=shipment_input()
-                )
-            outcomes[name] = "shipped"
-        except services.WrongState:
-            outcomes[name] = "state"
-        finally:
-            connection.close()
+    def shipping(actor: User) -> Call:
+        return acting_as(
+            actor,
+            lambda: services.request_ship(
+                access=access_for(actor), request=request, data=shipment_input()
+            ),
+        )
 
-    threads = [
-        threading.Thread(target=run, args=("a", curator)),
-        threading.Thread(target=run, args=("b", manager)),
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert sorted(outcomes.values()) == ["shipped", "state"]
+    raced = race(shipping(curator), shipping(manager), pause=(services.shipment, "_gates_today"))
+    assert raced == Raced(("done", "request_state"), waited_on="labs_lab")
     assert Shipment.objects.count() == 1
     assert ShipmentVial.objects.count() == 2
     assert Vial.objects.filter(status="distributed").count() == 2
@@ -257,31 +230,19 @@ def test_two_confirmations_of_one_preparation_one_ships(
     shipment, each vial distributed once, one event."""
     request = regulated(2, prepared_by=approver)
     preparation = request.preparations.get().public_id
-    barrier = threading.Barrier(2)
-    outcomes: dict[str, str] = {}
 
-    def run(name: str, actor: User) -> None:
-        try:
-            with audit_context(channel=Channel.API, actor=actor, request_id=f"req-{name}"):
-                barrier.wait(timeout=5)
-                services.request_confirm_shipment(
-                    access=access_for(actor), request=request, preparation=preparation
-                )
-            outcomes[name] = "shipped"
-        except services.WrongState:
-            outcomes[name] = "state"
-        finally:
-            connection.close()
+    def confirmation(actor: User) -> Call:
+        return acting_as(
+            actor,
+            lambda: services.request_confirm_shipment(
+                access=access_for(actor), request=request, preparation=preparation
+            ),
+        )
 
-    threads = [
-        threading.Thread(target=run, args=("a", curator)),
-        threading.Thread(target=run, args=("b", manager)),
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert sorted(outcomes.values()) == ["shipped", "state"]
+    raced = race(
+        confirmation(curator), confirmation(manager), pause=(services.two_person, "_gates_today")
+    )
+    assert raced == Raced(("done", "request_state"), waited_on="labs_lab")
     assert Shipment.objects.filter(request=request).count() == 1
     assert ShipmentVial.objects.filter(shipment__request=request).count() == 2
     assert Vial.objects.filter(status="distributed").count() == 2
