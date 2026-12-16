@@ -23,10 +23,12 @@ env:
   GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
 jobs:
+  # ./check.sh in two jobs side by side (#416): `check` runs its backend part, `frontend` the rest.
+  # check.sh fails when a part is missing here.
   check:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
-    # Measured 2026-11-19: 19 to 26 min; a slow runner took half as long again for the backend tests and hit the old 30 (#280).
+    # Measured 2026-12-16 in one job with the frontend: 26 of its 36 min, 33 on a slow runner.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +42,24 @@ jobs:
         run: >-
           docker run --rm -v "$PWD:/repo" -w /repo "$GITLEAKS_IMAGE"
           git --no-banner --redact --log-opts="$BASE..HEAD" .
+
+      - name: ./check.sh backend
+        # A JUnit report for the summary below (#42); check.sh passes PYTEST_ADDOPTS on.
+        env:
+          PYTEST_ADDOPTS: --junitxml=/app/.reports/pytest.xml
+        run: ./check.sh backend
+
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        run: python3 backend/tools/junit_summary.py backend/.reports/pytest.xml >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    # Measured 2026-12-16 in one job with the backend: its checks 5 min, Playwright 4.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -74,16 +94,15 @@ jobs:
           # The same seed as locally, written by the runtime role through the services.
           docker compose exec -T -e E2E_PASSWORD="$password" backend python manage.py seed_e2e
 
-      - name: ./check.sh e2e
-        # JUnit reports for the summary below (#42); check.sh passes PYTEST_ADDOPTS on.
+      - name: ./check.sh frontend e2e
+        # A JUnit report for the summary below (#42).
         env:
-          PYTEST_ADDOPTS: --junitxml=/app/.reports/pytest.xml
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: junit.xml
-        run: ./check.sh e2e
+        run: ./check.sh frontend e2e
 
       - name: Test summary
         if: ${{ !cancelled() }}
-        run: python3 backend/tools/junit_summary.py backend/.reports/pytest.xml frontend/junit.xml >> "$GITHUB_STEP_SUMMARY"
+        run: python3 backend/tools/junit_summary.py frontend/junit.xml >> "$GITHUB_STEP_SUMMARY"
 
       - name: Playwright traces
         if: failure()
@@ -210,12 +229,14 @@ jobs:
   per-commit:
     needs: commits
     runs-on: ubuntu-24.04
-    # Measured 2026-11-19: 16 to 18 min per commit, half as long again on a slow runner (#280).
+    # The backend part takes as long as the check job's: 26 min on 2026-12-16, 33 on a slow runner.
     timeout-minutes: 40
     strategy:
       fail-fast: false # every commit reports, so one red commit does not hide the next
       matrix:
         commit: ${{ fromJSON(needs.commits.outputs.list) }}
+        # Every part of check.sh, which checks this line (#416).
+        part: [backend, frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -226,14 +247,12 @@ jobs:
           node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # In both parts: a commit from before the parts runs the whole check whatever its argument.
       - name: Frontend dependencies
         working-directory: frontend
         run: npm ci
-      - name: ./check.sh on ${{ matrix.commit }}
-        run: |
-          APP_UID=$(id -u)
-          export APP_UID
-          ./check.sh
+      - name: ./check.sh ${{ matrix.part }} on ${{ matrix.commit }}
+        run: ./check.sh ${{ matrix.part }}
 
   changelog:
     # Dependabot's base image and package updates write no line: the release notes list them

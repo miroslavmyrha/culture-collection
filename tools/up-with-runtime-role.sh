@@ -4,7 +4,7 @@
 #   2. the login passwords are set through psql variables, never on a command line;
 #   3. migrate and createcachetable run as the migration role, with a lock timeout;
 #   4. the API runs as the runtime role, and /readyz must confirm it owns nothing.
-# CI runs this before ./check.sh e2e, so the e2e suite runs against the restricted role.
+# CI runs this before ./check.sh frontend e2e, so the e2e suite runs against the restricted role.
 # Development may keep `docker compose up -d` (the API as the owner). Running this
 # again is safe. Afterwards `docker compose up -d backend` goes back to the owner.
 #
