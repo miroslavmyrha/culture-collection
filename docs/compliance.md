@@ -1686,11 +1686,12 @@ listed here so that the test can tell them from a regulated gate without a rule.
 - Quote: „Držitel povolení je povinen průběžně vést evidenci o nakládání s vysoce rizikovými biologickými agens nebo toxiny a na požádání je předložit Úřadu.“
 - English: The permit holder must keep a continuous register of the handling of highly risky
   agents or toxins and show it to the Office on request.
-- Code: `backend/cultures/distribution/documents.py::register_entry`, `backend/cultures/distribution/documents.py::REGISTERED`, `backend/cultures/distribution/migrations/0010_shipment_document_audit_and_guards.py::"distribution_shipment_documented"`
-- Tests: `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_and_handover_protocol_for_a_vrat_line`, `backend/cultures/distribution/tests/test_documents.py::test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none`, `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_without_a_known_seat_says_so_and_never_prints_the_delivery_address`, `backend/cultures/distribution/tests/test_documents.py::test_at_commit_a_shipment_without_its_documents_is_refused`
+- Code: `backend/cultures/distribution/documents.py::register_entry`, `backend/cultures/distribution/documents.py::REGISTERED`, `backend/cultures/distribution/documents.py::needs`, `backend/cultures/distribution/migrations/0010_shipment_document_audit_and_guards.py::"distribution_shipment_documented"`
+- Tests: `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_and_handover_protocol_for_a_vrat_line`, `backend/cultures/distribution/tests/test_documents.py::test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none`, `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_without_a_known_seat_says_so_and_never_prints_the_delivery_address`, `backend/cultures/distribution/tests/test_documents.py::test_at_commit_a_shipment_without_its_documents_is_refused`, `backend/cultures/distribution/tests/test_shipment_documents_parity.py::test_the_table_asks_for_a_document_exactly_when_python_does`, `backend/cultures/distribution/tests/test_shipment_documents_parity.py::test_each_line_needs_its_own_documents_on_both_sides`, `backend/cultures/distribution/tests/test_shipment_documents_parity.py::test_both_sides_read_the_terms_the_line_was_pinned_to`
 - Limits: since #171 the register line of the shipment is the app's own (R-REG-01, its stock per
   agent); this entry stays the handover protocol both sides sign. The unit "vials" is not on
-  SÚJB's list of units (Q-SUJB-2).
+  SÚJB's list of units (Q-SUJB-2). The database asks for the same documents as the service
+  (#418, ADR 0010), but it holds only that the entry exists, not what it says.
 
 #### R-SHIP-08 A shipment document is rendered once, stored with its SHA-256, and never changed or deleted
 

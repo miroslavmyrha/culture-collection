@@ -1,6 +1,6 @@
 # Rules written twice
 
-This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`.
+This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found.
 
 The rows come from four sources:
 
@@ -43,6 +43,14 @@ With #401 (a new twin, the packing of UN 3245) and #417 (who confirms a shipment
 - Examples or one side only: 45, of which 37 regulated.
 - Drift: 6 places. In 5 of them Python is stricter than the database.
 
+With #418 (a parity test for the shipment documents, no migration):
+
+- Twins: 72.
+- Regulated: 56.
+- Every-pair parity: 23, of which 17 regulated.
+- Examples or one side only: 44, of which 36 regulated.
+- Drift: 6 places. In 5 of them Python is stricter than the database.
+
 ## Twins
 
 Regulated rules come first, ordered by risk: shipment, distribution, lineage and destruction, strains, permits, access. The rest follow.
@@ -52,7 +60,7 @@ Regulated rules come first, ordered by risk: shipment, distribution, lineage and
 | R-SHIP-01 | Two people ship a regulated request, the confirmer is neither preparer, approver nor re-approver | `distribution/services/two_person.py:147 request_confirm_shipment` | distribution 0018 `distribution_shipment_guard` (body 0016); with #417 distribution 0025 | yes | examples: `distribution/tests/test_two_person.py::test_the_table_refuses_a_confirmation_by_the_preparer_or_the_approver`; every-pair with #417: `distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_confirmer_exactly_when_the_service_does` |
 | `regulated-in-shipment` | Regulated means an active restriction | `strains/selectors.py:47 regulating_restrictions` | distribution 0018 `distribution_shipment_guard` (`ended_at IS NULL`, 0016:158) | yes | examples: `distribution/tests/test_two_person.py::test_the_table_refuses_a_regulated_shipment_without_a_preparation`; every-pair with #125: `distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_one_step_shipment_exactly_when_python_calls_the_strain_regulated` |
 | `package-fields` | A confirmation repeats the preparation's package facts | `distribution/models.py:811 PACKAGE_FIELDS` | distribution 0018 `distribution_shipment_guard` (column list 0016:172) | yes | examples: `distribution/tests/test_two_person.py::test_the_table_refuses_a_confirmation_that_differs_from_the_preparation`; every-pair with #125: `distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_confirmation_that_changes_any_package_field` |
-| R-SHIP-07 | Documents a shipment needs (`REGISTERED`) | `distribution/documents.py:89 REGISTERED` | distribution 0010 `distribution_shipment_documented`, `distribution_shipmentdocument_guard` | yes | examples: `distribution/tests/test_documents.py::test_at_commit_a_shipment_without_its_documents_is_refused` |
+| R-SHIP-07 | Documents a shipment needs (`REGISTERED`) | `distribution/documents.py:89 REGISTERED`, `:153 needs` | distribution 0010 `distribution_shipment_documented`, `distribution_shipmentdocument_guard` | yes | examples: `distribution/tests/test_documents.py::test_at_commit_a_shipment_without_its_documents_is_refused`; every-pair with #418: `distribution/tests/test_shipment_documents_parity.py::test_the_table_asks_for_a_document_exactly_when_python_does` |
 | R-SHIP-10 | Transport class a GMO package's records force | `distribution/policy.py:667 recorded_transport_class` | distribution 0016 `distribution_recorded_transport_class` | yes | every-pair: `distribution/tests/test_shipment.py::test_the_service_and_the_trigger_read_the_same_class_from_the_records` |
 | R-SHIP-02 | A GMO line is never exempt, UN 3245 is for a GMO line only | `distribution/services/shipment.py:231 _check_gmo` | distribution 0016 `distribution_check_gmo_class`; with #125 distribution 0023 | yes | examples: `distribution/tests/test_shipment.py::test_the_table_refuses_a_gmo_package_the_records_do_not_allow`; every-pair with #125: `distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses_a_gmo_class_exactly_when_the_service_does` |
 | R-SHIP-04 | UN 3245 is packed to P904, and nothing else is (#401) | `distribution/services/shipment.py:74 _checked_class` | distribution 0024 `distribution_shipment_un3245_in_p904`, `distribution_shipmentpreparation_un3245_in_p904` | yes | examples: `distribution/tests/test_shipment.py::test_un_3245_is_packed_to_p904_and_to_nothing_else`, `::test_p904_is_refused_for_any_class_but_un_3245`, `::test_the_table_refuses_un_3245_off_p904`, `::test_the_table_refuses_p904_off_un_3245` |
@@ -135,7 +143,7 @@ The sides differ today. "Python stricter" is the dangerous direction: a write ou
 - **Python stricter, witness workplace:** `lineage/services/destructions.py:332` wants the witness on the list of the vials' workplace. `lineage_destructionrecord_guard` (0023:79-90) takes any workplace of the lab, as its docstring says.
 - **Python stricter, destruction permit:** `lineage/services/destructions.py:254` takes the permit in force that day, or else the latest one. The guard (0023:102-105) takes any earlier quarantine permit with the same method.
 - **Python stricter by design, permit method:** `biosafety/services.py:263` requires a destruction method. The constraint accepts an empty method for rows recorded before #160 (`biosafety/models.py:104`).
-- **Agree today, held by literals:** `NOT_IN_A_BOX`, `KEEPS_MATERIAL`, `DUAL_USE_ORGANISM`, `LIST_RESTRICTIONS`, `ISSUER_OF`, `REGISTERED`, the `UNDECIDED` deposit statuses and the retention column lists are copied as SQL literals. No test reads the constant.
+- **Agree today, held by literals:** `NOT_IN_A_BOX`, `KEEPS_MATERIAL`, `DUAL_USE_ORGANISM`, `LIST_RESTRICTIONS`, `ISSUER_OF`, `REGISTERED`, the `UNDECIDED` deposit statuses and the retention column lists are copied as SQL literals. No test reads the constant, except `REGISTERED`, which the parity test of #418 reads through `needs()`.
 - **Closed by the decision of 2026-12-14 (ADR 0010), in #125:** strains 0022 replaces the CHECK with `strains_strain_risk_group_1_to_3`. The proposal constraint keeps 4, because the guard of strains 0018 holds a proposal's starting group to the strain's own. Distribution 0023 rebuilds `distribution_check_gmo_class` so that both shipment guards refuse UN 3245 when no line is a GMO. Both have every-pair tests, and each test fails when either side is loosened.
 - **Closed by the decision of 2026-12-15 (ADR 0010), in #417:** distribution 0025 rebuilds `distribution_shipment_guard`, which refuses as the confirmer whoever decided a finding of the request, beside the approver and the preparer. The every-pair test holds every set of these roles, and it fails when any of the three checks is loosened on either side.
 - **Stale comments:** `lineage/models.py:341` says the placement trigger is in migration 0005, but it is in 0004. The audit 0059 reason list equals `reason_required_codes()` today (57 codes). Nothing compares the live constraint with the function.
