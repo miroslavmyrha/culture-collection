@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- `./check.sh audit` runs only pip-audit and npm audit, and the nightly CI run has them in a job of their own beside the tests: on 2026-12-13 and 2026-12-14 the tests before them ran into the limit, so nothing was audited (#427).
 - CI runs `./check.sh` in two parts side by side, the backend in the `check` job and the frontend with Playwright in a new `frontend` job, and the same for every commit of a pull request; `check.sh` fails when a part is missing in the workflow, and without arguments runs the whole check as before (#416).
 - The database now refuses a shipment confirmed by someone who approved the request a second time, as the service does, also for a write past the services; a parity test asks both sides for every set of the approver, re-approver and preparer roles. ADR 0010 is accepted (R-SHIP-01, #417).
 - ADR 0010 decides which side holds each rule written both in Python and in the database, how the other follows, and which parity test proves they agree, regulated material first; the rules are listed in docs/rules-written-twice.md. It records the decision of 2026-12-14 that the database refuses risk group 4 and UN 3245 with no GMO line, as Python does (#122).
