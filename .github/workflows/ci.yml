@@ -42,6 +42,13 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo "$GITLEAKS_IMAGE"
           git --no-banner --redact --log-opts="$BASE..HEAD" .
 
+      - name: Test escapes the pull request approved
+        # What test-escapes.json gained against the base (#432), for the reviewer to read.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 backend/tools/escapes.py check --base-ref "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: ./check.sh backend
         # A JUnit report for the summary below (#42); check.sh passes PYTEST_ADDOPTS on.
         env:

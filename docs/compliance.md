@@ -2228,6 +2228,55 @@ yet.
 - The audit hash chain with a daily qualified timestamp (ADR 0009, Tamper evidence): #175.
 - A second factor on every account (ADR 0009, Second factor): #176.
 
+## Trusted, not checked here
+
+The rules above hold if these parts do what they are documented to do. This project does not
+test them, it pins them: the versions are the ones locked in `backend/uv.lock` and
+`frontend/package-lock.json` and the image digests in `compose.yaml`, `deploy/compose.yaml` and
+the Dockerfiles. No version is written here, so none goes stale.
+
+- PostgreSQL runs the triggers, constraints and grants as written. Many rules hold in the
+  database only, or in the database and in Python, see `docs/rules-written-twice.md`.
+- Django, Django REST framework and psycopg apply transactions, locks and permissions as
+  documented.
+- The roles of ADR 0005: the app connects as `cultures_app`, which owns nothing. The migration
+  role is as privileged as the owner, and a privileged role can switch triggers off
+  (`DISABLE TRIGGER`, `session_replication_role = replica`) or drop them. Who holds those
+  roles is a matter of the hosting, not of the app (ADR 0009, hosting requirements).
+- The official lists and legal texts: `backend/tools/fetch_regulatory_lists.py` copies them from
+  e-Sbírka, the EU publication office and the ministry, by hand. The manifest proves a file is
+  the one the fetch wrote, not that the source says it (#187). Their consolidated versions are
+  named at the top of this document.
+- The browser shows what the server sends. The server decides every rule here, so a changed
+  screen can hide an action, never allow one.
+- The TLS proxy, its certificate and the host's disk encryption (`deploy/`, `docs/runbook.md`).
+
+## Assumptions nothing checks at run time
+
+- The server clock is right. Deadlines, permit days and the ship day read it in Europe/Prague
+  (`biosafety/policy.py::permit_today`), and no check compares it with a time source.
+- Nobody writes to the database past the app with a privileged role. The row triggers record
+  such a write, but nothing stops it, and without a stamped head a writer who recomputes the
+  audit chain is not caught (R-AUDIT rules above).
+- A restore follows `docs/runbook.md`, including the replay of erasures (R-RET-03).
+- The lab acts on what the app records: the app does not send a notice to an authority, it
+  records the one the lab made.
+- The official lists in the database are the current ones. Nothing compares their date with
+  the source or alerts when a list is old.
+- The app runs on one host with the administrators the hosting names (ADR 0009, hosting
+  requirements).
+
+## Not claimed
+
+- Availability, response times or a recovery time. `docs/performance.md` measures one seed, it
+  promises nothing.
+- Any browser or device. No supported browser is named.
+- A qualified timestamp of the audit chain in production: the client exists, no qualified
+  provider is contracted, so every day stays unanchored until one is (R-AUDIT rules above).
+- Protection against an administrator of the host or of the database.
+- Rules for anything not listed in this document, and for data entered before the rule that
+  covers it was built.
+
 ## Open questions to the authorities
 
 Written on 2026-11-02 for SÚJB and ÚKZÚZ, no answer recorded yet. Nothing in the app takes an

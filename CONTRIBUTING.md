@@ -38,6 +38,17 @@ What it cannot see: coverage comes from the unit tests only, so code that only t
 runs reads as untested. Every function over the limit on 2026-11-08 was brought under it by unit
 tests or a split, none needed e2e coverage, so e2e coverage is not merged in.
 
+## Test escapes
+A test can pass without checking: a skip, an xfail, an `.only`, a todo, a type or lint
+suppression, a coverage pragma, a removed assertion or a deleted test file. `./check.sh` counts
+them per test file (`backend/tools/escapes.py`, #432) against `test-escapes.json` and fails on a
+new one, on fewer assertions than recorded, and on a count that went down. More assertions pass.
+Remove the escape, or, when it is right, the maintainer writes the baseline again
+(`python3 backend/tools/escapes.py baseline`) and the diff of `test-escapes.json` shows it.
+A contributor never rewrites the baseline to make a check pass. In a pull request the `check`
+job lists every escape the baseline gained against the base. `python3 backend/tools/escapes.py
+list` prints them all with their lines.
+
 ## Releases
 1. `release/<x.y.z>` from `develop`; only version bumps and release fixes.
 2. Pull request into `main`; after merge tag `v<x.y.z>` on `main`.
