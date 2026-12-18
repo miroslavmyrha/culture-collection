@@ -1,0 +1,1324 @@
+{
+  "version": 1,
+  "files": {
+    "backend/conftest.py": {
+      "lint-off": 3
+    },
+    "backend/cultures/audit/tests/bench_row_audit.py": {
+      "lint-off": 3
+    },
+    "backend/cultures/audit/tests/conftest.py": {
+      "assert": 1
+    },
+    "backend/cultures/audit/tests/test_admin_writes.py": {
+      "assert": 6
+    },
+    "backend/cultures/audit/tests/test_anchors.py": {
+      "assert": 51,
+      "lint-off": 1
+    },
+    "backend/cultures/audit/tests/test_append_only.py": {
+      "assert": 15,
+      "lint-off": 1
+    },
+    "backend/cultures/audit/tests/test_chain.py": {
+      "assert": 65,
+      "lint-off": 3
+    },
+    "backend/cultures/audit/tests/test_chain_commands.py": {
+      "assert": 28,
+      "lint-off": 1
+    },
+    "backend/cultures/audit/tests/test_claims.py": {
+      "assert": 6,
+      "no-cover": 1,
+      "type-ignore": 1
+    },
+    "backend/cultures/audit/tests/test_events.py": {
+      "assert": 54
+    },
+    "backend/cultures/audit/tests/test_invariants.py": {
+      "assert": 25
+    },
+    "backend/cultures/audit/tests/test_migration_hash_chain.py": {
+      "assert": 12,
+      "lint-off": 1
+    },
+    "backend/cultures/audit/tests/test_migration_personal_marker.py": {
+      "assert": 11
+    },
+    "backend/cultures/audit/tests/test_migration_secret_marker.py": {
+      "assert": 7
+    },
+    "backend/cultures/audit/tests/test_reconcile.py": {
+      "assert": 23
+    },
+    "backend/cultures/audit/tests/test_request.py": {
+      "assert": 12
+    },
+    "backend/cultures/audit/tests/test_rfc3161.py": {
+      "assert": 22,
+      "lint-off": 2
+    },
+    "backend/cultures/audit/tests/test_roles.py": {
+      "assert": 62,
+      "lint-off": 5
+    },
+    "backend/cultures/audit/tests/test_row_changes.py": {
+      "assert": 44
+    },
+    "backend/cultures/audit/tests/test_strain_root.py": {
+      "assert": 19
+    },
+    "backend/cultures/biosafety/tests/conftest.py": {
+      "lint-off": 2
+    },
+    "backend/cultures/biosafety/tests/test_admin.py": {
+      "assert": 85
+    },
+    "backend/cultures/biosafety/tests/test_api.py": {
+      "assert": 38
+    },
+    "backend/cultures/biosafety/tests/test_category_a_migration.py": {
+      "assert": 6
+    },
+    "backend/cultures/biosafety/tests/test_entry_seed.py": {
+      "assert": 39
+    },
+    "backend/cultures/biosafety/tests/test_gmo_authorisation.py": {
+      "assert": 74,
+      "type-ignore": 3
+    },
+    "backend/cultures/biosafety/tests/test_health_notice.py": {
+      "assert": 39,
+      "type-ignore": 3
+    },
+    "backend/cultures/biosafety/tests/test_models.py": {
+      "assert": 11
+    },
+    "backend/cultures/biosafety/tests/test_policy.py": {
+      "assert": 46
+    },
+    "backend/cultures/biosafety/tests/test_quarantine_expiry_migration.py": {
+      "assert": 4
+    },
+    "backend/cultures/biosafety/tests/test_rat_notice.py": {
+      "assert": 67,
+      "type-ignore": 3
+    },
+    "backend/cultures/biosafety/tests/test_regulatory_lists.py": {
+      "assert": 89
+    },
+    "backend/cultures/biosafety/tests/test_services.py": {
+      "assert": 33
+    },
+    "backend/cultures/core/tests/test_adr_amendments.py": {
+      "assert": 7
+    },
+    "backend/cultures/core/tests/test_api_base.py": {
+      "assert": 30,
+      "lint-off": 1,
+      "type-ignore": 1
+    },
+    "backend/cultures/core/tests/test_checks.py": {
+      "assert": 6
+    },
+    "backend/cultures/core/tests/test_client_ip.py": {
+      "assert": 12
+    },
+    "backend/cultures/core/tests/test_compliance.py": {
+      "assert": 12
+    },
+    "backend/cultures/core/tests/test_constraints.py": {
+      "assert": 3
+    },
+    "backend/cultures/core/tests/test_contract_coverage.py": {
+      "assert": 7,
+      "type-ignore": 1
+    },
+    "backend/cultures/core/tests/test_dates_read_when_tests_run.py": {
+      "assert": 3
+    },
+    "backend/cultures/core/tests/test_error_reporting.py": {
+      "assert": 17,
+      "type-ignore": 2
+    },
+    "backend/cultures/core/tests/test_errors.py": {
+      "assert": 14,
+      "lint-off": 1,
+      "type-ignore": 2
+    },
+    "backend/cultures/core/tests/test_gunicorn_conf.py": {
+      "assert": 29
+    },
+    "backend/cultures/core/tests/test_health.py": {
+      "assert": 15
+    },
+    "backend/cultures/core/tests/test_migrations_reverse.py": {
+      "assert": 4
+    },
+    "backend/cultures/core/tests/test_pagination.py": {
+      "assert": 9
+    },
+    "backend/cultures/core/tests/test_parsers.py": {
+      "assert": 7
+    },
+    "backend/cultures/core/tests/test_production_guards.py": {
+      "assert": 9,
+      "lint-off": 1
+    },
+    "backend/cultures/core/tests/test_production_imports.py": {
+      "assert": 4,
+      "lint-off": 1
+    },
+    "backend/cultures/core/tests/test_request_id.py": {
+      "assert": 16,
+      "type-ignore": 1
+    },
+    "backend/cultures/core/tests/test_schema_access.py": {
+      "assert": 3
+    },
+    "backend/cultures/core/tests/test_security_headers.py": {
+      "assert": 23
+    },
+    "backend/cultures/core/tests/test_settings.py": {
+      "assert": 39,
+      "lint-off": 3
+    },
+    "backend/cultures/core/tests/test_testing_tools.py": {
+      "assert": 18
+    },
+    "backend/cultures/core/tests/test_throttling.py": {
+      "assert": 13
+    },
+    "backend/cultures/core/tests/test_viewset_contract.py": {
+      "assert": 6
+    },
+    "backend/cultures/deposits/tests/conftest.py": {
+      "lint-off": 3
+    },
+    "backend/cultures/deposits/tests/fixtures.py": {
+      "assert": 1
+    },
+    "backend/cultures/deposits/tests/test_api.py": {
+      "assert": 50
+    },
+    "backend/cultures/deposits/tests/test_api_permissions.py": {
+      "assert": 7
+    },
+    "backend/cultures/deposits/tests/test_catalogue.py": {
+      "assert": 52
+    },
+    "backend/cultures/deposits/tests/test_commands.py": {
+      "assert": 8
+    },
+    "backend/cultures/deposits/tests/test_concurrency.py": {
+      "assert": 9,
+      "lint-off": 1
+    },
+    "backend/cultures/deposits/tests/test_contract.py": {
+      "assert": 3
+    },
+    "backend/cultures/deposits/tests/test_lock_invariant.py": {
+      "assert": 6
+    },
+    "backend/cultures/deposits/tests/test_mat_uses.py": {
+      "assert": 11,
+      "type-ignore": 1
+    },
+    "backend/cultures/deposits/tests/test_models.py": {
+      "assert": 4,
+      "lint-off": 1
+    },
+    "backend/cultures/deposits/tests/test_runtime_role.py": {
+      "assert": 4,
+      "lint-off": 1
+    },
+    "backend/cultures/deposits/tests/test_services.py": {
+      "assert": 56
+    },
+    "backend/cultures/deposits/tests/test_strain_deposit.py": {
+      "assert": 10
+    },
+    "backend/cultures/deposits/tests/test_strain_filter.py": {
+      "assert": 8
+    },
+    "backend/cultures/deposits/tests/test_strain_terms.py": {
+      "assert": 17
+    },
+    "backend/cultures/distribution/tests/conftest.py": {
+      "lint-off": 5
+    },
+    "backend/cultures/distribution/tests/fixtures.py": {
+      "assert": 1
+    },
+    "backend/cultures/distribution/tests/support.py": {
+      "type-ignore": 1
+    },
+    "backend/cultures/distribution/tests/test_api.py": {
+      "assert": 102
+    },
+    "backend/cultures/distribution/tests/test_api_permissions.py": {
+      "assert": 9
+    },
+    "backend/cultures/distribution/tests/test_approve_again.py": {
+      "assert": 13
+    },
+    "backend/cultures/distribution/tests/test_border_notices.py": {
+      "assert": 65,
+      "type-ignore": 1
+    },
+    "backend/cultures/distribution/tests/test_concurrency.py": {
+      "assert": 29
+    },
+    "backend/cultures/distribution/tests/test_contract.py": {
+      "assert": 11
+    },
+    "backend/cultures/distribution/tests/test_deaccession.py": {
+      "assert": 41,
+      "type-ignore": 1
+    },
+    "backend/cultures/distribution/tests/test_depositor_answer.py": {
+      "assert": 24
+    },
+    "backend/cultures/distribution/tests/test_documents.py": {
+      "assert": 68
+    },
+    "backend/cultures/distribution/tests/test_documents_api.py": {
+      "assert": 14
+    },
+    "backend/cultures/distribution/tests/test_lock_invariant.py": {
+      "assert": 13
+    },
+    "backend/cultures/distribution/tests/test_models.py": {
+      "assert": 26,
+      "lint-off": 2,
+      "type-ignore": 3
+    },
+    "backend/cultures/distribution/tests/test_p904_migration.py": {
+      "assert": 4,
+      "lint-off": 2
+    },
+    "backend/cultures/distribution/tests/test_policy.py": {
+      "assert": 115
+    },
+    "backend/cultures/distribution/tests/test_request_states.py": {
+      "assert": 11,
+      "lint-off": 1
+    },
+    "backend/cultures/distribution/tests/test_reserved_vials.py": {
+      "assert": 22
+    },
+    "backend/cultures/distribution/tests/test_runtime_role.py": {
+      "assert": 2,
+      "lint-off": 2
+    },
+    "backend/cultures/distribution/tests/test_services.py": {
+      "assert": 81,
+      "type-ignore": 3
+    },
+    "backend/cultures/distribution/tests/test_shipment.py": {
+      "assert": 109,
+      "type-ignore": 2
+    },
+    "backend/cultures/distribution/tests/test_shipment_guard_parity.py": {
+      "assert": 14
+    },
+    "backend/cultures/distribution/tests/test_two_person.py": {
+      "assert": 71,
+      "type-ignore": 4
+    },
+    "backend/cultures/growth/tests/conftest.py": {
+      "lint-off": 3
+    },
+    "backend/cultures/growth/tests/test_api.py": {
+      "assert": 18
+    },
+    "backend/cultures/growth/tests/test_constraints.py": {
+      "assert": 7
+    },
+    "backend/cultures/growth/tests/test_services.py": {
+      "assert": 25,
+      "lint-off": 1
+    },
+    "backend/cultures/labs/tests/conftest.py": {
+      "lint-off": 1
+    },
+    "backend/cultures/labs/tests/test_active_managers.py": {
+      "assert": 49
+    },
+    "backend/cultures/labs/tests/test_admin.py": {
+      "assert": 42
+    },
+    "backend/cultures/labs/tests/test_api_labs.py": {
+      "assert": 6
+    },
+    "backend/cultures/labs/tests/test_api_members.py": {
+      "assert": 31
+    },
+    "backend/cultures/labs/tests/test_api_queries.py": {
+      "assert": 6
+    },
+    "backend/cultures/labs/tests/test_audit.py": {
+      "assert": 12
+    },
+    "backend/cultures/labs/tests/test_commands.py": {
+      "assert": 58,
+      "lint-off": 1
+    },
+    "backend/cultures/labs/tests/test_concurrency.py": {
+      "assert": 12
+    },
+    "backend/cultures/labs/tests/test_contract.py": {
+      "assert": 1
+    },
+    "backend/cultures/labs/tests/test_location_grants.py": {
+      "assert": 58,
+      "lint-off": 1
+    },
+    "backend/cultures/labs/tests/test_lock_invariant.py": {
+      "assert": 10
+    },
+    "backend/cultures/labs/tests/test_locks.py": {
+      "assert": 6
+    },
+    "backend/cultures/labs/tests/test_models.py": {
+      "assert": 13
+    },
+    "backend/cultures/labs/tests/test_names_fill_migration.py": {
+      "assert": 2
+    },
+    "backend/cultures/labs/tests/test_permissions.py": {
+      "assert": 24
+    },
+    "backend/cultures/labs/tests/test_scoping.py": {
+      "assert": 5,
+      "lint-off": 2
+    },
+    "backend/cultures/labs/tests/test_selectors.py": {
+      "assert": 5
+    },
+    "backend/cultures/labs/tests/test_services.py": {
+      "assert": 51
+    },
+    "backend/cultures/labs/tests/test_training.py": {
+      "assert": 39
+    },
+    "backend/cultures/labs/tests/test_vrat_access.py": {
+      "assert": 67
+    },
+    "backend/cultures/labs/tests/test_vrat_access_migration.py": {
+      "assert": 5
+    },
+    "backend/cultures/labs/tests/test_vrat_access_retention.py": {
+      "assert": 6
+    },
+    "backend/cultures/lineage/tests/conftest.py": {
+      "lint-off": 5
+    },
+    "backend/cultures/lineage/tests/fixtures.py": {
+      "assert": 3
+    },
+    "backend/cultures/lineage/tests/test_api.py": {
+      "assert": 33
+    },
+    "backend/cultures/lineage/tests/test_api_permissions.py": {
+      "assert": 9
+    },
+    "backend/cultures/lineage/tests/test_availability.py": {
+      "assert": 16
+    },
+    "backend/cultures/lineage/tests/test_batch_states.py": {
+      "assert": 11
+    },
+    "backend/cultures/lineage/tests/test_box_grid.py": {
+      "assert": 37
+    },
+    "backend/cultures/lineage/tests/test_check_api.py": {
+      "assert": 36,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_check_constraints.py": {
+      "assert": 18,
+      "lint-off": 1
+    },
+    "backend/cultures/lineage/tests/test_checks.py": {
+      "assert": 72,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_concurrency.py": {
+      "assert": 6
+    },
+    "backend/cultures/lineage/tests/test_constraints.py": {
+      "assert": 23
+    },
+    "backend/cultures/lineage/tests/test_contract.py": {
+      "assert": 1
+    },
+    "backend/cultures/lineage/tests/test_destruction_guards.py": {
+      "assert": 18,
+      "lint-off": 2
+    },
+    "backend/cultures/lineage/tests/test_destruction_retention.py": {
+      "assert": 4
+    },
+    "backend/cultures/lineage/tests/test_destructions.py": {
+      "assert": 97,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_escape_notices.py": {
+      "assert": 33
+    },
+    "backend/cultures/lineage/tests/test_found_vials.py": {
+      "assert": 18
+    },
+    "backend/cultures/lineage/tests/test_gmo_diary.py": {
+      "assert": 63,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_growth.py": {
+      "assert": 15,
+      "lint-off": 2
+    },
+    "backend/cultures/lineage/tests/test_growth_api.py": {
+      "assert": 10
+    },
+    "backend/cultures/lineage/tests/test_lock_invariant.py": {
+      "assert": 16,
+      "type-ignore": 2
+    },
+    "backend/cultures/lineage/tests/test_loss_reports.py": {
+      "assert": 63
+    },
+    "backend/cultures/lineage/tests/test_masking.py": {
+      "assert": 54
+    },
+    "backend/cultures/lineage/tests/test_models.py": {
+      "assert": 6
+    },
+    "backend/cultures/lineage/tests/test_names_fill_migration.py": {
+      "assert": 8
+    },
+    "backend/cultures/lineage/tests/test_permit_scope.py": {
+      "assert": 14,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_place_many.py": {
+      "assert": 40,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_quarantine_end.py": {
+      "assert": 46,
+      "type-ignore": 3
+    },
+    "backend/cultures/lineage/tests/test_rat_hands.py": {
+      "assert": 17
+    },
+    "backend/cultures/lineage/tests/test_register.py": {
+      "assert": 132
+    },
+    "backend/cultures/lineage/tests/test_register_book.py": {
+      "assert": 71,
+      "lint-off": 14
+    },
+    "backend/cultures/lineage/tests/test_retention.py": {
+      "assert": 31,
+      "lint-off": 11,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_retention_diary.py": {
+      "assert": 6,
+      "lint-off": 3
+    },
+    "backend/cultures/lineage/tests/test_reveal_log.py": {
+      "assert": 24
+    },
+    "backend/cultures/lineage/tests/test_risk_group_caps.py": {
+      "assert": 19,
+      "type-ignore": 1
+    },
+    "backend/cultures/lineage/tests/test_runtime_role.py": {
+      "assert": 8,
+      "lint-off": 2
+    },
+    "backend/cultures/lineage/tests/test_services.py": {
+      "assert": 68,
+      "type-ignore": 3
+    },
+    "backend/cultures/lineage/tests/test_statutory_admin.py": {
+      "assert": 13
+    },
+    "backend/cultures/lineage/tests/test_strain_distributable.py": {
+      "assert": 18
+    },
+    "backend/cultures/lineage/tests/test_unit_counts.py": {
+      "assert": 17
+    },
+    "backend/cultures/lineage/tests/test_vial_states.py": {
+      "assert": 15
+    },
+    "backend/cultures/lineage/tests/test_vrat_hands.py": {
+      "assert": 8
+    },
+    "backend/cultures/overview/tests/conftest.py": {
+      "lint-off": 5
+    },
+    "backend/cultures/overview/tests/support.py": {
+      "assert": 2
+    },
+    "backend/cultures/overview/tests/test_activity.py": {
+      "assert": 38
+    },
+    "backend/cultures/overview/tests/test_api.py": {
+      "assert": 3
+    },
+    "backend/cultures/overview/tests/test_kind_perm.py": {
+      "assert": 4
+    },
+    "backend/cultures/overview/tests/test_my_labs.py": {
+      "assert": 22
+    },
+    "backend/cultures/overview/tests/test_queries.py": {
+      "assert": 7
+    },
+    "backend/cultures/overview/tests/test_strain_history.py": {
+      "assert": 33
+    },
+    "backend/cultures/overview/tests/test_waiting.py": {
+      "assert": 105
+    },
+    "backend/cultures/search/tests/conftest.py": {
+      "lint-off": 6
+    },
+    "backend/cultures/search/tests/fixtures.py": {
+      "assert": 3
+    },
+    "backend/cultures/search/tests/support.py": {
+      "assert": 1
+    },
+    "backend/cultures/search/tests/test_api.py": {
+      "assert": 12
+    },
+    "backend/cultures/search/tests/test_queries.py": {
+      "assert": 7
+    },
+    "backend/cultures/search/tests/test_scope.py": {
+      "assert": 39
+    },
+    "backend/cultures/search/tests/test_vials.py": {
+      "assert": 21
+    },
+    "backend/cultures/storage/tests/conftest.py": {
+      "lint-off": 1
+    },
+    "backend/cultures/storage/tests/test_api.py": {
+      "assert": 30
+    },
+    "backend/cultures/storage/tests/test_api_permissions.py": {
+      "assert": 12
+    },
+    "backend/cultures/storage/tests/test_concurrency.py": {
+      "assert": 2
+    },
+    "backend/cultures/storage/tests/test_contract.py": {
+      "assert": 3
+    },
+    "backend/cultures/storage/tests/test_lock_invariant.py": {
+      "assert": 7
+    },
+    "backend/cultures/storage/tests/test_models.py": {
+      "assert": 1
+    },
+    "backend/cultures/storage/tests/test_policy.py": {
+      "assert": 10
+    },
+    "backend/cultures/storage/tests/test_runtime_role.py": {
+      "assert": 3,
+      "lint-off": 2,
+      "type-ignore": 1
+    },
+    "backend/cultures/storage/tests/test_services.py": {
+      "assert": 36,
+      "type-ignore": 3
+    },
+    "backend/cultures/storage/tests/test_tree.py": {
+      "assert": 20
+    },
+    "backend/cultures/strains/tests/conftest.py": {
+      "assert": 1,
+      "lint-off": 1
+    },
+    "backend/cultures/strains/tests/test_api.py": {
+      "assert": 51
+    },
+    "backend/cultures/strains/tests/test_api_permissions.py": {
+      "assert": 10
+    },
+    "backend/cultures/strains/tests/test_concurrency.py": {
+      "assert": 3,
+      "lint-off": 1
+    },
+    "backend/cultures/strains/tests/test_contract.py": {
+      "assert": 3
+    },
+    "backend/cultures/strains/tests/test_deaccession.py": {
+      "assert": 79,
+      "lint-off": 2
+    },
+    "backend/cultures/strains/tests/test_end_proposals.py": {
+      "assert": 41,
+      "lint-off": 3
+    },
+    "backend/cultures/strains/tests/test_imports.py": {
+      "assert": 2
+    },
+    "backend/cultures/strains/tests/test_list_disagreements.py": {
+      "assert": 31
+    },
+    "backend/cultures/strains/tests/test_list_entries.py": {
+      "assert": 37
+    },
+    "backend/cultures/strains/tests/test_list_matches.py": {
+      "assert": 19
+    },
+    "backend/cultures/strains/tests/test_lock_invariant.py": {
+      "assert": 11,
+      "type-ignore": 1
+    },
+    "backend/cultures/strains/tests/test_models.py": {
+      "assert": 10
+    },
+    "backend/cultures/strains/tests/test_risk_group_basis.py": {
+      "assert": 41
+    },
+    "backend/cultures/strains/tests/test_risk_group_proposals.py": {
+      "assert": 68,
+      "lint-off": 3
+    },
+    "backend/cultures/strains/tests/test_runtime_role.py": {
+      "assert": 5,
+      "lint-off": 1
+    },
+    "backend/cultures/strains/tests/test_seed_dev.py": {
+      "assert": 192,
+      "lint-off": 1
+    },
+    "backend/cultures/strains/tests/test_seed_scale.py": {
+      "assert": 12,
+      "lint-off": 1
+    },
+    "backend/cultures/strains/tests/test_services.py": {
+      "assert": 56
+    },
+    "backend/cultures/taxonomy/tests/test_admin.py": {
+      "assert": 14
+    },
+    "backend/cultures/taxonomy/tests/test_api.py": {
+      "assert": 9
+    },
+    "backend/cultures/taxonomy/tests/test_models.py": {
+      "assert": 5
+    },
+    "backend/cultures/taxonomy/tests/test_selectors.py": {
+      "assert": 8
+    },
+    "backend/cultures/taxonomy/tests/test_services.py": {
+      "assert": 17
+    },
+    "backend/cultures/users/tests/conftest.py": {
+      "lint-off": 1
+    },
+    "backend/cultures/users/tests/test_admin.py": {
+      "assert": 50,
+      "lint-off": 1
+    },
+    "backend/cultures/users/tests/test_admin_factor_reset.py": {
+      "assert": 23
+    },
+    "backend/cultures/users/tests/test_admin_site.py": {
+      "assert": 16,
+      "lint-off": 1
+    },
+    "backend/cultures/users/tests/test_auth.py": {
+      "assert": 12
+    },
+    "backend/cultures/users/tests/test_commands.py": {
+      "assert": 23,
+      "lint-off": 1
+    },
+    "backend/cultures/users/tests/test_enrolment_code.py": {
+      "assert": 21,
+      "lint-off": 1
+    },
+    "backend/cultures/users/tests/test_erase.py": {
+      "assert": 78
+    },
+    "backend/cultures/users/tests/test_erasure_leaves_nothing.py": {
+      "assert": 34,
+      "lint-off": 2
+    },
+    "backend/cultures/users/tests/test_erasures.py": {
+      "assert": 21
+    },
+    "backend/cultures/users/tests/test_event_privacy.py": {
+      "assert": 11
+    },
+    "backend/cultures/users/tests/test_factor_reset.py": {
+      "assert": 32,
+      "lint-off": 1
+    },
+    "backend/cultures/users/tests/test_last_superuser.py": {
+      "assert": 14
+    },
+    "backend/cultures/users/tests/test_login_entry_points.py": {
+      "assert": 12
+    },
+    "backend/cultures/users/tests/test_login_limits.py": {
+      "assert": 100
+    },
+    "backend/cultures/users/tests/test_login_limits_clear.py": {
+      "assert": 22
+    },
+    "backend/cultures/users/tests/test_login_limits_race.py": {
+      "assert": 5,
+      "lint-off": 1,
+      "type-ignore": 1
+    },
+    "backend/cultures/users/tests/test_row_audit_personal.py": {
+      "assert": 14,
+      "lint-off": 1
+    },
+    "backend/cultures/users/tests/test_second_factor.py": {
+      "assert": 122,
+      "lint-off": 5
+    },
+    "backend/cultures/users/tests/test_services.py": {
+      "assert": 45
+    },
+    "backend/cultures/users/tests/test_webauthn_site.py": {
+      "assert": 7
+    },
+    "backend/tools/tests/conftest.py": {
+      "lint-off": 1
+    },
+    "backend/tools/tests/support.py": {
+      "lint-off": 1
+    },
+    "backend/tools/tests/test_crap.py": {
+      "assert": 47
+    },
+    "backend/tools/tests/test_escapes.py": {
+      "assert": 35
+    },
+    "backend/tools/tests/test_heartbeat.py": {
+      "assert": 6
+    },
+    "backend/tools/tests/test_junit_summary.py": {
+      "assert": 8
+    },
+    "backend/tools/tests/test_measure_scale.py": {
+      "assert": 8,
+      "lint-off": 1
+    },
+    "backend/tools/tests/test_mutation.py": {
+      "assert": 27
+    },
+    "backend/tools/tests/test_regulatory_fetch.py": {
+      "assert": 82
+    },
+    "backend/tools/tests/test_regulatory_lists.py": {
+      "assert": 37
+    },
+    "backend/tools/tests/test_release_notes.py": {
+      "assert": 14
+    },
+    "backend/tools/tests/test_run_job.py": {
+      "assert": 32
+    },
+    "backend/tools/tests/test_seed_classification.py": {
+      "assert": 8
+    },
+    "frontend/e2e/a11y.spec.ts": {
+      "assert": 82
+    },
+    "frontend/e2e/border-notice.spec.ts": {
+      "assert": 10
+    },
+    "frontend/e2e/catalogue-import.spec.ts": {
+      "assert": 12
+    },
+    "frontend/e2e/checks.spec.ts": {
+      "assert": 45
+    },
+    "frontend/e2e/classification.spec.ts": {
+      "assert": 10
+    },
+    "frontend/e2e/contrast.spec.ts": {
+      "assert": 17
+    },
+    "frontend/e2e/deaccession-two-people.spec.ts": {
+      "assert": 15
+    },
+    "frontend/e2e/deaccession.spec.ts": {
+      "assert": 17
+    },
+    "frontend/e2e/depositor-answer.spec.ts": {
+      "assert": 21
+    },
+    "frontend/e2e/deposits.spec.ts": {
+      "assert": 74
+    },
+    "frontend/e2e/destruction.spec.ts": {
+      "assert": 15
+    },
+    "frontend/e2e/distribution.spec.ts": {
+      "assert": 96
+    },
+    "frontend/e2e/gmo-authorisation.spec.ts": {
+      "assert": 14
+    },
+    "frontend/e2e/gmo-diary.spec.ts": {
+      "assert": 15
+    },
+    "frontend/e2e/grid.spec.ts": {
+      "assert": 59,
+      "lint-off": 1
+    },
+    "frontend/e2e/growth.spec.ts": {
+      "assert": 27
+    },
+    "frontend/e2e/health-notice.spec.ts": {
+      "assert": 12
+    },
+    "frontend/e2e/home.spec.ts": {
+      "assert": 22
+    },
+    "frontend/e2e/labs.spec.ts": {
+      "assert": 45
+    },
+    "frontend/e2e/login.spec.ts": {
+      "assert": 34,
+      "lint-off": 1
+    },
+    "frontend/e2e/loss-report.spec.ts": {
+      "assert": 19
+    },
+    "frontend/e2e/permit-scope.spec.ts": {
+      "assert": 12
+    },
+    "frontend/e2e/permits.spec.ts": {
+      "assert": 16
+    },
+    "frontend/e2e/place-several.spec.ts": {
+      "assert": 20
+    },
+    "frontend/e2e/pull.spec.ts": {
+      "assert": 18
+    },
+    "frontend/e2e/rat-notice.spec.ts": {
+      "assert": 14
+    },
+    "frontend/e2e/refresh.spec.ts": {
+      "assert": 7
+    },
+    "frontend/e2e/register-book.spec.ts": {
+      "assert": 17
+    },
+    "frontend/e2e/register.spec.ts": {
+      "assert": 13
+    },
+    "frontend/e2e/reveals.spec.ts": {
+      "assert": 17
+    },
+    "frontend/e2e/risk-group-two-people.spec.ts": {
+      "assert": 13
+    },
+    "frontend/e2e/search.spec.ts": {
+      "assert": 26
+    },
+    "frontend/e2e/security-key.spec.ts": {
+      "assert": 8,
+      "skip": 1
+    },
+    "frontend/e2e/storage.spec.ts": {
+      "assert": 47
+    },
+    "frontend/e2e/strain-page.spec.ts": {
+      "assert": 27
+    },
+    "frontend/e2e/strains.spec.ts": {
+      "assert": 16
+    },
+    "frontend/e2e/trainings.spec.ts": {
+      "assert": 19
+    },
+    "frontend/e2e/vials.spec.ts": {
+      "assert": 42
+    },
+    "frontend/e2e/vrat-access.spec.ts": {
+      "assert": 31
+    },
+    "frontend/src/app/app.test.tsx": {
+      "assert": 113
+    },
+    "frontend/src/app/destructive-dialogs.test.tsx": {
+      "assert": 3
+    },
+    "frontend/src/app/emotion.test.ts": {
+      "assert": 5
+    },
+    "frontend/src/app/permits.test.tsx": {
+      "assert": 7
+    },
+    "frontend/src/app/query-client.test.tsx": {
+      "assert": 9
+    },
+    "frontend/src/app/reveals.test.tsx": {
+      "assert": 29
+    },
+    "frontend/src/app/search-labels.test.ts": {
+      "assert": 2
+    },
+    "frontend/src/app/shared-refresh.test.tsx": {
+      "assert": 75
+    },
+    "frontend/src/app/shell-a11y.test.tsx": {
+      "assert": 53
+    },
+    "frontend/src/app/shell.test.tsx": {
+      "assert": 45,
+      "type-ignore": 1
+    },
+    "frontend/src/app/stale-data.test.tsx": {
+      "assert": 52
+    },
+    "frontend/src/app/strain-tabs.test.tsx": {
+      "assert": 19
+    },
+    "frontend/src/app/theme.test.ts": {
+      "assert": 8
+    },
+    "frontend/src/app/ui-base.test.tsx": {
+      "assert": 6
+    },
+    "frontend/src/app/vrat-access.test.tsx": {
+      "assert": 32
+    },
+    "frontend/src/components/Pager.test.tsx": {
+      "assert": 12
+    },
+    "frontend/src/components/UnsavedGuard.test.tsx": {
+      "assert": 3
+    },
+    "frontend/src/components/ui/AutocompleteField.test.tsx": {
+      "assert": 6
+    },
+    "frontend/src/components/ui/CheckboxField.test.tsx": {
+      "assert": 2
+    },
+    "frontend/src/components/ui/ConfirmDialog.test.tsx": {
+      "assert": 25
+    },
+    "frontend/src/components/ui/PositionGrid.renders.test.tsx": {
+      "assert": 4
+    },
+    "frontend/src/components/ui/PositionGrid.test.tsx": {
+      "assert": 54
+    },
+    "frontend/src/components/ui/SelectField.test.tsx": {
+      "assert": 8
+    },
+    "frontend/src/components/ui/TextField.test.tsx": {
+      "assert": 8
+    },
+    "frontend/src/features/auth/api/cache.test.ts": {
+      "assert": 11
+    },
+    "frontend/src/features/auth/api/factors.test.ts": {
+      "assert": 4
+    },
+    "frontend/src/features/auth/components/FactorList.test.tsx": {
+      "assert": 8
+    },
+    "frontend/src/features/auth/components/LoginForm.test.tsx": {
+      "assert": 26
+    },
+    "frontend/src/features/auth/components/SignIn.test.tsx": {
+      "assert": 23
+    },
+    "frontend/src/features/auth/factorErrors.test.ts": {
+      "assert": 12
+    },
+    "frontend/src/features/catalogue/api/mutations.test.ts": {
+      "assert": 2
+    },
+    "frontend/src/features/deposits/components/DepositDetail.test.tsx": {
+      "assert": 51
+    },
+    "frontend/src/features/deposits/components/DepositList.test.tsx": {
+      "assert": 21
+    },
+    "frontend/src/features/deposits/components/DepositorList.test.tsx": {
+      "assert": 34
+    },
+    "frontend/src/features/deposits/components/MtaTemplates.test.tsx": {
+      "assert": 33
+    },
+    "frontend/src/features/deposits/components/ReceiveDepositForm.test.tsx": {
+      "assert": 45
+    },
+    "frontend/src/features/distribution/components/NewRequestForm.test.tsx": {
+      "assert": 18
+    },
+    "frontend/src/features/distribution/components/RequestDetail.test.tsx": {
+      "assert": 183
+    },
+    "frontend/src/features/distribution/components/RequestList.test.tsx": {
+      "assert": 13
+    },
+    "frontend/src/features/distribution/components/RequesterList.test.tsx": {
+      "assert": 46
+    },
+    "frontend/src/features/distribution/components/ShipmentDocumentView.test.tsx": {
+      "assert": 12
+    },
+    "frontend/src/features/distribution/requestErrors.test.ts": {
+      "assert": 13
+    },
+    "frontend/src/features/distribution/schemas.test.ts": {
+      "assert": 25
+    },
+    "frontend/src/features/distribution/submitErrors.test.ts": {
+      "assert": 20
+    },
+    "frontend/src/features/gmo-diary/components/GmoDiaryView.test.tsx": {
+      "assert": 21
+    },
+    "frontend/src/features/growth/components/Media.test.tsx": {
+      "assert": 32
+    },
+    "frontend/src/features/home/components/Home.test.tsx": {
+      "assert": 47
+    },
+    "frontend/src/features/home/components/TargetLink.test.tsx": {
+      "assert": 3
+    },
+    "frontend/src/features/labs/components/AddMemberForm.test.tsx": {
+      "assert": 22
+    },
+    "frontend/src/features/labs/components/EnrolmentCodeDialog.test.tsx": {
+      "assert": 4
+    },
+    "frontend/src/features/labs/components/FactorResets.test.tsx": {
+      "assert": 8
+    },
+    "frontend/src/features/labs/components/LabDetail.test.tsx": {
+      "assert": 19
+    },
+    "frontend/src/features/labs/components/LabList.test.tsx": {
+      "assert": 9
+    },
+    "frontend/src/features/labs/components/LocationGrants.test.tsx": {
+      "assert": 36
+    },
+    "frontend/src/features/labs/components/MemberDialogs.test.tsx": {
+      "assert": 52
+    },
+    "frontend/src/features/labs/components/Trainings.test.tsx": {
+      "assert": 18
+    },
+    "frontend/src/features/labs/components/VratAccessList.test.tsx": {
+      "assert": 37
+    },
+    "frontend/src/features/labs/resetErrors.test.ts": {
+      "assert": 3
+    },
+    "frontend/src/features/labs/schemas.test.ts": {
+      "assert": 5
+    },
+    "frontend/src/features/permits/components/GmoAuthorisations.test.tsx": {
+      "assert": 10
+    },
+    "frontend/src/features/permits/components/HealthNotices.test.tsx": {
+      "assert": 2
+    },
+    "frontend/src/features/permits/components/PermitList.test.tsx": {
+      "assert": 29
+    },
+    "frontend/src/features/permits/components/QuarantineEndNotices.test.tsx": {
+      "assert": 12
+    },
+    "frontend/src/features/permits/components/RatNotices.test.tsx": {
+      "assert": 4
+    },
+    "frontend/src/features/register/components/CorrectLine.test.tsx": {
+      "assert": 8
+    },
+    "frontend/src/features/register/components/RegisterBookView.test.tsx": {
+      "assert": 28
+    },
+    "frontend/src/features/register/components/RegisterSheetView.test.tsx": {
+      "assert": 12
+    },
+    "frontend/src/features/reveals/schemas.test.ts": {
+      "assert": 2
+    },
+    "frontend/src/features/search/components/TopSearch.test.tsx": {
+      "assert": 53
+    },
+    "frontend/src/features/search/schemas.test.ts": {
+      "assert": 7
+    },
+    "frontend/src/features/storage/components/StorageTree.test.tsx": {
+      "assert": 37
+    },
+    "frontend/src/features/storage/components/UnitDetail.test.tsx": {
+      "assert": 70
+    },
+    "frontend/src/features/storage/schemas.test.ts": {
+      "assert": 15
+    },
+    "frontend/src/features/storage/treeModel.test.ts": {
+      "assert": 33
+    },
+    "frontend/src/features/strains/components/ListDisagreements.test.tsx": {
+      "assert": 7
+    },
+    "frontend/src/features/strains/components/StrainDeaccession.test.tsx": {
+      "assert": 45
+    },
+    "frontend/src/features/strains/components/StrainFactsForm.test.tsx": {
+      "assert": 61
+    },
+    "frontend/src/features/strains/components/StrainHistory.test.tsx": {
+      "assert": 17
+    },
+    "frontend/src/features/strains/components/StrainList.test.tsx": {
+      "assert": 77
+    },
+    "frontend/src/features/strains/components/StrainListMatches.test.tsx": {
+      "assert": 19
+    },
+    "frontend/src/features/strains/components/StrainRiskGroup.test.tsx": {
+      "assert": 39
+    },
+    "frontend/src/features/strains/components/StrainShell.test.tsx": {
+      "assert": 99
+    },
+    "frontend/src/features/strains/components/StrainTerms.test.tsx": {
+      "assert": 11
+    },
+    "frontend/src/features/strains/schemas.test.ts": {
+      "assert": 6
+    },
+    "frontend/src/features/strains/strainErrors.test.ts": {
+      "assert": 11
+    },
+    "frontend/src/features/vials/components/BatchChecks.test.tsx": {
+      "assert": 77
+    },
+    "frontend/src/features/vials/components/BoxPositions.renders.test.tsx": {
+      "assert": 3
+    },
+    "frontend/src/features/vials/components/BoxPositions.test.tsx": {
+      "assert": 94
+    },
+    "frontend/src/features/vials/components/Destructions.test.tsx": {
+      "assert": 33
+    },
+    "frontend/src/features/vials/components/PlaceVialsDialog.test.tsx": {
+      "assert": 38
+    },
+    "frontend/src/features/vials/components/StrainMaterial.test.tsx": {
+      "assert": 182
+    },
+    "frontend/src/features/vials/components/VialsToPull.test.tsx": {
+      "assert": 24
+    },
+    "frontend/src/features/vials/schemas.test.ts": {
+      "assert": 40
+    },
+    "frontend/src/features/vials/vialErrors.test.ts": {
+      "assert": 16
+    },
+    "frontend/src/lib/activity.test.ts": {
+      "assert": 2
+    },
+    "frontend/src/lib/api.test.ts": {
+      "assert": 42
+    },
+    "frontend/src/lib/dates.test.ts": {
+      "assert": 6
+    },
+    "frontend/src/lib/dialog.test.tsx": {
+      "assert": 5
+    },
+    "frontend/src/lib/focus.test.tsx": {
+      "assert": 14
+    },
+    "frontend/src/lib/forms.test.tsx": {
+      "assert": 22
+    },
+    "frontend/src/lib/grid.test.ts": {
+      "assert": 19
+    },
+    "frontend/src/lib/growth.test.ts": {
+      "assert": 19
+    },
+    "frontend/src/lib/prefetch.test.ts": {
+      "assert": 5
+    },
+    "frontend/src/lib/report.test.ts": {
+      "assert": 2
+    },
+    "frontend/src/lib/roles.test.ts": {
+      "assert": 5
+    },
+    "frontend/src/lib/safe.test.ts": {
+      "assert": 21
+    },
+    "frontend/src/lib/stale-chunks.test.ts": {
+      "assert": 6
+    },
+    "frontend/src/pages/CatalogueImportPage.test.tsx": {
+      "assert": 16
+    },
+    "frontend/src/pages/MtaTemplateNewPage.test.tsx": {
+      "assert": 6
+    },
+    "frontend/src/routes/deposits.test.tsx": {
+      "assert": 4
+    },
+    "frontend/src/routes/labs.test.tsx": {
+      "assert": 23
+    },
+    "frontend/src/routes/storage.test.tsx": {
+      "assert": 25
+    },
+    "frontend/src/test/mockApi.test.ts": {
+      "assert": 11,
+      "type-ignore": 3
+    },
+    "frontend/src/test/render.test.tsx": {
+      "assert": 16,
+      "lint-off": 2
+    },
+    "frontend/tools/e2e-run-id.test.ts": {
+      "assert": 5
+    },
+    "frontend/tools/lint-boundaries.test.ts": {
+      "assert": 3
+    },
+    "frontend/tools/nginx.test.ts": {
+      "assert": 5
+    },
+    "frontend/tools/redirect-sinks.test.ts": {
+      "assert": 8
+    },
+    "frontend/tools/suppression-reasons.test.ts": {
+      "assert": 1,
+      "lint-off": 2,
+      "type-ignore": 4
+    }
+  }
+}
