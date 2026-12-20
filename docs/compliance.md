@@ -1686,11 +1686,12 @@ listed here so that the test can tell them from a regulated gate without a rule.
 - Quote: „Držitel povolení je povinen průběžně vést evidenci o nakládání s vysoce rizikovými biologickými agens nebo toxiny a na požádání je předložit Úřadu.“
 - English: The permit holder must keep a continuous register of the handling of highly risky
   agents or toxins and show it to the Office on request.
-- Code: `backend/cultures/distribution/documents.py::register_entry`, `backend/cultures/distribution/documents.py::REGISTERED`, `backend/cultures/distribution/migrations/0010_shipment_document_audit_and_guards.py::"distribution_shipment_documented"`
-- Tests: `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_and_handover_protocol_for_a_vrat_line`, `backend/cultures/distribution/tests/test_documents.py::test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none`, `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_without_a_known_seat_says_so_and_never_prints_the_delivery_address`, `backend/cultures/distribution/tests/test_documents.py::test_at_commit_a_shipment_without_its_documents_is_refused`
+- Code: `backend/cultures/distribution/documents.py::register_entry`, `backend/cultures/distribution/documents.py::REGISTERED`, `backend/cultures/distribution/documents.py::needs`, `backend/cultures/distribution/migrations/0010_shipment_document_audit_and_guards.py::"distribution_shipment_documented"`
+- Tests: `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_and_handover_protocol_for_a_vrat_line`, `backend/cultures/distribution/tests/test_documents.py::test_a_rat_line_gets_a_register_entry_and_a_dual_use_line_none`, `backend/cultures/distribution/tests/test_documents.py::test_a_register_entry_without_a_known_seat_says_so_and_never_prints_the_delivery_address`, `backend/cultures/distribution/tests/test_documents.py::test_at_commit_a_shipment_without_its_documents_is_refused`, `backend/cultures/distribution/tests/test_shipment_documents_parity.py::test_the_table_asks_for_a_document_exactly_when_python_does`, `backend/cultures/distribution/tests/test_shipment_documents_parity.py::test_each_line_needs_its_own_documents_on_both_sides`, `backend/cultures/distribution/tests/test_shipment_documents_parity.py::test_both_sides_read_the_terms_the_line_was_pinned_to`
 - Limits: since #171 the register line of the shipment is the app's own (R-REG-01, its stock per
   agent); this entry stays the handover protocol both sides sign. The unit "vials" is not on
-  SÚJB's list of units (Q-SUJB-2).
+  SÚJB's list of units (Q-SUJB-2). The database asks for the same documents as the service
+  (#418, ADR 0010), but it holds only that the entry exists, not what it says.
 
 #### R-SHIP-08 A shipment document is rendered once, stored with its SHA-256, and never changed or deleted
 
@@ -2227,6 +2228,55 @@ yet.
 - Every classification from an official list, with its source and version: #169.
 - The audit hash chain with a daily qualified timestamp (ADR 0009, Tamper evidence): #175.
 - A second factor on every account (ADR 0009, Second factor): #176.
+
+## Trusted, not checked here
+
+The rules above hold if these parts do what they are documented to do. This project does not
+test them, it pins them: the versions are the ones locked in `backend/uv.lock` and
+`frontend/package-lock.json` and the image digests in `compose.yaml`, `deploy/compose.yaml` and
+the Dockerfiles. No version is written here, so none goes stale.
+
+- PostgreSQL runs the triggers, constraints and grants as written. Many rules hold in the
+  database only, or in the database and in Python, see `docs/rules-written-twice.md`.
+- Django, Django REST framework and psycopg apply transactions, locks and permissions as
+  documented.
+- The roles of ADR 0005: the app connects as `cultures_app`, which owns nothing. The migration
+  role is as privileged as the owner, and a privileged role can switch triggers off
+  (`DISABLE TRIGGER`, `session_replication_role = replica`) or drop them. Who holds those
+  roles is a matter of the hosting, not of the app (ADR 0009, hosting requirements).
+- The official lists and legal texts: `backend/tools/fetch_regulatory_lists.py` copies them from
+  e-Sbírka, the EU publication office and the ministry, by hand. The manifest proves a file is
+  the one the fetch wrote, not that the source says it (#187). Their consolidated versions are
+  named at the top of this document.
+- The browser shows what the server sends. The server decides every rule here, so a changed
+  screen can hide an action, never allow one.
+- The TLS proxy, its certificate and the host's disk encryption (`deploy/`, `docs/runbook.md`).
+
+## Assumptions nothing checks at run time
+
+- The server clock is right. Deadlines, permit days and the ship day read it in Europe/Prague
+  (`biosafety/policy.py::permit_today`), and no check compares it with a time source.
+- Nobody writes to the database past the app with a privileged role. The row triggers record
+  such a write, but nothing stops it, and without a stamped head a writer who recomputes the
+  audit chain is not caught (R-AUDIT rules above).
+- A restore follows `docs/runbook.md`, including the replay of erasures (R-RET-03).
+- The lab acts on what the app records: the app does not send a notice to an authority, it
+  records the one the lab made.
+- The official lists in the database are the current ones. Nothing compares their date with
+  the source or alerts when a list is old.
+- The app runs on one host with the administrators the hosting names (ADR 0009, hosting
+  requirements).
+
+## Not claimed
+
+- Availability, response times or a recovery time. `docs/performance.md` measures one seed, it
+  promises nothing.
+- Any browser or device. No supported browser is named.
+- A qualified timestamp of the audit chain in production: the client exists, no qualified
+  provider is contracted, so every day stays unanchored until one is (R-AUDIT rules above).
+- Protection against an administrator of the host or of the database.
+- Rules for anything not listed in this document, and for data entered before the rule that
+  covers it was built.
 
 ## Open questions to the authorities
 

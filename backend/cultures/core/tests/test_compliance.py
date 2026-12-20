@@ -218,6 +218,26 @@ DUTY_ISSUES = {
 }
 
 
+# What the guarantees rest on and what they leave out (#432): each section is there and says
+# something, so a reader never takes a missing section for "nothing to say".
+TRUST_SECTIONS = (
+    "Trusted, not checked here",
+    "Assumptions nothing checks at run time",
+    "Not claimed",
+)
+
+
+def section_problems(doc: str) -> list[str]:
+    found = []
+    for name in TRUST_SECTIONS:
+        match = re.search(rf"^## {re.escape(name)}\n(?P<body>.*?)(?=^## |\Z)", doc, re.M | re.S)
+        if match is None:
+            found.append(f"the section '{name}' is missing")
+        elif not match["body"].strip():
+            found.append(f"the section '{name}' is empty")
+    return found
+
+
 def problems(
     doc: str,
     index: MarkerIndex,
@@ -227,6 +247,7 @@ def problems(
 ) -> list[str]:
     duty_issues = DUTY_ISSUES if duty_issues is None else duty_issues
     entries, found = parse(doc)
+    found += section_problems(doc)
     seen: set[str] = set()
     named: dict[str, set[str]] = {}  # rule id -> the tests it names
     documented_gates: set[str] = set()
@@ -291,6 +312,18 @@ GOOD = """\
 
 - Source: act 1/2000 Sb., § 2
 - Issue: #1
+
+## Trusted, not checked here
+
+- PostgreSQL runs the triggers as written.
+
+## Assumptions nothing checks at run time
+
+- The server clock is right.
+
+## Not claimed
+
+- Response times.
 """
 
 
@@ -335,6 +368,13 @@ def test_a_document_that_agrees_has_no_problem(backend: Path) -> None:
         ("- Gate codes: `gate_b`", "- Gate codes:", "gate code gate_b: in no rule"),
         ("### D-01 A duty", "#### R-TEST-01 Again", "R-TEST-01: the id is used twice"),
         ("#### R-TEST-01 A rule", "#### R-TEST-1 A rule", "looks like an id but is not one"),
+        ("## Not claimed\n", "## Later\n", "the section 'Not claimed' is missing"),
+        ("- The server clock is right.\n", "", "'Assumptions nothing checks at run time' is empty"),
+        (
+            "- PostgreSQL runs the triggers as written.\n",
+            "\n",
+            "'Trusted, not checked here' is empty",
+        ),
     ],
 )
 def test_a_broken_document_is_refused(backend: Path, old: str, new: str, expected: str) -> None:
