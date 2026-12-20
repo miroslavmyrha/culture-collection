@@ -95,6 +95,16 @@ check_backend() {
   grep -Eq '^  group: .*\$\{\{ github\.event_name \}\}' .github/workflows/ci.yml \
     || fail "ci.yml's concurrency group must name the event: a scheduled run cancelled a push run"
 
+  # The pull request summary lists the test escapes a change approved (#432).
+  grep -q 'escapes.py check --base-ref' .github/workflows/ci.yml \
+    || fail "ci.yml must keep the test escapes step: it lists the escapes a pull request approved"
+
+  echo "== test escapes"
+  # Skips, suppressions and removed assertions in test files, against the maintainer's baseline
+  # (#432). The host's Python: the scan covers backend and frontend.
+  python3 backend/tools/escapes.py check \
+    || fail "test escapes: remove the one named above; only the maintainer writes the baseline again (python3 backend/tools/escapes.py baseline)"
+
   echo "== backend"
   # The dev container writes caches into the ./backend bind mount: build it with the caller's uid.
   export APP_UID="${APP_UID:-$(id -u)}"
