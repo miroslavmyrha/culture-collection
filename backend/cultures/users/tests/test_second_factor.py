@@ -826,6 +826,7 @@ def test_the_password_step_starts_from_nothing_and_keeps_its_surface(user: User)
         "username": "Lab-Tech",
         "surface": "admin",
         "at": AT.timestamp(),
+        "reset": None,
     }
     with time_machine.travel(AT, tick=False):
         assert signin.pending(request) == signin.Pending(user, "Lab-Tech", Surface.ADMIN)

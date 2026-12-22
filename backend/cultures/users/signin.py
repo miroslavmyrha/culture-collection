@@ -8,8 +8,11 @@ the mark, so no other path to login() (an old session from before #176, a view t
 login() itself) yields a session without a second factor.
 
 A pending step expires after MFA_PENDING_SECONDS, and ends when the user's password, active
-flag or session hash changes. Removing a factor, adding one to a signed-in account and new
-recovery codes need a second factor of the last MFA_STEP_UP_SECONDS (fresh()).
+flag or session hash changes, or a factor reset of the user is confirmed. finish() checks the
+step again under the user's row lock, the lock a factor reset takes, and writes the signed-in
+session before that lock is released: a reset confirmed before it refuses the sign-in, one
+confirmed after it ends the new session. Removing a factor, adding one to a signed-in account
+and new recovery codes need a second factor of the last MFA_STEP_UP_SECONDS (fresh()).
 
 WebAuthn challenges and the TOTP secret being set up wait in the session too, the secret
 sealed with MFA_SECRET_KEY, each with its time.
@@ -23,12 +26,14 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth import login, logout
+from django.db import transaction
 from django.http import HttpRequest, HttpResponseBase
+from rest_framework.exceptions import NotAuthenticated
 from rest_framework.request import Request
 
 from .factors import KeyRefused, seal, unseal
 from .login_limits import Attempt, Surface
-from .models import User
+from .models import FactorReset, User
 
 PENDING = "cultures.signin.pending"
 VERIFIED_AT = "cultures.signin.second_factor_at"
@@ -44,6 +49,13 @@ class Pending:
     user: User
     username: str  # as typed: the login limits count by it
     surface: Surface
+    last_reset: int | None = None  # the user's last confirmed factor reset when it was read
+
+
+def _last_reset(user: User) -> int | None:
+    confirmed = FactorReset.objects.filter(user=user, confirmed_at__isnull=False)
+    pk: int | None = confirmed.order_by("-pk").values_list("pk", flat=True).first()
+    return pk
 
 
 def begin(request: HttpRequest, user: User, username: str, surface: Surface) -> None:
@@ -58,6 +70,7 @@ def begin(request: HttpRequest, user: User, username: str, surface: Surface) -> 
         "username": username,
         "surface": surface.value,
         "at": time.time(),
+        "reset": _last_reset(user),
     }
     request.session.pop(VERIFIED_AT, None)
     request.session.pop(ENROLMENT, None)
@@ -74,7 +87,12 @@ def pending(request: HttpRequest) -> Pending | None:
     user = User.objects.filter(pk=user_id, is_active=True).first()
     if user is None or user.get_session_auth_hash() != data.get("hash"):
         return None
-    return Pending(user, str(data.get("username", "")), Surface(data.get("surface", "api")))
+    last_reset = _last_reset(user)
+    if last_reset != data.get("reset"):
+        return None
+    return Pending(
+        user, str(data.get("username", "")), Surface(data.get("surface", "api")), last_reset
+    )
 
 
 def attempt_for(request: HttpRequest | Request, step: Pending) -> Attempt:
@@ -82,12 +100,32 @@ def attempt_for(request: HttpRequest | Request, step: Pending) -> Attempt:
 
 
 def finish(request: HttpRequest, step: Pending, response: HttpResponseBase) -> None:
-    """The second factor was right: sign in (Django rotates the key again) and mark it."""
-    login(request, step.user)
-    request.session.pop(PENDING, None)
-    request.session.pop(ENROLMENT, None)
-    mark_verified(request)
-    attempt_for(request, step).succeeded(step.user, response)
+    """The second factor was right: sign in (Django rotates the key again) and mark it.
+
+    Under the user's row lock the step must still hold: the account active, the same session
+    hash, no factor reset confirmed since the step was read. The session is saved before the
+    lock is released, so a reset waiting for the lock finds it and ends it."""
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=step.user.pk)
+        if not _still_valid(step, user):
+            request.session.pop(PENDING, None)
+            request.session.pop(ENROLMENT, None)
+            raise NotAuthenticated
+        login(request, user)
+        request.session.pop(PENDING, None)
+        request.session.pop(ENROLMENT, None)
+        mark_verified(request)
+        request.session.save()
+    attempt_for(request, step).succeeded(user, response)
+
+
+def _still_valid(step: Pending, user: User) -> bool:
+    """The step as read at the start of the request, against the locked row."""
+    return (
+        user.is_active
+        and user.get_session_auth_hash() == step.user.get_session_auth_hash()
+        and _last_reset(user) == step.last_reset
+    )
 
 
 def mark_verified(request: HttpRequest) -> None:
