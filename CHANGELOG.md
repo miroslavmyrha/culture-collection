@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- The sign-in confirms the account state under the user's row lock when the session is created, so a confirmed second factor reset and a sign-in of the same person leave no session after the reset; a password step begun before a confirmed reset ends with it (R-ACCESS-04, #435).
 - `./check.sh` counts the test escapes per test file (skips, xfails, `.only`, todos, type and lint suppressions, coverage pragmas, assertions) against `test-escapes.json`, which only the maintainer writes, and fails on a new escape, a removed assertion or a deleted test file; the pull request summary lists every escape a change approved. `docs/compliance.md` states what its rules trust and nobody here checks, the assumptions nothing checks at run time and what is not claimed, and its test fails when one of the three is missing or empty (#432).
 - `./check.sh audit` runs only pip-audit and npm audit, and the nightly CI run has them in a job of their own beside the tests: on 2026-12-13 and 2026-12-14 the tests before them ran into the limit, so nothing was audited (#427).
 - A parity test asks the service and the database which documents a shipment needs, for every set of restriction kinds and every ABS scope: the two agree, no rule changes (R-SHIP-07, #418).
