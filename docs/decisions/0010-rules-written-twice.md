@@ -30,7 +30,7 @@ regulated) have one, and 45 (37 regulated) rest on examples or one side. #401 ad
 the packing of UN 3245 (R-SHIP-04), held by examples. With it and #417 (who confirms a shipment)
 there are 72 twins (56 regulated): 22 (16 regulated) have an every-pair test and 45 (37 regulated)
 rest on examples or one side. #418 gives the shipment documents their test: 23 (17 regulated) and
-44 (36 regulated).
+44 (36 regulated). With #419 it is 25 (19 regulated) and 42 (34 regulated).
 
 Drift in one direction fails closed: Python allows something new, the database refuses, a test
 goes red. Drift in the other direction is the danger: Python is stricter, the database keeps the
@@ -40,8 +40,9 @@ them: risk group 4 (refused by the service, allowed by the constraint), a list e
 VRAT, RAT and quarantine pest restrictions (the database asks it of dual use only), VRAT list
 training (not in `labs_vrataccess_guard`), a re-approver confirming a shipment, and UN 3245 on a
 request with no GMO line (found by the parity test of #125). Risk group 4 and UN 3245 are closed
-by the decision of 2026-12-14 below, the re-approver by that of 2026-12-15. That leaves 6 places,
-5 of them with Python stricter.
+by the decision of 2026-12-14 below, the re-approver by that of 2026-12-15. That left 6 places,
+5 of them with Python stricter. #419 closes the list entry: 5 places, 4 of them with Python
+stricter.
 
 Nine more twins agree today only because two literals happen to match, with no test reading
 both: `NOT_IN_A_BOX`, `KEEPS_MATERIAL`, `DUAL_USE_ORGANISM`, `LIST_RESTRICTIONS`, `ISSUER_OF`,
@@ -134,10 +135,37 @@ Proof: `distribution/tests/test_shipment_guard_parity.py::test_the_table_refuses
 gives the confirmer every set of the roles (approver, first and last re-approver, preparer) and
 asks both sides. It fails when any of the three checks is loosened on either side.
 
+## Decision of 2026-12-15: the list entry of a restriction
+
+Decided the same way for R-KIND-10 (#419). The service writes a VRAT, a RAT or a quarantine pest
+only with the entry of its list whose code is the reference, because a permit (#170) or a notice
+(#181) covers the agent by that entry. Strains 0023 rebuilds `strains_restriction_list_entry`,
+which asked this of dual use only.
+
+The guard reads only a row being inserted, so the migration fails on no existing row. A
+restriction recorded earlier in words stays and can end as before. Its strain can be shipped or
+destroyed but takes no new work until a curator records the restriction again with its entry
+(R-PERMIT-08, R-RAT-01). This query lists the active ones, nothing rewrites them:
+
+```sql
+SELECT s.accession_number, r.kind, r.reference, r.public_id
+FROM strains_strainrestriction r
+JOIN strains_strain s ON s.id = r.strain_id
+LEFT JOIN biosafety_regulatorylistentry e ON e.id = r.list_entry_id
+WHERE r.ended_at IS NULL AND r.kind <> 'gmo' AND e.code IS DISTINCT FROM r.reference;
+```
+
+Proof: `strains/tests/test_list_entry_parity.py`, every kind against no entry and an entry of
+each list, and every dual-use entry against the decree's restrictions (R-KIND-11). It found one
+case where the table was the stricter side: a diagnostic RAT that names a VRAT entry. The
+maintainer decided on 2026-12-22 that the service refuses it too, on the field `reference`:
+act 281/2002 Sb., § 17a(4) b) spares only a RAT the notice, and a VRAT needs the SÚJB permit of
+§ 6(1).
+
 ## Follow-up, by risk
 
 One issue each. The first and the fifth are done in #125, the second in #417, the
-third in #418.
+third in #418, the fourth in #419.
 
 1. Shipment guard (#125): "regulated" on a one-step shipment, the package facts and the GMO
    transport class, service against table. Found: UN 3245 with no GMO line passes the table.
@@ -148,8 +176,9 @@ third in #418.
 3. Shipment documents (R-SHIP-07): `REGISTERED` and `needs()` against
    `distribution_shipment_documented`, every restriction kind and ABS scope. Done in #418, with
    the guard of a single document beside it: no difference found, no migration.
-4. A restriction's list entry (R-KIND-10, R-KIND-11): every kind against each kind of entry. The
-   database asks an entry of dual use only.
+4. A restriction's list entry (R-KIND-10, R-KIND-11): every kind against each kind of entry. Found:
+   the database asked an entry of dual use only. Done in #419 with strains 0023 (decision of
+   2026-12-15).
 5. Risk group range (R-RISK-01, R-RISK-02): decided 2026-12-14, done in #125 with strains 0022
    and a test of groups 0 to 6.
 6. Destruction (R-END-03, R-END-07, R-END-09): vial status by regulated by record, the witness's
@@ -163,7 +192,7 @@ third in #418.
 
 - A rule change is one constant plus one migration, and a test fails until both are in.
 - The dangerous drift becomes a red test instead of a quiet gap, rule by rule as the follow-ups
-  land. Until then 36 regulated twins rest on example tests (41 before #125).
+  land. Until then 34 regulated twins rest on example tests (41 before #125).
 - More tests, each exhaustive over a small set: seconds per rule, not minutes.
 - The inventory is a document and can go stale. Revisit decision 7 when a twin is found missing
   from it.

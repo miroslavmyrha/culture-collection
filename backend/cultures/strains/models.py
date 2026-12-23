@@ -340,8 +340,8 @@ class StrainIdentification(PublicModel):
 class StrainRestriction(PublicModel):
     """A strain on a regulatory list (ADR 0009, Restriction kinds). Ended, never deleted.
 
-    `list_entry` points at the entry of the official list the reference names (#169). A
-    dual-use restriction must have one, so its reference is an entry Annex I really holds.
+    `list_entry` points at the entry of the official list the reference names (#169). Every
+    kind but a GMO must have one, so its reference is an entry its list really holds.
     """
 
     lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+")
@@ -354,8 +354,9 @@ class StrainRestriction(PublicModel):
     # The entry of the official list the reference names (#169), resolved by the service when
     # the list has it. Required for a dual-use item, whose reference is an Annex I entry code
     # and nothing else: the database refuses a reference the current reading of Annex I does not
-    # hold (migration 0016). Empty for a GMO, which is on no list, and for a restriction
-    # recorded before #169. A restriction never changes but by ending, so this is written once.
+    # hold (migration 0016). Required for a VRAT, a RAT and a quarantine pest since #419 (migration
+    # 0023). Empty for a GMO, which is on no list, and for a restriction recorded before that. A
+    # restriction never changes but by ending, so this is written once.
     # No index: every read goes from the strain to its restrictions, the triggers join on the
     # entry's own primary key, and no list entry is ever deleted (the guards of biosafety 0005),
     # so nothing looks a restriction up by it. An index here would also lock this table while

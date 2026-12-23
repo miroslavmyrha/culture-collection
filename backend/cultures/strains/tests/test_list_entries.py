@@ -8,6 +8,7 @@ hold. The strains are of invented taxa, as the conventions ask.
 Each rule twice: through the service, and against the database for a writer that skips it.
 """
 
+from datetime import date
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from cultures.audit.context import audit_context
 from cultures.audit.models import Channel
 from cultures.biosafety.models import (
     AuthorisationKind,
+    DiagnosticDesignation,
     ListCode,
     RegulatoryListEntry,
     RestrictionKind,
@@ -24,7 +26,7 @@ from cultures.biosafety.models import (
 from cultures.biosafety.policy import AgentEntryRequired
 from cultures.biosafety.selectors import DUAL_USE_ORGANISM, also_a_cz_agent, list_entry
 from cultures.labs.access import Access, access_for
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, Workplace
 from cultures.strains import services
 from cultures.strains.models import Strain, StrainRestriction
 from cultures.strains.services import RestrictionInput
@@ -198,6 +200,31 @@ def test_a_vrat_reference_that_is_an_entry_code_of_the_decree_gets_its_entry(
     assert added.list_entry_id == entry.pk
 
 
+@pytest.mark.rule("R-KIND-10")
+@pytest.mark.parametrize("diagnostic", [False, True], ids=["notified", "diagnostic culture"])
+def test_a_rat_that_names_a_vrat_entry_is_refused_on_its_reference(
+    make_strain: MakeStrain, curator_access: Access, as_curator: Any, diagnostic: bool
+) -> None:
+    """#419: a diagnostic culture spares only a RAT the notice (act 281/2002 Sb., § 17a(4) b)); a
+    VRAT needs the SÚJB permit (§ 6(1)). The service refuses it as the table does."""
+    strain = make_strain()
+    DiagnosticDesignation.objects.create(
+        lab=strain.lab,
+        workplace=Workplace.objects.get(lab=strain.lab),
+        valid_from=date(2020, 1, 1),
+        basis="Reference laboratory by decision (invented example).",
+    )
+    rat = RestrictionInput(RestrictionKind.CZ_RAT, "annex-1 I.II 2", diagnostic_culture=diagnostic)
+    with pytest.raises(services.EntryOfAnotherKind) as refusal:
+        add(curator_access, strain, rat)
+    assert (refusal.value.code, refusal.value.attr, refusal.value.detail) == (
+        "entry_of_another_kind",
+        "reference",
+        "This entry lists a highly risky agent (VRAT): record that restriction instead.",
+    )
+    assert not StrainRestriction.objects.filter(strain=strain).exists()
+
+
 # A dual-use entry that decree 474/2002 Sb. also lists (the last box of #169).
 
 
@@ -303,7 +330,12 @@ def test_the_database_takes_both_restrictions_in_one_transaction(
             act=ACT,
             list_entry=entry,
         )
-        row(strain, kind=RestrictionKind.CZ_VRAT, reference=cz_code)
+        row(
+            strain,
+            kind=RestrictionKind.CZ_VRAT,
+            reference=cz_code,
+            list_entry=list_entry(RestrictionKind.CZ_VRAT, cz_code),
+        )
 
 
 @pytest.mark.rule("R-KIND-11")

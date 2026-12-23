@@ -236,10 +236,9 @@ def restriction(strain: Strain, **fields: Any) -> StrainRestriction:
         "reference": "annex-2 I.II 1",
         **fields,
     }
-    # #169: a dual-use row names an entry of the current reading of Annex I. These tests write
-    # rows straight to the table, so they resolve it the way the service does.
-    if values["kind"] == RestrictionKind.DUAL_USE and "list_entry" not in values:
-        values["list_entry"] = list_entry(RestrictionKind.DUAL_USE, values["reference"])
+    # #169, #419: a row names an entry of the current reading of its list. These tests write rows
+    # straight to the table, so they resolve it the way the service does (None for a GMO).
+    values.setdefault("list_entry", list_entry(values["kind"], values["reference"]))
     return StrainRestriction.objects.create(lab=strain.lab, strain=strain, **values)
 
 
@@ -247,7 +246,10 @@ def restriction(strain: Strain, **fields: Any) -> StrainRestriction:
     ("fields", "constraint"),
     [
         ({"kind": "toxin"}, "strains_restriction_kind_valid"),
-        ({"reference": ""}, "strains_restriction_reference_trimmed"),
+        (
+            {"kind": "gmo", "reference": "", "gmo_category": 1},
+            "strains_restriction_reference_trimmed",
+        ),
         # Since #169 the entry is the arbiter and the trigger refuses first: no reference the
         # annex does not hold can reach the pattern, because every entry code matches it.
         (
