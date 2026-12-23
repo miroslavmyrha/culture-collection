@@ -11,12 +11,12 @@ owner may do. That is the threat ADR 0009 names: the chain "does not stop
 someone with database access from changing data, only makes it visible".
 """
 
-import contextlib
 import hashlib
 import threading
 import time
 import uuid
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -31,7 +31,7 @@ from cultures.audit.context import AuditContext, audit_context, audited_atomic, 
 from cultures.audit.events import Change, record_batch, record_event
 from cultures.audit.models import ActorKind, AuditEvent, Channel, RowChange
 from cultures.audit.registry import EVENT_TYPES, EventType
-from cultures.core.testing import QueryBaseline, logged_in
+from cultures.core.testing import QueryBaseline, Raced, acting_as, logged_in, race
 from cultures.users.models import User
 from cultures.users.services import user_deactivate
 
@@ -520,52 +520,36 @@ def test_an_audited_service_write_keeps_its_query_count(
 
 # Two transactions appending at once make one chain, not a fork.
 
-AFTER_INSERT_WAIT = 1.5  # seconds the thread that holds the lock waits for the other one
 
-
-def _wait(barrier: threading.Barrier) -> None:
-    """A meeting point the other thread may never reach: the timeout is the signal."""
-    with contextlib.suppress(threading.BrokenBarrierError):
-        barrier.wait()
+def appending(step: SimpleNamespace) -> None:
+    with audited_atomic():
+        step.begun()
+        record_event(ITEM, change())
+        step.written()
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.slow
 @pytest.mark.rule("R-AUDIT-02")
-def test_two_transactions_appending_at_once_make_one_chain() -> None:
-    """Both threads are inside their transactions before either appends (`at_start`).
+@pytest.mark.parametrize(
+    ("pause", "chain_lock", "waited_on"),
+    [("begun", True, "audit_chain"), ("written", False, "INSERT audit_auditevent")],
+    ids=["the start of an audited transaction", "the trigger"],
+)
+def test_two_transactions_appending_at_once_make_one_chain(
+    pause: str, chain_lock: bool, waited_on: str
+) -> None:
+    """The chain's advisory lock is taken in two places, one case for each.
 
-    The first one past its INSERT waits for the other (`after_insert`). The chain's
-    advisory lock is held until commit, so the second thread cannot be there and the
-    wait times out; afterwards it reads the committed head. Without the lock both read
-    the same head, both pass `after_insert` at once and the chain forks, which the walk
-    reports as a break on every run, not only on an unlucky one.
+    audited_atomic takes it first of all: with nothing written yet in the first transaction the
+    second one already waits. The trigger takes it again at the insert (the race leaves
+    audited_atomic's own out): without it both read the same head and the chain forks, which the
+    walk reports as a break.
     """
-    at_start = threading.Barrier(2, timeout=5)
-    after_insert = threading.Barrier(2, timeout=AFTER_INSERT_WAIT)
-    outcomes: dict[int, str] = {}
-
-    def append(index: int) -> None:
-        try:
-            with audit_context(
-                channel=Channel.COMMAND,
-                actor_kind=ActorKind.SYSTEM,
-                actor_label=f"command:append-{index}",
-            ):
-                _wait(at_start)
-                with audited_atomic():
-                    record_event(ITEM, change())
-                    _wait(after_insert)
-            outcomes[index] = "done"
-        finally:
-            connection.close()
-
-    threads = [threading.Thread(target=append, args=(index,)) for index in (1, 2)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert outcomes == {1: "done", 2: "done"}
+    step = SimpleNamespace(begun=lambda: None, written=lambda: None)
+    call = acting_as(None, lambda: appending(step))
+    raced = race(call, call, pause=(step, pause), chain_lock=chain_lock)
+    assert raced == Raced(("done", "done"), waited_on=waited_on)
     found = links()
     assert len(found) == 2
     assert found[0][1] is None
@@ -702,3 +686,24 @@ def test_an_id_passed_in_does_not_choose_the_rows_place(
     walked = chain.walk(chain.EVENT)
     assert walked.first_break is None, walked.first_break
     assert walked.head_id == row_id
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.slow
+def test_two_row_changes_at_once_make_one_chain() -> None:
+    """The other chain has a trigger of its own. Plain updates of two rows, outside
+    audited_atomic as from psql: only that trigger's lock puts one after the other."""
+    users = [baker.make(User, username=name) for name in ("first", "second")]
+    before = RowChange.objects.count()
+    step = SimpleNamespace(written=lambda: None)
+
+    def promote(user: User) -> None:
+        with transaction.atomic():
+            User.objects.filter(pk=user.pk).update(is_staff=True)
+            step.written()
+
+    raced = race(lambda: promote(users[0]), lambda: promote(users[1]), pause=(step, "written"))
+    assert raced == Raced(("done", "done"), waited_on="UPDATE users_user")
+    assert RowChange.objects.count() == before + 2
+    walked = chain.walk(chain.ROW_CHANGE)
+    assert walked.first_break is None, walked.first_break
