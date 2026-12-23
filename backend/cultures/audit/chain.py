@@ -66,6 +66,14 @@ chain locks in opposite orders. The lock is held until commit, so every audited
 write serialises; a lab register is not a write-heavy system, and a chain per
 table has no cheaper serialisation point (ADR 0009, amendment of 2026-11-04).
 
+The id is the chain's order, so the triggers draw it after the lock (audit migration 0061,
+#436): the column default runs before any trigger, and a write from outside the application
+would otherwise hold an id from before it waited and chain onto rows with higher ids. The lock
+is released only after the commit is visible, so the next holder reads that head and draws a
+higher id. A writer in REPEATABLE READ or SERIALIZABLE reads the head from its own snapshot,
+which may be older than the lock, and forks the chain. The application writes in READ
+COMMITTED.
+
 Each append reads the head from the table, also inside one INSERT statement with
 many rows (`record_batch` uses `bulk_create`): a plpgsql function is VOLATILE,
 and PostgreSQL's "Function Volatility Categories" says such a function sees the

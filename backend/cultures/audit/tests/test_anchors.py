@@ -158,12 +158,17 @@ def test_a_missed_run_leaves_a_gap_in_the_anchors_only(
     """
     assert run("--chain", "event")[0] == 0
     (first,) = chain.anchors(chain.EVENT)
+    before = chain.walk(chain.EVENT).rows
     with audited_atomic():
         record_event(ITEM, change())
         record_event(ITEM, change())
     assert run("--chain", "event")[0] == 0
     found = chain.anchors(chain.EVENT)
-    assert [one.head_id for one in found] == [first.head_id, first.head_id + 2]
+    head = chain.head(chain.EVENT)
+    assert head is not None
+    # The ids leave gaps (the trigger draws them after the chain lock, #436): count the rows.
+    assert [one.head_id for one in found] == [first.head_id, head[0]]
+    assert chain.walk(chain.EVENT).rows == before + 2
     assert chain.verify(chain.EVENT).intact
 
 

@@ -14,11 +14,13 @@ someone with database access from changing data, only makes it visible".
 import contextlib
 import hashlib
 import threading
+import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from django.db.backends.utils import CursorWrapper
 from django.test import Client
 from django.urls import reverse
@@ -570,3 +572,133 @@ def test_two_transactions_appending_at_once_make_one_chain() -> None:
     assert found[1][1] == found[0][2]  # the second row chains onto the first, not beside it
     walked = chain.walk(chain.EVENT)
     assert walked.first_break is None, walked.first_break
+
+
+# A write that does not pass audited_atomic() takes its place only once it holds the lock (#436).
+
+RACE_LIMIT = 20  # seconds; a passing run never waits this long
+PLAIN_EVENT = (
+    "INSERT INTO audit_auditevent (occurred_at, txid, event_type, actor_label, actor_kind,"
+    " channel, request_id, reason, subject_type, subject_id, changes, schema_version)"
+    " VALUES (now(), 1, 'test_chain_item', 'command:plain', 'system', 'command', 'plain', '',"
+    " 'thing', gen_random_uuid(), '{}', 1)"
+)
+
+
+def _write(table: chain.Chain, user: User) -> None:
+    """One row of the chain: an event, or the row change of an update of this user."""
+    if table is chain.EVENT:
+        record_event(ITEM, change())
+        return
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE users_user SET is_staff = true WHERE id = %s", [user.pk])
+
+
+def _write_plain(table: chain.Chain, user: User) -> None:
+    """The same row as psql or a script writes it: no audited_atomic(), no audit context."""
+    with transaction.atomic(), connection.cursor() as cursor:
+        if table is chain.EVENT:
+            cursor.execute(PLAIN_EVENT)
+        else:
+            cursor.execute("UPDATE users_user SET is_staff = true WHERE id = %s", [user.pk])
+
+
+def _blocked_by(waiting: int, holding: int) -> bool:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT %s = ANY(pg_blocking_pids(%s))", [holding, waiting])
+        found = cursor.fetchone()
+    return bool(found and found[0])
+
+
+def _written(table: chain.Chain) -> list[str]:
+    """Who wrote each race row, in the chain's order (id)."""
+    if table is chain.EVENT:
+        labels = AuditEvent.objects.order_by("id").values_list("actor_label", flat=True)
+        return [label.removeprefix("command:") for label in labels]
+    pks = RowChange.objects.filter(op="UPDATE").order_by("id").values_list("row_pk", flat=True)
+    return [str(pk) for pk in pks]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.slow
+@pytest.mark.rule("R-AUDIT-02")
+@pytest.mark.parametrize("table", [chain.EVENT, chain.ROW_CHANGE], ids=lambda t: t.name)
+def test_a_write_outside_audited_atomic_joins_the_chain_after_the_lock(table: chain.Chain) -> None:
+    """An audited transaction holds the chain lock; a plain write starts, its INSERT has drawn
+    the column default and stands at the lock in the chain trigger (pg_blocking_pids says so);
+    only then does the audited one write its row and commit.
+
+    The plain row joins the chain after the audited one, so its id must come after it too.
+    When the id was the column default, drawn before the trigger waited, the plain row stood
+    first in id order but chained onto the audited row, and the walk reported prev_mismatch
+    for good on every run.
+    """
+    audited_user, plain_user = (baker.make(User, username=name) for name in ("race", "plain"))
+    holding, go = threading.Event(), threading.Event()
+    pids: dict[str, int] = {}
+    outcomes: dict[str, str] = {}
+
+    def run(name: str, body: Callable[[], None]) -> None:
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                pids[name] = cursor.fetchone()[0]
+            body()
+            outcomes[name] = "done"
+        finally:
+            connection.close()
+
+    def audited() -> None:
+        with (
+            audit_context(
+                channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label="command:race"
+            ),
+            audited_atomic(),
+        ):
+            holding.set()
+            if not go.wait(RACE_LIMIT):
+                raise TimeoutError("the plain write never reached the chain lock")
+            _write(table, audited_user)
+
+    first = threading.Thread(target=run, args=("race", audited))
+    second = threading.Thread(target=run, args=("plain", lambda: _write_plain(table, plain_user)))
+    first.start()
+    assert holding.wait(RACE_LIMIT)
+    second.start()
+    end = time.monotonic() + RACE_LIMIT
+    while not ("plain" in pids and _blocked_by(pids["plain"], pids["race"])):
+        assert time.monotonic() < end, "the plain write never waited for the audited one"
+        time.sleep(0.005)
+    go.set()
+    for thread in (first, second):
+        thread.join(RACE_LIMIT)
+    assert outcomes == {"race": "done", "plain": "done"}
+    if table is chain.EVENT:
+        assert _written(table) == ["race", "plain"]
+    else:
+        assert _written(table) == [str(audited_user.pk), str(plain_user.pk)]
+    walked = chain.walk(table)
+    assert walked.first_break is None, walked.first_break
+
+
+@pytest.mark.rule("R-AUDIT-02")
+def test_an_id_passed_in_does_not_choose_the_rows_place(
+    five_events: list[AuditEvent], runtime_role: CursorWrapper
+) -> None:
+    """The trigger draws the id after the lock and replaces the one an INSERT passes, so a row
+    cannot be put below the head of the chain, where the walk would report a break (#436)."""
+    head = chain.head(chain.EVENT)
+    assert head is not None
+    below = five_events[0].pk - 1
+    runtime_role.execute(
+        "INSERT INTO audit_auditevent (id, occurred_at, txid, event_type, actor_label, actor_kind,"
+        " channel, request_id, reason, subject_type, subject_id, changes, schema_version)"
+        " VALUES (%s, now(), 1, 'test_chain_item', 'command:forge', 'system', 'command', 'forge',"
+        " '', 'thing', gen_random_uuid(), '{}', 1) RETURNING id",
+        [below],
+    )
+    (row_id,) = runtime_role.fetchone()
+    assert row_id > head[0]
+    walked = chain.walk(chain.EVENT)
+    assert walked.first_break is None, walked.first_break
+    assert walked.head_id == row_id
