@@ -59,6 +59,24 @@ class DualUseEntryUnknown(DomainError):
     default_detail = "Annex I of Regulation (EU) 2021/821 has no entry with this code."
 
 
+class EntryOfAnotherKind(RuleViolation):
+    """#419: an entry of decree 474/2002 Sb. gives one restriction, annex 1 a VRAT and annex 2 a
+    RAT, so a restriction of the other kind does not name it. A diagnostic culture is a RAT only
+    (act 281/2002 Sb., § 17a(4) b)); a VRAT needs the SÚJB permit (§ 6(1)). The guard of
+    migration 0016 refuses such a row too."""
+
+    default_code = "entry_of_another_kind"
+    default_detail = "This entry gives another restriction: record that restriction instead."
+
+    def __init__(self, entry_kind: str | None = None, *, attr: str | None = None) -> None:
+        detail = (
+            None
+            if entry_kind is None
+            else f"This entry lists a {_WHAT[entry_kind]}: record that restriction instead."
+        )
+        super().__init__(detail, attr=attr)
+
+
 class RestrictionRequiredByEntry(RuleViolation):
     """#169: an Annex I entry of 1C351.a, 1C351.c, 1C351.e or 1C354 that decree 474/2002 Sb.
     also lists is a VRAT or a RAT, so the strain carries that restriction too."""
@@ -325,6 +343,8 @@ def _entry_of(restriction: RestrictionInput, prefix: str = "") -> RegulatoryList
     entry = biosafety_lists.list_entry(restriction.kind, restriction.reference)
     if entry is None and restriction.kind in biosafety_lists.ENTRY_REQUIRED:
         raise DualUseEntryUnknown(attr=f"{prefix}reference")
+    if entry is not None and entry.restriction_kind != restriction.kind:
+        raise EntryOfAnotherKind(entry.restriction_kind, attr=f"{prefix}reference")
     return entry
 
 

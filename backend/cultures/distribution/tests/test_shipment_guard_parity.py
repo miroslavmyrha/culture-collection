@@ -102,7 +102,7 @@ def refused_by_the_service(error: type[Exception], call: Callable[[], Any]) -> b
 
 REFERENCES = {
     RestrictionKind.CZ_VRAT: ("annex-1 I.II 2", "", None),
-    RestrictionKind.CZ_RAT: ("annex-2 9", "", None),
+    RestrictionKind.CZ_RAT: ("annex-2 I.II 4", "", None),
     RestrictionKind.DUAL_USE: ("1C351.c", "(EU) 2025/2003", None),
     RestrictionKind.QUARANTINE_PEST: ("B.2.2", "", None),
     RestrictionKind.GMO: ("E. coli K-12 pUC19 (test GMO)", "", 1),
@@ -131,7 +131,7 @@ def restrict(strain: Strain, kind: RestrictionKind) -> StrainRestriction:
         reference=reference,
         act=act,
         gmo_category=gmo_category,
-        # The entry the service would resolve (R-KIND-10): the guard asks one of a dual-use row.
+        # The entry the service would resolve (R-KIND-10): the guard asks one of every kind but GMO.
         list_entry=list_entry(kind, reference),
     )
 

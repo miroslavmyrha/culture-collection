@@ -181,7 +181,7 @@ class TestImport:
     def test_a_restriction_names_an_entry_of_its_list_not_words_of_ones_own(
         self, manager: User, lab: Lab
     ) -> None:
-        # By hand a VRAT may be named in the annex's words; a catalogue must name the entry, so
+        # A catalogue names the entry, as a person entering the strain by hand does (R-KIND-10), so
         # what entered unchecked by a person is not taken on trust (#70).
         errors = check(manager, lab, csv_of(row(restrictions="cz_vrat|Příloha 1, bod 2"))).errors
         assert [(e.row, e.column) for e in errors] == [(2, "restrictions")]

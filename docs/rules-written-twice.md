@@ -51,6 +51,12 @@ With #418 (a parity test for the shipment documents, no migration):
 - Examples or one side only: 44, of which 36 regulated.
 - Drift: 6 places. In 5 of them Python is stricter than the database.
 
+With #419 (the list entry of a restriction, one migration):
+
+- Every-pair parity: 25, of which 19 regulated.
+- Examples or one side only: 42, of which 34 regulated.
+- Drift: 5 places. In 4 of them Python is stricter than the database.
+
 ## Twins
 
 Regulated rules come first, ordered by risk: shipment, distribution, lineage and destruction, strains, permits, access. The rest follow.
@@ -86,8 +92,8 @@ Regulated rules come first, ordered by risk: shipment, distribution, lineage and
 | R-END-01 | A regulated strain is deaccessioned by two people | `strains/services/deaccession.py:204`, `:280` | strains 0018 `strains_strain_guard`, `strains_deaccessionproposal_second_person` | yes | examples: `strains/tests/test_deaccession.py::test_the_database_refuses_a_one_person_deaccession_of_a_regulated_strain` |
 | R-END-02 | A quarantine pest states its final use | `strains/services/deaccession.py:128 _check_final_use` | strains 0018 `strains_strain_guard` | yes | examples: `strains/tests/test_deaccession.py::test_the_database_asks_a_quarantine_pest_for_its_final_use` |
 | R-KIND-07 | A restriction ends by a second person's confirmation | `strains/services/restrictions.py:274` | strains 0005 `strains_restriction_guard`, `strains_endproposal_second_person` | yes | examples: `strains/tests/test_end_proposals.py::test_the_proposer_never_confirms_in_the_database_either` |
-| R-KIND-10 | A restriction points at an entry of its own current list | `strains/services/_shared.py:326 _entry_of` | strains 0016 `strains_restriction_list_entry` | yes | examples: `strains/tests/test_list_entries.py::test_the_database_refuses_a_dual_use_row_with_no_entry` |
-| R-KIND-11 | A dual-use entry also in decree 474/2002 needs that restriction | `strains/services/_shared.py:342 _require_cz_agent` | strains 0016 `strains_restriction_cz_agent` | yes | examples: `strains/tests/test_list_entries.py::test_the_database_asks_for_the_decrees_restriction_at_the_commit` |
+| R-KIND-10 | A restriction points at an entry of its own current list | `strains/services/_shared.py:326 _entry_of` | strains 0016 `strains_restriction_list_entry`; with #419 strains 0023 | yes | every-pair with #419: `strains/tests/test_list_entry_parity.py::test_the_table_refuses_a_list_entry_exactly_when_the_service_does` |
+| R-KIND-11 | A dual-use entry also in decree 474/2002 needs that restriction | `strains/services/_shared.py:342 _require_cz_agent` | strains 0016 `strains_restriction_cz_agent` | yes | every-pair with #419: `strains/tests/test_list_entry_parity.py::test_the_table_asks_the_decrees_restriction_exactly_when_the_service_does` |
 | R-RISK-09 | A risk group basis entry is in annex 7 and states the group | `biosafety/selectors.py:338 states_risk_group` | strains 0018 `strains_risk_group_entry_states` | yes | every-pair: `strains/tests/test_risk_group_basis.py::test_the_python_check_and_the_trigger_agree_on_which_entry_states_a_group` |
 | R-RISK-06 | A risk group drops only by a second person | `strains/services/risk_group.py:197`, `:306` | strains 0018 `strains_strain_guard`, `strains_riskgroupproposal_second_person` | yes | examples: `strains/tests/test_risk_group_proposals.py::test_the_proposer_never_confirms_in_the_database_either` |
 | R-RISK-08 | A risk group rises one step at a time | `strains/services/risk_group.py:198` | strains 0018 `strains_strain_guard` | yes | examples: `strains/tests/test_risk_group_proposals.py::test_the_database_lets_a_group_rise_one_step_at_a_time` |
@@ -135,7 +141,7 @@ Regulated rules come first, ordered by risk: shipment, distribution, lineage and
 The sides differ today. "Python stricter" is the dangerous direction: a write outside the services does what the app refuses.
 
 - **Python stricter, risk group 4:** `strains/services/_shared.py:137` refuses group 4. `strains_strain_risk_group_1_to_4` (`strains/models.py:240`) and `strains_riskgroupproposal_lowers` (`strains/models.py:585`) allow it. Closed in #125, see below.
-- **Python stricter, entry required:** VRAT, RAT and quarantine pest restrictions need a list entry in Python (`biosafety/policy.py:169`, `:448`). `strains_restriction_list_entry` (strains 0016:46-51) asks for one only for dual use.
+- **Python stricter, entry required:** VRAT, RAT and quarantine pest restrictions need a list entry in Python (`biosafety/policy.py:169`, `:448`). `strains_restriction_list_entry` (strains 0016:46-51) asks for one only for dual use. Closed in #419 by strains 0023, with an every-pair test.
 - **Python stricter, training for the VRAT list:** `labs/services.py:601` refuses a person without valid training. `labs_vrataccess_guard` (labs 0016) does not check training.
 - **Python stricter, re-approver confirms:** `distribution/services/two_person.py:151` refuses a confirmer who decided a finding at an approve-again. `distribution_shipment_guard` compares only `request.decided_by` (0016:186). Closed in #417, see below.
 - **Python stricter, UN 3245 without a GMO:** `distribution/services/shipment.py:239` refuses it. `distribution_check_gmo_class` returns early when no line is a GMO (0016:68). Closed in #125, see below.
@@ -143,6 +149,7 @@ The sides differ today. "Python stricter" is the dangerous direction: a write ou
 - **Python stricter, witness workplace:** `lineage/services/destructions.py:332` wants the witness on the list of the vials' workplace. `lineage_destructionrecord_guard` (0023:79-90) takes any workplace of the lab, as its docstring says.
 - **Python stricter, destruction permit:** `lineage/services/destructions.py:254` takes the permit in force that day, or else the latest one. The guard (0023:102-105) takes any earlier quarantine permit with the same method.
 - **Python stricter by design, permit method:** `biosafety/services.py:263` requires a destruction method. The constraint accepts an empty method for rows recorded before #160 (`biosafety/models.py:104`).
+- **Database stricter, diagnostic RAT (found by #419):** `biosafety/policy.py:435 require_notified` let a diagnostic RAT name a VRAT entry of decree 474/2002 Sb., which `strains_restriction_list_entry` refuses. Decided 2026-12-22: the service refuses it too, on the field `reference`. Closed in #419.
 - **Agree today, held by literals:** `NOT_IN_A_BOX`, `KEEPS_MATERIAL`, `DUAL_USE_ORGANISM`, `LIST_RESTRICTIONS`, `ISSUER_OF`, `REGISTERED`, the `UNDECIDED` deposit statuses and the retention column lists are copied as SQL literals. No test reads the constant, except `REGISTERED`, which the parity test of #418 reads through `needs()`.
 - **Closed by the decision of 2026-12-14 (ADR 0010), in #125:** strains 0022 replaces the CHECK with `strains_strain_risk_group_1_to_3`. The proposal constraint keeps 4, because the guard of strains 0018 holds a proposal's starting group to the strain's own. Distribution 0023 rebuilds `distribution_check_gmo_class` so that both shipment guards refuse UN 3245 when no line is a GMO. Both have every-pair tests, and each test fails when either side is loosened.
 - **Closed by the decision of 2026-12-15 (ADR 0010), in #417:** distribution 0025 rebuilds `distribution_shipment_guard`, which refuses as the confirmer whoever decided a finding of the request, beside the approver and the preparer. The every-pair test holds every set of these roles, and it fails when any of the three checks is loosened on either side.
