@@ -14,7 +14,7 @@
       "assert": 6
     },
     "backend/cultures/audit/tests/test_anchors.py": {
-      "assert": 51,
+      "assert": 53,
       "lint-off": 1
     },
     "backend/cultures/audit/tests/test_append_only.py": {
@@ -22,7 +22,7 @@
       "lint-off": 1
     },
     "backend/cultures/audit/tests/test_chain.py": {
-      "assert": 65,
+      "assert": 78,
       "lint-off": 3
     },
     "backend/cultures/audit/tests/test_chain_commands.py": {
@@ -39,6 +39,9 @@
     },
     "backend/cultures/audit/tests/test_invariants.py": {
       "assert": 25
+    },
+    "backend/cultures/audit/tests/test_migration_chain_order.py": {
+      "assert": 11
     },
     "backend/cultures/audit/tests/test_migration_hash_chain.py": {
       "assert": 12,
@@ -186,7 +189,7 @@
       "lint-off": 3
     },
     "backend/cultures/core/tests/test_testing_tools.py": {
-      "assert": 18
+      "assert": 25
     },
     "backend/cultures/core/tests/test_throttling.py": {
       "assert": 13
@@ -213,8 +216,7 @@
       "assert": 8
     },
     "backend/cultures/deposits/tests/test_concurrency.py": {
-      "assert": 9,
-      "lint-off": 1
+      "assert": 9
     },
     "backend/cultures/deposits/tests/test_contract.py": {
       "assert": 3
@@ -269,7 +271,7 @@
       "type-ignore": 1
     },
     "backend/cultures/distribution/tests/test_concurrency.py": {
-      "assert": 29
+      "assert": 30
     },
     "backend/cultures/distribution/tests/test_contract.py": {
       "assert": 11
@@ -320,6 +322,9 @@
     "backend/cultures/distribution/tests/test_shipment.py": {
       "assert": 109,
       "type-ignore": 2
+    },
+    "backend/cultures/distribution/tests/test_shipment_documents_parity.py": {
+      "assert": 5
     },
     "backend/cultures/distribution/tests/test_shipment_guard_parity.py": {
       "assert": 14
@@ -534,7 +539,7 @@
       "assert": 24
     },
     "backend/cultures/lineage/tests/test_risk_group_caps.py": {
-      "assert": 19,
+      "assert": 20,
       "type-ignore": 1
     },
     "backend/cultures/lineage/tests/test_runtime_role.py": {
@@ -655,8 +660,7 @@
       "assert": 10
     },
     "backend/cultures/strains/tests/test_concurrency.py": {
-      "assert": 3,
-      "lint-off": 1
+      "assert": 3
     },
     "backend/cultures/strains/tests/test_contract.py": {
       "assert": 3
@@ -794,6 +798,9 @@
     },
     "backend/cultures/users/tests/test_services.py": {
       "assert": 45
+    },
+    "backend/cultures/users/tests/test_signin_reset.py": {
+      "assert": 13
     },
     "backend/cultures/users/tests/test_webauthn_site.py": {
       "assert": 7

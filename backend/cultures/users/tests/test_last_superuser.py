@@ -5,17 +5,15 @@ the flag refuse it too, in the services and in the admin form, and two of them r
 last two superusers leave one.
 """
 
-import contextlib
-import threading
 from collections.abc import Callable
 from typing import Any
 
 import pytest
-from django.db import connection
 from django.test import Client
 
 from cultures.audit.context import audit_context
-from cultures.audit.models import ActorKind, AuditEvent, Channel
+from cultures.audit.models import AuditEvent, Channel
+from cultures.core.testing import Raced, acting_as, race
 from cultures.users import services
 from cultures.users.models import User
 
@@ -96,71 +94,22 @@ def test_the_admin_form_says_why_on_the_field(
     assert (flags(staff), trail()) == before
 
 
-AFTER_CHECK_WAIT = 1.5  # seconds the first thread past the check waits for the other one
-
-
-def _wait(barrier: threading.Barrier) -> None:
-    """Meet the other thread if it comes. Go on alone when it cannot (it waits for our lock)."""
-    with contextlib.suppress(threading.BrokenBarrierError):
-        barrier.wait()
-
-
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.slow
 @pytest.mark.parametrize(
     ("first", "second"), [("deactivate", "deactivate"), ("deactivate", "take the flag")]
 )
-def test_two_racing_for_the_last_two_superusers_leave_one(
-    first: str, second: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The threads meet at the lock with every check ahead of them, and the first past the check
-    waits for the other. With the one lock the other cannot get there before the first commits,
-    and then sees it and is refused. Without it both pass and both commit, every time."""
+def test_two_racing_for_the_last_two_superusers_leave_one(first: str, second: str) -> None:
+    """The first stops past the check, the second stands at the lock on the superusers' rows,
+    then sees what the first committed and is refused. Without that lock both pass the check
+    and both commit, every time."""
     pair = make_user("first", is_superuser=True), make_user("second", is_superuser=True)
-    at_lock = threading.Barrier(2, timeout=5)
-    after_check = threading.Barrier(2, timeout=AFTER_CHECK_WAIT)
-    seen = threading.local()
-    lock: Callable[..., Any] = services._lock_with_superusers
-    keep: Callable[..., None] = services._keep_a_superuser
-
-    def meet_at_lock(*args: Any) -> Any:
-        if not getattr(seen, "lock", False):
-            seen.lock = True
-            _wait(at_lock)
-        return lock(*args)
-
-    def wait_after_check(*args: Any) -> None:
-        keep(*args)
-        if not getattr(seen, "check", False):
-            seen.check = True
-            _wait(after_check)
-
-    monkeypatch.setattr(services, "_lock_with_superusers", meet_at_lock)
-    monkeypatch.setattr(services, "_keep_a_superuser", wait_after_check)
-    outcomes: dict[int, str] = {}
-
-    def run(index: int, path: str, user: User) -> None:
-        try:
-            with audit_context(
-                channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label="command:race",
-                reason=REASON,
-            ):  # fmt: skip
-                PATHS[path](user)
-            outcomes[index] = "done"
-        except services.LastSuperuser as error:
-            outcomes[index] = error.code
-        finally:
-            connection.close()
-
-    threads = [
-        threading.Thread(target=run, args=(i, path, user))
-        for i, (path, user) in enumerate(((first, pair[0]), (second, pair[1])))
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
-    assert sorted(outcomes.get(i, "no outcome") for i in range(2)) == ["done", "last_superuser"]
+    raced = race(
+        acting_as(None, lambda: PATHS[first](pair[0])),
+        acting_as(None, lambda: PATHS[second](pair[1])),
+        pause=(services, "_keep_a_superuser"),
+    )
+    assert raced == Raced(("done", "last_superuser"), waited_on="users_user")
     assert User.objects.filter(is_superuser=True, is_active=True).count() == 1
     assert (
         AuditEvent.objects.filter(
