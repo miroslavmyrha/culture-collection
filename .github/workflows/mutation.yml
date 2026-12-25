@@ -64,3 +64,19 @@ jobs:
         run: |
           cat backend/.reports/mutation.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null \
             || echo "### Mutation $AREA: no report" >> "$GITHUB_STEP_SUMMARY"
+
+  alert:
+    # A scheduled or manual run reaches the maintainer (#427): red opens or comments an issue, green closes it.
+    needs: [areas, mutation]
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: backend/tools/nightly_alert.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 backend/tools/nightly_alert.py Mutation "$NEEDS"
