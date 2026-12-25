@@ -11,16 +11,17 @@ owner may do. That is the threat ADR 0009 names: the chain "does not stop
 someone with database access from changing data, only makes it visible".
 """
 
+import contextlib
 import hashlib
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from django.db import connection, transaction
+from django.db import InternalError, connection, transaction
 from django.db.backends.utils import CursorWrapper
 from django.test import Client
 from django.urls import reverse
@@ -707,3 +708,92 @@ def test_two_row_changes_at_once_make_one_chain() -> None:
     assert RowChange.objects.count() == before + 2
     walked = chain.walk(chain.ROW_CHANGE)
     assert walked.first_break is None, walked.first_break
+
+
+# A writer that reads the head from a snapshot older than the lock is refused (#443).
+
+SNAPSHOT_LEVELS = ["repeatable read", "serializable"]
+REFUSED = "25000"  # invalid_transaction_state
+LOCK_WAIT = "1s"  # the refused write must not reach the lock, so it never waits this long
+
+
+def _write_in(level: str, table: chain.Chain, user: User) -> None:
+    """One chain row from a session that set its own isolation level, as psql could."""
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(f"SET TRANSACTION ISOLATION LEVEL {level}")
+        cursor.execute("SELECT set_config('lock_timeout', %s, true)", [LOCK_WAIT])
+        cursor.execute("SHOW transaction_isolation")
+        assert cursor.fetchone() == (level,)
+        if table is chain.EVENT:
+            cursor.execute(PLAIN_EVENT)
+        else:
+            cursor.execute("UPDATE users_user SET is_staff = true WHERE id = %s", [user.pk])
+
+
+@contextlib.contextmanager
+def _chain_lock_held() -> Iterator[None]:
+    """Another session holds the chain lock for as long as the block runs."""
+    holding, done = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        try:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute(f"SELECT {chain.LOCK}")
+                holding.set()
+                done.wait(RACE_LIMIT)
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=hold)
+    thread.start()
+    try:
+        assert holding.wait(RACE_LIMIT), "the other session never took the chain lock"
+        yield
+    finally:
+        done.set()
+        thread.join(RACE_LIMIT)
+
+
+def _rows(table: chain.Chain) -> int:
+    model = AuditEvent if table is chain.EVENT else RowChange
+    return model.objects.count()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.slow
+@pytest.mark.rule("R-AUDIT-02")
+@pytest.mark.parametrize("level", SNAPSHOT_LEVELS)
+@pytest.mark.parametrize("table", [chain.EVENT, chain.ROW_CHANGE], ids=lambda t: t.name)
+def test_a_write_in_a_snapshot_isolation_level_is_refused_before_the_lock(
+    table: chain.Chain, level: str
+) -> None:
+    """REPEATABLE READ and SERIALIZABLE read the head from the transaction's first snapshot,
+    which can be older than the chain lock, and would chain onto a row that is no longer the
+    head. The trigger refuses them, and before the lock: another session holds it, and the
+    refusal comes instead of a lock timeout."""
+    user = baker.make(User, username="snapshot")
+    before = _rows(table)
+    with _chain_lock_held(), pytest.raises(InternalError, match="write in READ COMMITTED") as found:
+        _write_in(level, table, user)
+    assert getattr(found.value.__cause__, "sqlstate", None) == REFUSED
+    assert level in str(found.value)
+    assert _rows(table) == before
+    walked = chain.walk(table)
+    assert walked.first_break is None, walked.first_break
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.slow
+@pytest.mark.rule("R-AUDIT-02")
+@pytest.mark.parametrize("table", [chain.EVENT, chain.ROW_CHANGE], ids=lambda t: t.name)
+def test_a_write_in_read_committed_joins_the_chain(table: chain.Chain) -> None:
+    """The level the application writes in: the same write, set explicitly, is chained."""
+    user = baker.make(User, username="committed")
+    before = _rows(table)
+    _write_in("read committed", table, user)
+    assert _rows(table) == before + 1
+    walked = chain.walk(table)
+    assert walked.first_break is None, walked.first_break
+    head = chain.head(table)
+    assert head is not None
+    assert walked.head_id == head[0]

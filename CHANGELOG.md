@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- Both audit chain triggers refuse a write outside READ COMMITTED (SQLSTATE 25000), before the chain lock: a session in REPEATABLE READ or SERIALIZABLE could read an old head and fork the chain. The application writes in READ COMMITTED (R-AUDIT-02, #443).
 - The sign-in confirms the account state under the user's row lock when the session is created, so a confirmed second factor reset and a sign-in of the same person leave no session after the reset; a password step begun before a confirmed reset ends with it (R-ACCESS-04, #435).
 - A row written outside `audited_atomic()` (psql, a script) while an audited write runs no longer breaks the audit chain: both chain triggers draw the row's id after the chain lock, so the id order is the chain's order. Rows already written are not rewritten (R-AUDIT-02, #436).
 - `./check.sh` counts the test escapes per test file (skips, xfails, `.only`, todos, type and lint suppressions, coverage pragmas, assertions) against `test-escapes.json`, which only the maintainer writes, and fails on a new escape, a removed assertion or a deleted test file; the pull request summary lists every escape a change approved. `docs/compliance.md` states what its rules trust and nobody here checks, the assumptions nothing checks at run time and what is not claimed, and its test fails when one of the three is missing or empty (#432).

@@ -2068,8 +2068,8 @@ listed here so that the test can tell them from a regulated gate without a rule.
 - Source: ADR 0009, Decision, Tamper evidence (the chain must cover every audit row) with
   ADR 0005 (the runtime role owns nothing and may only insert events). A trigger is the only
   place a write past the services cannot skip.
-- Code: `backend/cultures/audit/migrations/0034_hash_chain.py::APPEND`, `backend/cultures/audit/chain.py::LOCK`, `backend/cultures/audit/migrations/0061_chain_order_follows_the_lock.py::FORWARD`
-- Tests: `backend/cultures/audit/tests/test_chain.py::test_the_runtime_role_cannot_choose_the_chain_columns`, `backend/cultures/audit/tests/test_chain.py::test_two_transactions_appending_at_once_make_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_multi_row_insert_outside_the_services_is_still_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_every_column_of_a_chained_table_is_in_the_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_write_outside_audited_atomic_joins_the_chain_after_the_lock`, `backend/cultures/audit/tests/test_chain.py::test_an_id_passed_in_does_not_choose_the_rows_place`, `backend/cultures/audit/tests/test_migration_chain_order.py::test_chains_written_before_the_order_migration_walk_clean_both_ways`
+- Code: `backend/cultures/audit/migrations/0034_hash_chain.py::APPEND`, `backend/cultures/audit/chain.py::LOCK`, `backend/cultures/audit/migrations/0061_chain_order_follows_the_lock.py::FORWARD`, `backend/cultures/audit/migrations/0062_chain_refuses_snapshot_isolation.py::CHECK`
+- Tests: `backend/cultures/audit/tests/test_chain.py::test_the_runtime_role_cannot_choose_the_chain_columns`, `backend/cultures/audit/tests/test_chain.py::test_two_transactions_appending_at_once_make_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_multi_row_insert_outside_the_services_is_still_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_every_column_of_a_chained_table_is_in_the_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_write_outside_audited_atomic_joins_the_chain_after_the_lock`, `backend/cultures/audit/tests/test_chain.py::test_an_id_passed_in_does_not_choose_the_rows_place`, `backend/cultures/audit/tests/test_migration_chain_order.py::test_chains_written_before_the_order_migration_walk_clean_both_ways`, `backend/cultures/audit/tests/test_chain.py::test_a_write_in_a_snapshot_isolation_level_is_refused_before_the_lock`, `backend/cultures/audit/tests/test_chain.py::test_a_write_in_read_committed_joins_the_chain`, `backend/cultures/audit/tests/test_migration_chain_isolation.py::test_the_isolation_check_comes_before_the_lock_and_goes_back_exactly`
 - Limits: every audited write serialises on one advisory lock, held until commit. Appending
   2001 events in one statement takes 0.43 to 0.54 s on PostgreSQL 18.6, but the lock's effect on
   concurrent writers has not been measured under load. A write that reaches a regulated table
@@ -2078,9 +2078,10 @@ listed here so that the test can tell them from a regulated gate without a rule.
   two and nothing is written half way. The chain's order is the id, and the triggers draw it
   after the lock (#436), so such a write joins the chain in id order. Rows written before
   audit 0061 are not rewritten: a break the old order left on a database stays reported. A
-  writer in REPEATABLE READ or SERIALIZABLE reads the head from a snapshot that can be older
-  than the lock and forks the chain, which the walk reports. The application writes in READ
-  COMMITTED.
+  writer in REPEATABLE READ or SERIALIZABLE would read the head from a snapshot older than the
+  lock and fork the chain, so both triggers refuse a write outside READ COMMITTED before they
+  take the lock (#443, SQLSTATE 25000). READ UNCOMMITTED is refused too. The application writes
+  in READ COMMITTED.
 
 #### R-AUDIT-03 A changed, removed, reordered or re-hashed audit row breaks the chain, and the break is reported with the row's id
 
