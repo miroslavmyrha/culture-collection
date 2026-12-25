@@ -309,7 +309,11 @@ def test_the_trigger_reads_the_access_list_of_the_day_of_the_destruction_not_of_
 def case_strain(
     request: pytest.FixtureRequest, strain: Strain, curator: User, manager: User
 ) -> Strain:
-    case: str = request.param
+    return restrict_case(strain, curator, manager, request.param)
+
+
+def restrict_case(strain: Strain, curator: User, manager: User, case: str) -> Strain:
+    """The strain in one of CASES: no restriction, an ended one, or one active kind."""
     if case == "none":
         restrict(strain, curator, "none")
     elif case == "ended":
@@ -334,7 +338,7 @@ def witness(lab: Lab, manager: User) -> User:
     return person
 
 
-@pytest.mark.rule("R-END-06", "R-KIND-09")
+@pytest.mark.rule("R-END-03", "R-END-06", "R-KIND-09")
 @pytest.mark.parametrize("case_strain", CASES, indirect=True)
 def test_the_trigger_asks_a_second_person_exactly_when_python_does(
     *,

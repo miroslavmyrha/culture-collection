@@ -26,8 +26,8 @@ A record entered in error before its confirmation leaves its vials to destroy, f
 Lock order, as every lineage service: the lab, the strain, the record, the vials by pk, their
 placements. Under the lab lock each service re-reads the actor's role and the strain's
 restrictions, which change under the same lock (strains.services). The database holds the shape
-on its own (migration 0014): who may confirm, the kinds' rules, vials destroyed only together
-with their completed record.
+on its own (migrations 0014 and 0030): who may confirm, the kinds' rules with the witness's
+workplace and the permit of the day, vials destroyed only together with their completed record.
 """
 
 from collections.abc import Sequence
@@ -241,17 +241,23 @@ def _end_of_czech_day(day: date) -> datetime:
     return datetime.combine(day + timedelta(days=1), time.min, tzinfo=PERMIT_TIME_ZONE)
 
 
-def _declaring_authorisation(lab_id: int, day: date, method: str) -> LabAuthorisation:
-    """The lab's ÚKZÚZ permit whose declared method the record uses: one in force on the day of
-    the destruction, else the last one that started before it (material is destroyed when the
-    activity ends, after a permit too: Regulation (EU) 2019/829, Art. 5 (d)). Refuses another
-    method (decision Q6): a change of method is first notified to ÚKZÚZ (its guide for
-    confinement facilities: "Oznámit ÚKZÚZ jakékoliv změny týkající se informací uvedených v
-    rozhodnutí")."""
+def _permits_of_the_day(lab_id: int, day: date) -> list[LabAuthorisation]:
+    """The lab's ÚKZÚZ permits a record of `day` may name: those in force on the day, else the
+    last one that started before it (material is destroyed when the activity ends, after a permit
+    too: Regulation (EU) 2019/829, Art. 5 (d)). `lineage_permit_of_the_day` (lineage 0030) is
+    the same rule in SQL."""
     held = LabAuthorisation.objects.filter(
         lab_id=lab_id, kind=AuthorisationKind.QUARANTINE_PEST, valid_from__lte=day
     ).order_by("-valid_from", "-pk")
-    candidates = list(held.filter(valid_on(day))) or list(held[:1])
+    return list(held.filter(valid_on(day))) or list(held[:1])
+
+
+def _declaring_authorisation(lab_id: int, day: date, method: str) -> LabAuthorisation:
+    """The permit of the day (_permits_of_the_day) whose declared method the record uses.
+    Refuses another method (decision Q6): a change of method is first notified to ÚKZÚZ (its
+    guide for confinement facilities: "Oznámit ÚKZÚZ jakékoliv změny týkající se informací
+    uvedených v rozhodnutí")."""
+    candidates = _permits_of_the_day(lab_id, day)
     if not candidates:
         raise InvalidDestruction(
             "The lab held no ÚKZÚZ permit for quarantine pests on that day.",
@@ -331,7 +337,8 @@ def _check_handover_rules(required: Required, data: NewDestruction) -> None:
 
 def _witness_had_access(witness: User, lab: Lab, data: NewDestruction) -> bool:
     """On the list of every workplace the vials are in, with a training, at the day's end (#329,
-    #330); a vial in no workplace asks the list of any workplace of the lab."""
+    #330); a vial in no workplace asks the list of any workplace of the lab. The database asks
+    the same per vial (lineage 0030, `lineage_destructionvial_guard`)."""
     at = _end_of_czech_day(data.destroyed_on)
     places = {_vial_workplace_id(vial) for vial in data.vials} or {None}
     return all(

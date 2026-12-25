@@ -1,6 +1,6 @@
 # Rules written twice
 
-This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found.
+This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found. #420 closes the witness's workplace and the permit of a destruction.
 
 The rows come from four sources:
 
@@ -57,6 +57,12 @@ With #419 (the list entry of a restriction, one migration):
 - Examples or one side only: 42, of which 34 regulated.
 - Drift: 5 places. In 4 of them Python is stricter than the database.
 
+With #420 (the witness and the permit of a destruction, one migration):
+
+- Every-pair parity: 25, of which 19 regulated. The two twins already counted there; their test now holds the cases it missed.
+- Examples or one side only: 42, of which 34 regulated.
+- Drift: 3 places. In 2 of them Python is stricter than the database.
+
 ## Twins
 
 Regulated rules come first, ordered by risk: shipment, distribution, lineage and destruction, strains, permits, access. The rest follow.
@@ -74,9 +80,9 @@ Regulated rules come first, ordered by risk: shipment, distribution, lineage and
 | R-BORDER-01/04 | When a border notice may be recorded | `distribution/services/border.py:366`, `:392 UNDECIDED` | distribution 0022 `distribution_bordernotice_guard` | yes | one side (the import notice has one bare database test) |
 | R-END-06 | A regulated destruction needs a second person | `lineage/services/destructions.py:141 required_for` | lineage 0023 `lineage_destructionrecord_guard` | yes | every-pair: `lineage/tests/test_destruction_guards.py::test_the_trigger_asks_a_second_person_exactly_when_python_does` |
 | R-END-10 | A regulated destruction says how inactivation was verified | `lineage/services/destructions.py:279 _check_verification` | lineage 0023 `lineage_destructionrecord_guard` | yes | every-pair: `lineage/tests/test_destruction_guards.py::test_the_trigger_holds_each_kinds_rule_exactly_when_python_does` |
-| R-END-07 | A VRAT destruction has a witness with access and training | `lineage/services/destructions.py:332 _witness_had_access` | lineage 0023 `lineage_destructionrecord_guard` | yes | every-pair: same test (misses the workplace case) |
+| R-END-07 | A VRAT destruction has a witness with access and training | `lineage/services/destructions.py:338 _witness_had_access` | lineage 0023 `lineage_destructionrecord_guard`; with #420 lineage 0030 `lineage_destructionvial_guard`, `lineage_vial_workplace` | yes | every-pair: same test (misses the workplace case); with #420: `lineage/tests/test_destruction_guard_parity.py::test_the_tables_take_a_witness_exactly_when_the_service_does` |
 | R-END-08 | A VRAT or RAT is inactivated in the lab before a firm takes it | `lineage/services/destructions.py:322 _check_handover_rules` | lineage 0023 `lineage_destructionrecord_guard` | yes | every-pair: same test |
-| R-END-09 | A quarantine pest is destroyed by its permit's method | `lineage/services/destructions.py:254 _declaring_authorisation` | lineage 0023 `lineage_destructionrecord_guard` | yes | every-pair: same test (one permit only) |
+| R-END-09 | A quarantine pest is destroyed by its permit's method | `lineage/services/destructions.py:244 _permits_of_the_day`, `:255 _declaring_authorisation` | lineage 0023 `lineage_destructionrecord_guard`; with #420 lineage 0030, `lineage_permit_of_the_day` | yes | every-pair: same test (one permit only); with #420: `lineage/tests/test_destruction_guard_parity.py::test_the_table_takes_a_permit_exactly_when_the_service_does` |
 | `destruction-not-recorder` | Witness and confirmer are not the recorder | `lineage/services/destructions.py:300`, `:597` | lineage `lineage_destructionrecord_witness_not_recorder`, `_confirmer_not_recorder` | yes | examples: `lineage/tests/test_destruction_guards.py::test_the_recorder_never_confirms_also_past_the_service` |
 | R-END-05 | A record is confirmed once or entered in error once | `lineage/services/destructions.py:595`, `:670` | lineage 0023 `lineage_destructionrecord_guard` | yes | examples: `lineage/tests/test_destruction_guards.py::test_an_entry_in_error_is_once_and_then_nothing_changes` |
 | R-END-03 | A vial is destroyed only through a record | `lineage/services/_shared.py:179 _transition` | lineage 0014 `lineage_vial_destroyed_by_record` | yes | examples: `lineage/tests/test_destruction_guards.py::test_a_vial_is_destroyed_only_with_its_record` |
@@ -146,13 +152,14 @@ The sides differ today. "Python stricter" is the dangerous direction: a write ou
 - **Python stricter, re-approver confirms:** `distribution/services/two_person.py:151` refuses a confirmer who decided a finding at an approve-again. `distribution_shipment_guard` compares only `request.decided_by` (0016:186). Closed in #417, see below.
 - **Python stricter, UN 3245 without a GMO:** `distribution/services/shipment.py:239` refuses it. `distribution_check_gmo_class` returns early when no line is a GMO (0016:68). Closed in #125, see below.
 - **Python stricter, ministry GMO notice:** `distribution/services/border.py:366` also refuses a domestic or non-GMO request. The guard checks only "not shipped" (0022:49).
-- **Python stricter, witness workplace:** `lineage/services/destructions.py:332` wants the witness on the list of the vials' workplace. `lineage_destructionrecord_guard` (0023:79-90) takes any workplace of the lab, as its docstring says.
-- **Python stricter, destruction permit:** `lineage/services/destructions.py:254` takes the permit in force that day, or else the latest one. The guard (0023:102-105) takes any earlier quarantine permit with the same method.
+- **Python stricter, witness workplace:** `lineage/services/destructions.py:338` wants the witness on the list of the vials' workplace. `lineage_destructionrecord_guard` (0023:79-90) takes any workplace of the lab, as its docstring says: the record is written before its vials, so the guard could not see them. Closed in #420, see below.
+- **Python stricter, destruction permit:** `lineage/services/destructions.py:244` takes the permit in force that day, or else the latest one. The guard (0023:102-105) takes any earlier quarantine permit with the same method. Closed in #420, see below.
 - **Python stricter by design, permit method:** `biosafety/services.py:263` requires a destruction method. The constraint accepts an empty method for rows recorded before #160 (`biosafety/models.py:104`).
 - **Database stricter, diagnostic RAT (found by #419):** `biosafety/policy.py:435 require_notified` let a diagnostic RAT name a VRAT entry of decree 474/2002 Sb., which `strains_restriction_list_entry` refuses. Decided 2026-12-22: the service refuses it too, on the field `reference`. Closed in #419.
 - **Agree today, held by literals:** `NOT_IN_A_BOX`, `KEEPS_MATERIAL`, `DUAL_USE_ORGANISM`, `LIST_RESTRICTIONS`, `ISSUER_OF`, `REGISTERED`, the `UNDECIDED` deposit statuses and the retention column lists are copied as SQL literals. No test reads the constant, except `REGISTERED`, which the parity test of #418 reads through `needs()`.
 - **Closed by the decision of 2026-12-14 (ADR 0010), in #125:** strains 0022 replaces the CHECK with `strains_strain_risk_group_1_to_3`. The proposal constraint keeps 4, because the guard of strains 0018 holds a proposal's starting group to the strain's own. Distribution 0023 rebuilds `distribution_check_gmo_class` so that both shipment guards refuse UN 3245 when no line is a GMO. Both have every-pair tests, and each test fails when either side is loosened.
 - **Closed by the decision of 2026-12-15 (ADR 0010), in #417:** distribution 0025 rebuilds `distribution_shipment_guard`, which refuses as the confirmer whoever decided a finding of the request, beside the approver and the preparer. The every-pair test holds every set of these roles, and it fails when any of the three checks is loosened on either side.
+- **Closed by the decision of 2026-12-15 (ADR 0010), in #420:** lineage 0030 rebuilds `lineage_destructionvial_guard`, which asks a VRAT's witness on the list of the workplace each vial counts in (`lineage_vial_workplace`, the SQL of `register._resolve`), and `lineage_destructionrecord_guard`, which asks the permit of the day (`lineage_permit_of_the_day`). The every-case test fails when either side is loosened alone. Queries in ADR 0010 list older records.
 - **Stale comments:** `lineage/models.py:341` says the placement trigger is in migration 0005, but it is in 0004. The audit 0059 reason list equals `reason_required_codes()` today (57 codes). Nothing compares the live constraint with the function.
 
 ## Not twins

@@ -33,7 +33,7 @@ def migrate(targets: list[tuple[str, str]] | None = None) -> None:
 def found() -> list[tuple[Any, ...]]:
     """The rows of the query as the ADR prints it."""
     blocks = re.findall(r"```sql\n(.*?)```", ADR.read_text(encoding="utf-8"), re.DOTALL)
-    (query,) = [block for block in blocks if "strains_strainrestriction" in block]
+    (query,) = [block for block in blocks if "biosafety_regulatorylistentry" in block]
     with connection.cursor() as cursor:
         cursor.execute(query)
         return list(cursor.fetchall())
