@@ -30,7 +30,8 @@ regulated) have one, and 45 (37 regulated) rest on examples or one side. #401 ad
 the packing of UN 3245 (R-SHIP-04), held by examples. With it and #417 (who confirms a shipment)
 there are 72 twins (56 regulated): 22 (16 regulated) have an every-pair test and 45 (37 regulated)
 rest on examples or one side. #418 gives the shipment documents their test: 23 (17 regulated) and
-44 (36 regulated). With #419 it is 25 (19 regulated) and 42 (34 regulated).
+44 (36 regulated). With #419 it is 25 (19 regulated) and 42 (34 regulated). #420 changes no
+count: its two twins had an every-kind test that missed the cases where the sides differ.
 
 Drift in one direction fails closed: Python allows something new, the database refuses, a test
 goes red. Drift in the other direction is the danger: Python is stricter, the database keeps the
@@ -42,7 +43,8 @@ training (not in `labs_vrataccess_guard`), a re-approver confirming a shipment, 
 request with no GMO line (found by the parity test of #125). Risk group 4 and UN 3245 are closed
 by the decision of 2026-12-14 below, the re-approver by that of 2026-12-15. That left 6 places,
 5 of them with Python stricter. #419 closes the list entry: 5 places, 4 of them with Python
-stricter.
+stricter. #420 closes the witness's workplace and the permit of a destruction: 3 places, 2 of
+them with Python stricter.
 
 Nine more twins agree today only because two literals happen to match, with no test reading
 both: `NOT_IN_A_BOX`, `KEEPS_MATERIAL`, `DUAL_USE_ORGANISM`, `LIST_RESTRICTIONS`, `ISSUER_OF`,
@@ -162,10 +164,65 @@ maintainer decided on 2026-12-22 that the service refuses it too, on the field `
 act 281/2002 Sb., § 17a(4) b) spares only a RAT the notice, and a VRAT needs the SÚJB permit of
 § 6(1).
 
+## Decision of 2026-12-15: the witness and the permit of a destruction
+
+Decided the same way for R-END-07 and R-END-09 (#420). The service wants a VRAT's witness on the
+access list of each workplace the vials count in (#329) and takes the permit in force on the day
+of the destruction, or else the last one started before it (Regulation (EU) 2019/829, Art. 5
+(d)). `lineage_destructionrecord_guard` took a list of any workplace of the lab and any earlier
+quarantine permit with the record's method. Its docstring calls the workplace a floor, not a
+reading of the law: the record is written before its vials, so its guard could not see them, and
+§ 14a(5) of act 281/2002 Sb. keeps the list per workplace. Lineage 0030 asks the workplace in
+`lineage_destructionvial_guard`, as each vial joins its record, and the permit of the day in the
+record's guard. Two helpers, `lineage_vial_workplace` and `lineage_permit_of_the_day`, are the
+Python rules in SQL. A permit recorded before #160 without a method still refuses every
+destruction.
+
+The guards read only the rows being inserted, so the migration fails on no existing row. These
+queries list the valid records only a write past the services could have made. A person reads
+them, nothing rewrites them. The first reads each vial's workplace as its last place stands now,
+so a unit given a workplace since the record was made can list a record that was right then:
+
+```sql
+SELECT DISTINCT r.public_id, r.destroyed_on
+FROM lineage_destructionrecord r
+JOIN lineage_destructionvial d ON d.record_id = r.id
+CROSS JOIN LATERAL (SELECT lineage_vial_workplace(current_schema()::text, d.vial_id) AS place) w
+WHERE r.status = 'valid' AND w.place IS NOT NULL
+  AND EXISTS (SELECT FROM strains_strainrestriction s
+      WHERE s.strain_id = r.strain_id AND s.kind = 'cz_vrat' AND s.created_at <= r.recorded_at
+        AND (s.ended_at IS NULL OR s.ended_at > r.recorded_at))
+  AND NOT EXISTS (SELECT FROM labs_vrataccess a
+      WHERE a.lab_id = r.lab_id AND a.user_id = r.witness_id AND a.workplace_id = w.place
+        AND a.created_at <= (r.destroyed_on + 1)::timestamp AT TIME ZONE 'Europe/Prague'
+        AND (a.ended_at IS NULL
+             OR a.ended_at > (r.destroyed_on + 1)::timestamp AT TIME ZONE 'Europe/Prague'));
+```
+
+The second reads the permits as they stand now, so a permit ended later on an earlier day can
+list a record that was right then:
+
+```sql
+SELECT r.public_id, r.destroyed_on, a.permit_reference
+FROM lineage_destructionrecord r
+JOIN biosafety_labauthorisation a ON a.id = r.authorisation_id
+WHERE r.status = 'valid'
+  AND NOT lineage_permit_of_the_day(current_schema()::text, r.authorisation_id, r.lab_id,
+      r.destroyed_on);
+```
+
+Proof: `lineage/tests/test_destruction_guard_parity.py`. Every restriction kind and none, against
+the vials in one workplace, in two and in a unit of no workplace, and the witness on no list, on
+either list, on both and on a list of another lab. Every method against every permit a record
+could name (in force, through its last day, expired, ended, later, earlier with the method under
+one of another, of another method, without a method, of another lab, the VRAT permit, none), in
+thirteen sets of permits. It fails when either side is loosened alone. The queries run in
+`lineage/tests/test_destruction_guard_migration.py`.
+
 ## Follow-up, by risk
 
 One issue each. The first and the fifth are done in #125, the second in #417, the
-third in #418, the fourth in #419.
+third in #418, the fourth in #419, the sixth in #420.
 
 1. Shipment guard (#125): "regulated" on a one-step shipment, the package facts and the GMO
    transport class, service against table. Found: UN 3245 with no GMO line passes the table.
@@ -182,7 +239,9 @@ third in #418, the fourth in #419.
 5. Risk group range (R-RISK-01, R-RISK-02): decided 2026-12-14, done in #125 with strains 0022
    and a test of groups 0 to 6.
 6. Destruction (R-END-03, R-END-07, R-END-09): vial status by regulated by record, the witness's
-   workplace and the permit in force on the day.
+   workplace and the permit in force on the day. Found: the guard took a list of any workplace
+   and any earlier permit with the method. Done in #420 with lineage 0030 (decision of
+   2026-12-15). Vial status by regulated was already asked of both triggers for every kind.
 7. VRAT access and grants (R-ACCESS-02, R-ACCESS-06, R-ACCESS-07, R-MASK-06): training is in
    Python only.
 8. The literal pairs that agree today: one test each that reads both (`NOT_IN_A_BOX` first, with
@@ -222,4 +281,5 @@ third in #418, the fourth in #419.
 - Every-pair tests to copy: `lineage/tests/test_vial_states.py`, `test_batch_states.py`,
   `distribution/tests/test_request_states.py`, `storage/tests/test_tree.py`,
   `lineage/tests/test_destruction_guards.py`,
-  `distribution/tests/test_shipment_guard_parity.py`.
+  `distribution/tests/test_shipment_guard_parity.py`,
+  `lineage/tests/test_destruction_guard_parity.py`.
