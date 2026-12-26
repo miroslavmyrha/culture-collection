@@ -1974,6 +1974,11 @@ NOT_ROW_AUDITED: dict[str, str] = {
     "users_user_user_permissions": (
         "per-user Django permissions are not used and the user admin offers none"
     ),
+    "users_session": (
+        "the session store (#460): a key, the signed session data, its expiry and the signed-in "
+        "user, written at sign-in and on many requests after it. An erasure and a factor reset "
+        "end a user's sessions and record how many in their own events"
+    ),
     "users_loginfailures": (
         "login failure counters: HMAC keys, windows and counts, no record of anyone. A row "
         "change per failed login would flood the trail. Staff clears are service events"

@@ -524,7 +524,7 @@ def test_the_app_writes_as_the_runtime_role_and_both_layers_record_them(
 
 
 def test_the_runtime_role_keeps_sessions(runtime_role: CursorWrapper) -> None:
-    from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
+    from cultures.users.sessions import SessionStore  # noqa: PLC0415
 
     session = SessionStore()
     session["probe"] = 1
@@ -556,9 +556,9 @@ def test_the_runtime_role_erases_a_user_and_the_trigger_marks_the_personal_colum
     """user_erase needs DELETE on sessions, memberships and counters, UPDATE on the admin log."""
     from django.contrib.admin.models import CHANGE, LogEntry  # noqa: PLC0415
     from django.contrib.contenttypes.models import ContentType  # noqa: PLC0415
-    from django.contrib.sessions.backends.db import SessionStore  # noqa: PLC0415
 
     from cultures.users import services as users  # noqa: PLC0415
+    from cultures.users.sessions import SessionStore  # noqa: PLC0415
 
     person = users.user_create(username="leaving", password=None, email="leaving@example.org")
     users.user_update(user=person, changes={"first_name": "Grace"})

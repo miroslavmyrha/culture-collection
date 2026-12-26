@@ -5,7 +5,6 @@ page offers each step, shows their refusals, keeps out who may not, and shows th
 import pyotp
 import pytest
 from django.contrib.auth.models import Permission
-from django.contrib.sessions.models import Session
 from django.test import Client
 from django.urls import reverse
 
@@ -14,7 +13,7 @@ from cultures.audit.models import ActorKind, AuditEvent, Channel
 from cultures.core.testing import logged_in
 from cultures.users import seeding
 from cultures.users.factors import ConfirmOwnReset, ResetOwnFactor
-from cultures.users.models import FactorReset, TotpDevice, User
+from cultures.users.models import FactorReset, Session, TotpDevice, User
 
 from .conftest import make_user
 

@@ -11,7 +11,6 @@ import pytest
 import time_machine
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
-from django.contrib.sessions.backends.db import SessionStore
 from django.db import connection
 from django.http import HttpRequest, HttpResponse
 from django.test import Client, RequestFactory
@@ -25,7 +24,15 @@ from cultures.core.exceptions import NotFound
 from cultures.core.testing import assert_problem
 from cultures.users import factors, signin
 from cultures.users.login_limits import Surface
-from cultures.users.models import LoginFailures, RecoveryCode, SecurityKey, TotpDevice, User
+from cultures.users.models import (
+    LoginFailures,
+    RecoveryCode,
+    SecurityKey,
+    Session,
+    TotpDevice,
+    User,
+)
+from cultures.users.sessions import SessionStore
 from cultures.users.signin import ENROLMENT, PENDING, VERIFIED_AT
 from cultures.users.signin import TOTP_SETUP as TOTP_SETUP_KEY
 
@@ -333,6 +340,22 @@ def test_the_password_step_rotates_the_session_key(user: User) -> None:
     password_step(client)
     assert client.session.session_key != before
     assert PENDING in client.session
+
+
+def test_the_password_step_names_nobody_on_the_session(user: User) -> None:
+    client = Client()
+    password_step(client)
+    assert PENDING in client.session
+    assert Session.objects.get(pk=client.session.session_key).user is None
+
+
+def test_the_sign_in_names_the_user_on_the_session_and_sign_out_removes_it(user: User) -> None:
+    """signin.finish saves the session under the user's row lock: the row names the user, so
+    a reset or an erasure finds it by its user (#460)."""
+    client, _ = signed_in_with_totp(user)
+    assert Session.objects.get(pk=client.session.session_key).user == user
+    assert post(client, "/api/v1/auth/logout/").status_code == 204
+    assert not Session.objects.filter(user=user).exists()
 
 
 # --- a session without a second factor ---------------------------------------------------------
