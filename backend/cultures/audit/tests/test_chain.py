@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -687,6 +688,59 @@ def test_an_id_passed_in_does_not_choose_the_rows_place(
     walked = chain.walk(chain.EVENT)
     assert walked.first_break is None, walked.first_break
     assert walked.head_id == row_id
+
+
+# The transaction id and the time of an audit row are the database's (#461).
+
+CHOSEN_TIME = datetime(2001, 2, 3, 4, 5, 6, tzinfo=UTC)
+CHOSEN_TXID = 4242
+
+
+@pytest.mark.rule("R-AUDIT-02")
+def test_the_database_sets_the_transaction_id_and_the_time_of_an_event(
+    five_events: list[AuditEvent], runtime_role: CursorWrapper
+) -> None:
+    """The runtime role may insert events. The trigger sets the transaction id and the time of
+    each one from its own transaction, whatever the INSERT passes, so an event joins only the
+    row changes of the transaction that wrote it (audit_reconcile)."""
+    runtime_role.execute(
+        "INSERT INTO audit_auditevent (occurred_at, txid, event_type, actor_label, actor_kind,"
+        " channel, request_id, reason, subject_type, subject_id, changes, schema_version)"
+        " VALUES (%s, %s, 'test_chain_item', 'command:values', 'system', 'command', 'values', '',"
+        " 'thing', gen_random_uuid(), '{}', 1)"
+        " RETURNING id, txid, occurred_at, pg_current_xact_id()::text::bigint,"
+        " transaction_timestamp()",
+        [CHOSEN_TIME, CHOSEN_TXID],
+    )
+    row_id, txid, occurred_at, current_txid, now = runtime_role.fetchone()
+    assert (txid, occurred_at) == (current_txid, now)
+    assert txid != CHOSEN_TXID
+    assert occurred_at != CHOSEN_TIME
+    stored = AuditEvent.objects.get(pk=row_id)
+    assert (stored.txid, stored.occurred_at) == (current_txid, now)
+    walked = chain.walk(chain.EVENT)
+    assert walked.first_break is None, walked.first_break
+
+
+@pytest.mark.rule("R-AUDIT-02")
+def test_the_database_sets_the_transaction_id_and_the_times_of_a_row_change() -> None:
+    """Row changes are written by the row trigger, and the runtime role may not insert them
+    (test_roles.py). Whoever does insert one, the table's owner here, gets the transaction id
+    and the times of its own transaction and statement."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO audit_rowchange (occurred_at, stmt_at, txid, table_label, row_pk, op,"
+            " db_role, db_application) VALUES (%s, %s, %s, 'users.user', '1', 'UPDATE', 'x', 'x')"
+            " RETURNING txid, occurred_at, stmt_at, pg_current_xact_id()::text::bigint,"
+            " transaction_timestamp(), statement_timestamp()",
+            [CHOSEN_TIME, CHOSEN_TIME, CHOSEN_TXID],
+        )
+        txid, occurred_at, stmt_at, current_txid, now, statement = cursor.fetchone()
+    assert (txid, occurred_at, stmt_at) == (current_txid, now, statement)
+    assert txid != CHOSEN_TXID
+    assert CHOSEN_TIME not in (occurred_at, stmt_at)
+    walked = chain.walk(chain.ROW_CHANGE)
+    assert walked.first_break is None, walked.first_break
 
 
 @pytest.mark.django_db(transaction=True)

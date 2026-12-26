@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from django.db import connection, transaction
 
 from cultures.audit.context import audit_context
 from cultures.audit.models import ActorKind, AuditEvent, Channel
@@ -66,22 +67,27 @@ def reveal(user: User, vial: Vial) -> AuditEvent:
 
 
 def reveal_at(user: User, vial: Vial, at: datetime, lab: Lab | None = None) -> AuditEvent:
-    """The event a reveal writes, at a given moment: the database stamps the transaction's time,
-    which a test cannot move. test_reveal_at_writes_what_the_service_writes holds it to the
-    service's event."""
-    event: AuditEvent = AuditEvent.objects.create(
-        occurred_at=at,
-        event_type="vial_location_revealed",
-        actor=user,
-        actor_label=f"user:{user.public_id}",
-        actor_kind=ActorKind.USER,
-        lab_id=vial.lab_id if lab is None else lab.pk,
-        strain_id=vial.batch.strain.public_id,
-        channel=Channel.API,
-        request_id="req-reveal",
-        subject_type="vial",
-        subject_id=vial.public_id,
-    )
+    """The event a reveal writes, at a given moment, as a restore of older data holds it. The
+    database sets every new event's time to its transaction's (audit 0063), which a test cannot
+    move, so the row goes in past the triggers, as test_retention.py ages its records.
+    test_reveal_at_writes_what_the_service_writes holds it to the service's event."""
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SET LOCAL session_replication_role = replica")
+        event: AuditEvent = AuditEvent.objects.create(
+            occurred_at=at,
+            event_type="vial_location_revealed",
+            actor=user,
+            actor_label=f"user:{user.public_id}",
+            actor_kind=ActorKind.USER,
+            lab_id=vial.lab_id if lab is None else lab.pk,
+            strain_id=vial.batch.strain.public_id,
+            channel=Channel.API,
+            request_id="req-reveal",
+            subject_type="vial",
+            subject_id=vial.public_id,
+        )
+        # The test runs in one transaction: SET LOCAL would outlast the savepoint.
+        cursor.execute("SET LOCAL session_replication_role = origin")
     return event
 
 

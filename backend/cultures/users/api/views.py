@@ -1,4 +1,4 @@
-from django.contrib.auth import authenticate, logout
+from django.contrib.auth import authenticate
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 
+from cultures.audit.models import Channel
 from cultures.core.errors import PROBLEM_CONTENT_TYPE as PROBLEM
 from cultures.core.errors import ProblemSerializer
 from cultures.core.exceptions import DomainError
@@ -88,7 +89,8 @@ def login_view(request: Request) -> Response:
 @extend_schema(request=None, responses={204: None})
 @api_view(["POST"])
 def logout_view(request: Request) -> Response:
-    logout(request)
+    # The sign-out is recorded in the transaction that ends the session (#461).
+    signin.sign_out(request._request, Channel.API)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

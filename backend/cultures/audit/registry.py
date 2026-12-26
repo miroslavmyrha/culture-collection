@@ -129,6 +129,14 @@ USER_SUPERUSER_CHANGED = register(
 USER_PASSWORD_CHANGED = register(
     EventType("user_password_changed", "{actor} changed the password of {subject}")
 )
+# Sign-in and sign-out (#461): the user, the channel and the request, never a session key, a
+# password or a code. A failed attempt is the login_failed log line (ADR 0007), not an event.
+USER_SIGNED_IN = register(EventType("user_signed_in", "{actor} signed in"))
+USER_SIGNED_OUT = register(EventType("user_signed_out", "{actor} signed out"))
+# The app ended a signed-in session itself; `cause` in the changes says why.
+USER_SESSION_ENDED = register(
+    EventType("user_session_ended", "{actor} ended a session of {subject}")
+)
 # Recorded by the login limits (system actor) when failures from many addresses reach
 # LOGIN_ACCOUNT_MAX_FAILURES: until the window ends only known browsers may sign in.
 LOGIN_ACCOUNT_UNDER_ATTACK = register(

@@ -21,7 +21,7 @@ from django.template.response import TemplateResponse
 from cultures.audit.context import audit_context
 from cultures.audit.models import Channel
 
-from . import services
+from . import services, signin
 from .models import User
 
 # The app's sign-in page (the frontend route): the password step, then the second factor.
@@ -53,6 +53,15 @@ class AdminSite(admin.AdminSite):
         if isinstance(request.user, User) and request.user.is_active and request.user.is_staff:
             return super().login(request, extra_context)  # Django sends them to the index
         return HttpResponseRedirect(APP_SIGN_IN)
+
+    def logout(
+        self, request: HttpRequest, extra_context: dict[str, Any] | None = None
+    ) -> TemplateResponse:
+        """Django's LogoutView signs out on POST, after the CSRF check of admin_view. The
+        sign-out is recorded first, like the API's (#461)."""
+        if request.method == "POST":
+            signin.sign_out(request, Channel.WEB)
+        return super().logout(request, extra_context)
 
     def password_change(
         self, request: HttpRequest, extra_context: dict[str, Any] | None = None

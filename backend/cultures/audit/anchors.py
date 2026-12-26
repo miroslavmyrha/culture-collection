@@ -8,7 +8,9 @@ reached "leaves a gap in the anchors, not in the chain" (ADR 0009, Consequences)
 The row is written by `audit_chain_anchor_record`, a SECURITY DEFINER function
 owned by the audit owner: the runtime role has only SELECT on the table, and the
 function refuses an anchor that does not name a real row holding the hash it
-claims, so no caller can stamp a head that never existed.
+claims, so no caller can stamp a head that never existed. The function cannot
+check a token, so a head counts as covered only by an anchor whose token the
+configured authority vouches for (`timestamping.vouches`, #461).
 
 The anchor row is itself the record that the job ran: it is an append-only audit
 row with the day, the authority and the token. No service event is recorded for
@@ -28,7 +30,7 @@ from django.db import connection
 from .chain import Chain, head
 from .context import audited_atomic
 from .models import ChainAnchor
-from .timestamping import Token, Unavailable, authority
+from .timestamping import Token, Unavailable, authority, vouches
 
 ANCHORED = "anchored"
 EMPTY = "empty"  # the chain has no rows yet: nothing to stamp
@@ -51,8 +53,18 @@ class Outcome:
         return self.kind == UNANCHORED
 
 
-def _covered(chain: Chain, head_id: int) -> bool:
-    return ChainAnchor.objects.filter(chain=chain.name, head_id=head_id).exists()
+def _covered(chain: Chain, head_id: int, head_hash: bytes) -> bool:
+    """An anchor of this head whose token the configured authority vouches for (#461).
+
+    The anchor table holds what audit_chain_anchor_record accepted: the real head and its
+    hash, with whatever authority and token the caller named. Only the token's check says
+    that an authority stamped it, so an anchor whose token does not pass leaves the head to
+    this run."""
+    found = ChainAnchor.objects.filter(chain=chain.name, head_id=head_id, head_hash=head_hash)
+    return any(
+        vouches(stamped_by, bytes(token), head_hash)
+        for stamped_by, token in found.values_list("authority", "token")
+    )
 
 
 def _write(chain: Chain, head_id: int, head_hash: bytes, token: Token) -> uuid.UUID:
@@ -79,7 +91,7 @@ def anchor(chain: Chain) -> Outcome:
     if found is None:
         return Outcome(chain.name, EMPTY, "the chain has no rows yet")
     head_id, head_hash = found
-    if _covered(chain, head_id):
+    if _covered(chain, head_id, head_hash):
         return Outcome(chain.name, COVERED, "an anchor already covers this head", head_id)
     try:
         token = authority().stamp(head_hash)

@@ -2073,14 +2073,14 @@ listed here so that the test can tell them from a regulated gate without a rule.
   version covers and in what order, which is a decision per version, and that the trigger and
   `cultures.audit.chain` say the same thing for a version other than 1 (only version 1 exists).
 
-#### R-AUDIT-02 No writer chooses an audit row's place in the chain or its hash
+#### R-AUDIT-02 No writer chooses an audit row's place in the chain, its hash, its transaction id or its time
 
 - Kind: own control
 - Source: ADR 0009, Decision, Tamper evidence (the chain must cover every audit row) with
   ADR 0005 (the runtime role owns nothing and may only insert events). A trigger is the only
   place a write past the services cannot skip.
-- Code: `backend/cultures/audit/migrations/0034_hash_chain.py::APPEND`, `backend/cultures/audit/chain.py::LOCK`, `backend/cultures/audit/migrations/0061_chain_order_follows_the_lock.py::FORWARD`, `backend/cultures/audit/migrations/0062_chain_refuses_snapshot_isolation.py::CHECK`
-- Tests: `backend/cultures/audit/tests/test_chain.py::test_the_runtime_role_cannot_choose_the_chain_columns`, `backend/cultures/audit/tests/test_chain.py::test_two_transactions_appending_at_once_make_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_multi_row_insert_outside_the_services_is_still_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_every_column_of_a_chained_table_is_in_the_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_write_outside_audited_atomic_joins_the_chain_after_the_lock`, `backend/cultures/audit/tests/test_chain.py::test_an_id_passed_in_does_not_choose_the_rows_place`, `backend/cultures/audit/tests/test_migration_chain_order.py::test_chains_written_before_the_order_migration_walk_clean_both_ways`, `backend/cultures/audit/tests/test_chain.py::test_a_write_in_a_snapshot_isolation_level_is_refused_before_the_lock`, `backend/cultures/audit/tests/test_chain.py::test_a_write_in_read_committed_joins_the_chain`, `backend/cultures/audit/tests/test_migration_chain_isolation.py::test_the_isolation_check_comes_before_the_lock_and_goes_back_exactly`
+- Code: `backend/cultures/audit/migrations/0034_hash_chain.py::APPEND`, `backend/cultures/audit/chain.py::LOCK`, `backend/cultures/audit/migrations/0061_chain_order_follows_the_lock.py::FORWARD`, `backend/cultures/audit/migrations/0062_chain_refuses_snapshot_isolation.py::CHECK`, `backend/cultures/audit/migrations/0063_audit_values_set_by_the_database.py::VALUES`
+- Tests: `backend/cultures/audit/tests/test_chain.py::test_the_runtime_role_cannot_choose_the_chain_columns`, `backend/cultures/audit/tests/test_chain.py::test_two_transactions_appending_at_once_make_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_multi_row_insert_outside_the_services_is_still_one_chain`, `backend/cultures/audit/tests/test_chain.py::test_every_column_of_a_chained_table_is_in_the_chain`, `backend/cultures/audit/tests/test_chain.py::test_a_write_outside_audited_atomic_joins_the_chain_after_the_lock`, `backend/cultures/audit/tests/test_chain.py::test_an_id_passed_in_does_not_choose_the_rows_place`, `backend/cultures/audit/tests/test_migration_chain_order.py::test_chains_written_before_the_order_migration_walk_clean_both_ways`, `backend/cultures/audit/tests/test_chain.py::test_a_write_in_a_snapshot_isolation_level_is_refused_before_the_lock`, `backend/cultures/audit/tests/test_chain.py::test_a_write_in_read_committed_joins_the_chain`, `backend/cultures/audit/tests/test_migration_chain_isolation.py::test_the_isolation_check_comes_before_the_lock_and_goes_back_exactly`, `backend/cultures/audit/tests/test_chain.py::test_the_database_sets_the_transaction_id_and_the_time_of_an_event`, `backend/cultures/audit/tests/test_chain.py::test_the_database_sets_the_transaction_id_and_the_times_of_a_row_change`, `backend/cultures/audit/tests/test_migration_audit_values.py::test_the_values_are_set_after_the_lock_and_go_back_exactly`
 - Limits: every audited write serialises on one advisory lock, held until commit. Appending
   2001 events in one statement takes 0.43 to 0.54 s on PostgreSQL 18.6, but the lock's effect on
   concurrent writers has not been measured under load. A write that reaches a regulated table
@@ -2092,7 +2092,10 @@ listed here so that the test can tell them from a regulated gate without a rule.
   writer in REPEATABLE READ or SERIALIZABLE would read the head from a snapshot older than the
   lock and fork the chain, so both triggers refuse a write outside READ COMMITTED before they
   take the lock (#443, SQLSTATE 25000). READ UNCOMMITTED is refused too. The application writes
-  in READ COMMITTED.
+  in READ COMMITTED. The triggers set the transaction id and the time of every row after the id
+  (#461, audit 0063), from the expressions of the column defaults, so audit_reconcile and the
+  timelines read the values of the transaction that wrote the row. Rows written before 0063 are
+  not rewritten.
 
 #### R-AUDIT-03 A changed, removed, reordered or re-hashed audit row breaks the chain, and the break is reported with the row's id
 
@@ -2116,8 +2119,8 @@ listed here so that the test can tell them from a regulated gate without a rule.
   910/2014, Article 41), which carries a legal presumption of its date and of the integrity of the
   data it covers", and Consequences: "A missed day leaves a gap in the anchors, not in the chain."
   No legal text read asks it of the collection.
-- Code: `backend/cultures/audit/anchors.py::anchor`, `backend/cultures/audit/models.py::ChainAnchor`, `backend/cultures/audit/timestamping.py::authority`, `backend/cultures/audit/management/commands/audit_chain_anchor.py::Command`, `backend/cultures/audit/timestamping.py::Rfc3161Authority`, `backend/cultures/audit/timestamping.py::token_problem`, `backend/cultures/audit/chain.py::_token_finding`
-- Tests: `backend/cultures/audit/tests/test_anchors.py::test_the_job_stamps_each_chains_head`, `backend/cultures/audit/tests/test_anchors.py::test_the_job_twice_writes_no_second_anchor`, `backend/cultures/audit/tests/test_anchors.py::test_a_failing_authority_leaves_the_head_unanchored_and_alerts`, `backend/cultures/audit/tests/test_anchors.py::test_the_default_authority_stamps_nothing`, `backend/cultures/audit/tests/test_anchors.py::test_a_missed_run_leaves_a_gap_in_the_anchors_only`, `backend/cultures/audit/tests/test_anchors.py::test_the_anchors_verify_in_a_session_with_other_time_settings`, `backend/cultures/audit/tests/test_anchors.py::test_an_anchor_holds_no_personal_value`, `backend/cultures/audit/tests/test_anchors.py::test_help_builds`, `backend/cultures/audit/tests/test_rfc3161.py::test_the_daily_job_stores_tokens_that_the_verifier_checks`, `backend/cultures/audit/tests/test_rfc3161.py::test_the_verifier_fails_an_anchor_whose_token_the_bundle_no_longer_trusts`
+- Code: `backend/cultures/audit/anchors.py::anchor`, `backend/cultures/audit/models.py::ChainAnchor`, `backend/cultures/audit/timestamping.py::authority`, `backend/cultures/audit/management/commands/audit_chain_anchor.py::Command`, `backend/cultures/audit/timestamping.py::Rfc3161Authority`, `backend/cultures/audit/timestamping.py::token_problem`, `backend/cultures/audit/chain.py::_token_finding`, `backend/cultures/audit/anchors.py::_covered`, `backend/cultures/audit/timestamping.py::vouches`
+- Tests: `backend/cultures/audit/tests/test_anchors.py::test_the_job_stamps_each_chains_head`, `backend/cultures/audit/tests/test_anchors.py::test_the_job_twice_writes_no_second_anchor`, `backend/cultures/audit/tests/test_anchors.py::test_a_failing_authority_leaves_the_head_unanchored_and_alerts`, `backend/cultures/audit/tests/test_anchors.py::test_the_default_authority_stamps_nothing`, `backend/cultures/audit/tests/test_anchors.py::test_a_missed_run_leaves_a_gap_in_the_anchors_only`, `backend/cultures/audit/tests/test_anchors.py::test_the_anchors_verify_in_a_session_with_other_time_settings`, `backend/cultures/audit/tests/test_anchors.py::test_an_anchor_holds_no_personal_value`, `backend/cultures/audit/tests/test_anchors.py::test_help_builds`, `backend/cultures/audit/tests/test_rfc3161.py::test_the_daily_job_stores_tokens_that_the_verifier_checks`, `backend/cultures/audit/tests/test_rfc3161.py::test_the_verifier_fails_an_anchor_whose_token_the_bundle_no_longer_trusts`, `backend/cultures/audit/tests/test_anchors.py::test_only_an_anchor_the_configured_authority_vouches_for_covers_the_head`, `backend/cultures/audit/tests/test_anchors.py::test_without_an_authority_no_anchor_covers_the_head`, `backend/cultures/audit/tests/test_rfc3161.py::test_an_anchor_whose_token_does_not_verify_leaves_the_head_to_the_job`
 - Limits: the RFC 3161 client is built (#283) and tested against a TSA of the test's own
   (`openssl ts`), but no qualified provider is contracted, so until one is configured production
   leaves every day unanchored and the job alerts. A token is kept only when it verifies: status
@@ -2126,7 +2129,12 @@ listed here so that the test can tell them from a regulated gate without a rule.
   sign without it, so no test token lacks it). Revocation of the TSA certificate is not checked.
   Whether a provider's token is qualified is the provider's status on the EU trust list, not
   something the token proves. The anchors live in the same database as the rows they vouch for,
-  and exporting them is not built.
+  and exporting them is not built. The job counts a head as covered only by an anchor whose
+  token the configured authority vouches for (#461): one that verifies against
+  `AUDIT_TIMESTAMP_CA_FILE`, or the fake authority's own token while it is configured. Any other
+  anchor of the head stays in the table and the job stamps the head again. The runtime role may
+  call `audit_chain_anchor_record`, and the job runs as that role: a role of its own for the job
+  is not built.
 
 #### R-AUDIT-05 A command verifies the chains and the anchors from outside the application and exits non-zero on the first break
 
@@ -2140,6 +2148,20 @@ listed here so that the test can tell them from a regulated gate without a rule.
   verified here. It reports the first break of each chain, not every one. Someone who can replace
   rows and recompute the whole chain from the change onwards is caught only by an anchor over a
   head that is older than the change.
+
+#### R-AUDIT-06 Sign-in and sign-out are events of the person, with nothing secret in them
+
+- Kind: own control
+- Source: ADR 0005 (every change of state is a service event with its actor, channel and request
+  id) and ADR 0009, addendum of 2026-12-26 (#461). No legal text read asks it of the collection.
+- Code: `backend/cultures/users/signin.py::finish`, `backend/cultures/users/signin.py::sign_out`, `backend/cultures/users/signin.py::end_session`, `backend/cultures/users/signin.py::begin`, `backend/cultures/users/middleware.py::SecondFactorMiddleware`, `backend/cultures/users/api/views.py::logout_view`, `backend/cultures/users/admin_site.py::AdminSite.logout`, `backend/cultures/audit/registry.py::USER_SIGNED_IN`, `backend/cultures/audit/registry.py::USER_SIGNED_OUT`, `backend/cultures/audit/registry.py::USER_SESSION_ENDED`
+- Tests: `backend/cultures/users/tests/test_signin_events.py::test_each_sign_in_path_records_the_sign_in`, `backend/cultures/users/tests/test_signin_events.py::test_a_wrong_password_or_code_records_no_event`, `backend/cultures/users/tests/test_signin_events.py::test_signing_out_records_it`, `backend/cultures/users/tests/test_signin_events.py::test_signing_out_of_the_admin_records_it`, `backend/cultures/users/tests/test_signin_events.py::test_a_session_ended_for_want_of_a_second_factor_is_recorded`, `backend/cultures/users/tests/test_signin_events.py::test_a_new_password_step_records_the_end_of_the_session_before_it`
+- Limits: an event is written when the app signs a person in or out or ends a session itself
+  (no second factor, a new password step in the same browser). A failed attempt is not an event:
+  it is the `login_failed` log line of the login limits (ADR 0007). A session that expires, or
+  that a factor reset, a deactivation or an erasure ends, writes no event of its own. The act
+  that ended it has one. The events hold no session key, so they do not say which of a person's
+  sessions ended.
 
 ### Retention and erasure
 

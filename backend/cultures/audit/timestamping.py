@@ -96,7 +96,7 @@ class FakeAuthority:
 
     def stamp(self, digest: bytes) -> Token:
         now = timezone.now()
-        token = FAKE_PREFIX + digest.hex().encode() + b":" + now.isoformat().encode()
+        token = fake_token(digest) + now.isoformat().encode()
         return Token(FAKE, token, now)
 
 
@@ -226,6 +226,29 @@ def token_problem(token: bytes, head_hash: bytes, ca_file: str) -> str | None:
     except tsp.VerificationError as problem:
         return f"the token does not verify: {problem}"
     return None
+
+
+def fake_token(digest: bytes) -> bytes:
+    """How every token of FakeAuthority over this digest begins."""
+    return FAKE_PREFIX + digest.hex().encode() + b":"
+
+
+def vouches(stamped_by: str, token: bytes, head_hash: bytes) -> bool:
+    """A stored token is evidence for this head under the authority configured now (#461).
+
+    With a trust bundle, only a token that verifies over the head's hash against it. Without
+    one, only FakeAuthority's own token over that hash, and only while FakeAuthority is the
+    configured backend (development and tests; production refuses it at startup). The name in
+    the authority column alone vouches for nothing.
+    """
+    bundle = verify_bundle()
+    if bundle:
+        return token_problem(token, head_hash, bundle) is None
+    return (
+        stamped_by == FAKE
+        and isinstance(authority(), FakeAuthority)
+        and token.startswith(fake_token(head_hash))
+    )
 
 
 def token_note(stamped_by: str) -> str:

@@ -19,6 +19,7 @@ from .test_migration_secret_marker import migrate
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.slow, pytest.mark.migrations]
 BEFORE = [("audit", "0061_chain_order_follows_the_lock")]
+AT = [("audit", "0062_chain_refuses_snapshot_isolation")]  # later migrations change the bodies
 ORDER = import_module("cultures.audit.migrations.0061_chain_order_follows_the_lock")
 ISOLATION = import_module("cultures.audit.migrations.0062_chain_refuses_snapshot_isolation")
 
@@ -38,6 +39,7 @@ def written(sql: str) -> dict[str, str]:
 @pytest.mark.usefixtures("back_to_the_leaf")
 @pytest.mark.rule("R-AUDIT-02")
 def test_the_isolation_check_comes_before_the_lock_and_goes_back_exactly() -> None:
+    migrate(AT)
     new = bodies()
     assert sorted(new) == FUNCTIONS
     assert new == written(ISOLATION.FORWARD)
@@ -56,7 +58,7 @@ def test_the_isolation_check_comes_before_the_lock_and_goes_back_exactly() -> No
     before = walked()
     assert before == {name: count + 1 for name, count in after.items()}
 
-    migrate()
+    migrate(AT)
     assert bodies() == new
     write(user, "again")
     assert walked() == {name: count + 1 for name, count in before.items()}
