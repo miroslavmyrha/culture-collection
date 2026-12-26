@@ -105,6 +105,8 @@ class Op(models.TextChoices):
 class AuditEvent(models.Model):
     """One business event, written in the same transaction as the change."""
 
+    # occurred_at and txid are set by the chain trigger for every insert (audit 0063, #461),
+    # whatever the insert passes; the defaults say the same for the model.
     occurred_at = models.DateTimeField(db_default=TransactionNow())
     # Joins the event to the RowChange rows of its transaction, also where request_id
     # cannot (a command and a psql fix in one session have different transactions).
@@ -288,7 +290,9 @@ class ChainAnchor(models.Model):
     Written only by `manage.py audit_chain_anchor` through
     `audit_chain_anchor_record` (migration 0035), which inserts as the audit owner
     and refuses an anchor that does not name a real row holding the hash it
-    claims. The runtime role has only SELECT on the table. Append-only like the
+    claims. The runtime role has only SELECT on the table. The job counts a head
+    as covered only by an anchor whose token the configured authority vouches
+    for (`timestamping.vouches`). Append-only like the
     other audit tables: the model refuses changes and the triggers of migration
     0002 refuse UPDATE, DELETE and a TRUNCATE by anyone but the owner. The table
     is not itself chained: the token is what vouches for it.

@@ -26,13 +26,17 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth import login, logout
-from django.db import transaction
 from django.http import HttpRequest, HttpResponseBase
 from rest_framework.exceptions import NotAuthenticated
 from rest_framework.request import Request
 
+from cultures.audit.context import audit_context, audited_atomic
+from cultures.audit.events import Change, record_event
+from cultures.audit.models import ActorKind, Channel
+from cultures.audit.registry import USER_SESSION_ENDED, USER_SIGNED_IN, USER_SIGNED_OUT
+
 from .factors import KeyRefused, seal, unseal
-from .login_limits import Attempt, Surface
+from .login_limits import CHANNELS, Attempt, Surface
 from .models import FactorReset, User
 
 PENDING = "cultures.signin.pending"
@@ -42,6 +46,11 @@ TOTP_SETUP = "cultures.signin.totp_setup"
 ENROLMENT = "cultures.signin.enrolment_code"
 CEREMONY_SECONDS = 5 * 60
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
+# The system actor of a session the app ends itself (#461).
+SESSION_LABEL = "sign-in"
+# Why the app ended a session: the `cause` of a user_session_ended event.
+NO_SECOND_FACTOR = "no_second_factor"
+NEW_SIGN_IN = "new_sign_in"
 
 
 @dataclass(frozen=True)
@@ -61,8 +70,7 @@ def _last_reset(user: User) -> int | None:
 def begin(request: HttpRequest, user: User, username: str, surface: Surface) -> None:
     """The password was right: remember who, in a new session key (no fixation). Whoever was
     signed in in this browser is signed out first: the next person starts from nothing."""
-    if isinstance(getattr(request, "user", None), User):
-        logout(request)
+    end_session(request, CHANNELS[surface], NEW_SIGN_IN)
     request.session.cycle_key()
     request.session[PENDING] = {
         "user": user.pk,
@@ -104,8 +112,12 @@ def finish(request: HttpRequest, step: Pending, response: HttpResponseBase) -> N
 
     Under the user's row lock the step must still hold: the account active, the same session
     hash, no factor reset confirmed since the step was read. The session is saved before the
-    lock is released, so a reset waiting for the lock finds it and ends it."""
-    with transaction.atomic():
+    lock is released, so a reset waiting for the lock finds it and ends it. The sign-in is an
+    event of the person, in the transaction that writes the session (#461)."""
+    with (
+        audit_context(channel=CHANNELS[step.surface], actor=step.user),
+        audited_atomic(),
+    ):
         user = User.objects.select_for_update().get(pk=step.user.pk)
         if not _still_valid(step, user):
             request.session.pop(PENDING, None)
@@ -116,7 +128,42 @@ def finish(request: HttpRequest, step: Pending, response: HttpResponseBase) -> N
         request.session.pop(ENROLMENT, None)
         mark_verified(request)
         request.session.save()
+        record_event(USER_SIGNED_IN, _session_change(user, signed_in=True))
     attempt_for(request, step).succeeded(user, response)
+
+
+def _session_change(user: User, *, signed_in: bool, cause: str = "") -> Change:
+    """The user's sign-in state before and after, and why the app ended it. No session key."""
+    changes: dict[str, Any] = {"signed_in": [not signed_in, signed_in]}
+    if cause:
+        changes["cause"] = [None, cause]
+    return Change("user", user.public_id, changes)
+
+
+def sign_out(request: HttpRequest, channel: Channel) -> None:
+    """The signed-in user ends their session: the event, then logout(), in one transaction.
+    With nobody signed in there is nothing to record and logout() only clears the session."""
+    user = getattr(request, "user", None)
+    if not isinstance(user, User):
+        logout(request)
+        return
+    with audit_context(channel=channel, actor=user), audited_atomic():
+        record_event(USER_SIGNED_OUT, _session_change(user, signed_in=False))
+        logout(request)
+
+
+def end_session(request: HttpRequest, channel: Channel, cause: str) -> None:
+    """The app ends the signed-in session itself (a session without a second factor, a new
+    password step in the same browser): recorded with a system actor and the cause."""
+    user = getattr(request, "user", None)
+    if not isinstance(user, User):
+        return
+    with (
+        audit_context(channel=channel, actor_kind=ActorKind.SYSTEM, actor_label=SESSION_LABEL),
+        audited_atomic(),
+    ):
+        record_event(USER_SESSION_ENDED, _session_change(user, signed_in=False, cause=cause))
+        logout(request)
 
 
 def _still_valid(step: Pending, user: User) -> bool:

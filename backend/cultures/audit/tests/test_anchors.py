@@ -24,7 +24,7 @@ from cultures.audit.context import AuditContext, audited_atomic
 from cultures.audit.events import record_event
 from cultures.audit.models import AppendOnly, ChainAnchor
 from cultures.audit.registry import EVENT_TYPES
-from cultures.audit.timestamping import FAKE, FAKE_PREFIX, NoAuthority, Unavailable
+from cultures.audit.timestamping import FAKE, FAKE_PREFIX, NoAuthority, Unavailable, fake_token
 from cultures.users.models import User
 from cultures.users.services import user_deactivate
 
@@ -240,6 +240,53 @@ def test_the_runtime_role_may_record_an_anchor_through_the_function(
     assert runtime_role.fetchone() is not None
     runtime_role.execute("SELECT chain, head_id FROM audit_chainanchor")
     assert runtime_role.fetchone() == ("event", head[0])
+
+
+OTHER_HASH = b"\x00" * 32
+NOT_VOUCHED = [
+    pytest.param("Qualified TSA", b"a token", id="another authority"),
+    pytest.param(FAKE, b"a token", id="not the fake authority's token"),
+    pytest.param(FAKE, fake_token(OTHER_HASH) + b"now", id="over another hash"),
+]
+
+
+@pytest.mark.rule("R-AUDIT-04")
+@pytest.mark.parametrize(("stamped_by", "token"), NOT_VOUCHED)
+def test_only_an_anchor_the_configured_authority_vouches_for_covers_the_head(
+    written: None,
+    runtime_role: CursorWrapper,
+    stamped_by: str,
+    token: bytes,
+) -> None:
+    """The runtime role may record an anchor of the real head through the function, which
+    cannot check the token. The job then counts the head as covered only when the configured
+    authority vouches for that token, so here it stamps the head itself."""
+    head = chain.head(chain.EVENT)
+    assert head is not None
+    runtime_role.execute(
+        anchors.RECORD, ["event", head[0], head[1], stamped_by, token, None, uuid.uuid4()]
+    )
+    code, output = run("--chain", "event")
+    assert code == 0, output
+    assert f"event: anchored: head {head[0]} stamped by {FAKE}" in output
+    found = anchor_rows()
+    assert [(one.authority, one.head_id) for one in found] == [
+        (stamped_by, head[0]),
+        (FAKE, head[0]),
+    ]
+    assert bytes(found[1].token).startswith(fake_token(head[1]))
+    assert run("--chain", "event")[1].startswith("event: covered")  # the job's own anchor does
+
+
+@pytest.mark.rule("R-AUDIT-04")
+def test_without_an_authority_no_anchor_covers_the_head(written: None, settings: Settings) -> None:
+    """A deployment that stamps nothing alerts every day, also over anchors made before."""
+    assert run("--chain", "event")[0] == 0
+    settings.AUDIT_TIMESTAMP_AUTHORITY = NONE_AT_ALL
+    code, output = run("--chain", "event")
+    assert code == 1
+    assert "event: unanchored" in output
+    assert len(anchor_rows()) == 1
 
 
 @pytest.mark.rule("R-AUDIT-05")

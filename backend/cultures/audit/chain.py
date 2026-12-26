@@ -73,7 +73,9 @@ is released only after the commit is visible, so the next holder reads that head
 higher id. A writer in REPEATABLE READ or SERIALIZABLE would read the head from its own
 snapshot, which may be older than the lock, and fork the chain, so both triggers refuse a write
 outside READ COMMITTED before they take the lock (audit migration 0062, #443). The application
-writes in READ COMMITTED.
+writes in READ COMMITTED. After the id the triggers set the transaction id and the time of
+every row (audit migration 0063, #461), so both are the transaction's own whatever an insert
+passes, and the hash covers them.
 
 Each append reads the head from the table, also inside one INSERT statement with
 many rows (`record_batch` uses `bulk_create`): a plpgsql function is VOLATILE,

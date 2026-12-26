@@ -10,6 +10,7 @@ import datetime
 import hashlib
 import subprocess
 import threading
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,8 +27,10 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db.backends.utils import CursorWrapper
 from pytest_django.fixtures import Settings
 
+from cultures.audit import anchors, chain
 from cultures.audit.models import ChainAnchor
 from cultures.audit.timestamping import (
     VERIFIED,
@@ -327,3 +330,27 @@ def test_the_verifier_fails_an_anchor_whose_token_the_bundle_no_longer_trusts(
     assert code == 1
     assert "anchor_token_invalid" in output
     assert "Error while verifying certificates" in output
+
+
+@pytest.mark.rule("R-AUDIT-04")
+def test_an_anchor_whose_token_does_not_verify_leaves_the_head_to_the_job(
+    tsa: LocalTsa, settings: Settings, written: None, runtime_role: CursorWrapper
+) -> None:
+    """With a provider configured, the job counts a head as covered only by a token that
+    verifies over the head's hash against AUDIT_TIMESTAMP_CA_FILE, whatever the authority
+    column of the anchor says (#461)."""
+    settings.AUDIT_TIMESTAMP_AUTHORITY = {
+        "BACKEND": BACKEND,
+        "OPTIONS": {"url": tsa.url, "ca_file": tsa.roots, "name": "Test TSA"},
+    }
+    head = chain.head(chain.EVENT)
+    assert head is not None
+    runtime_role.execute(
+        anchors.RECORD, ["event", head[0], head[1], "Test TSA", b"a token", None, uuid.uuid4()]
+    )
+    out = StringIO()
+    call_command("audit_chain_anchor", "--chain", "event", stdout=out)
+    assert f"event: anchored: head {head[0]} stamped by Test TSA" in out.getvalue()
+    tokens = [bytes(one.token) for one in ChainAnchor.objects.order_by("id")]
+    assert tokens[0] == b"a token"
+    assert token_problem(tokens[1], head[1], tsa.roots) is None
