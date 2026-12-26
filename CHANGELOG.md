@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- sqlparse 0.6.1 (CVE-2026-112307), parse5 8.1.1 and semver 6.3.2, which the nightly audit reported from 2026-12-22 (#450).
 - Both audit chain triggers refuse a write outside READ COMMITTED (SQLSTATE 25000), before the chain lock: a session in REPEATABLE READ or SERIALIZABLE could read an old head and fork the chain. The application writes in READ COMMITTED (R-AUDIT-02, #443).
 - The database now asks what the service asks of a destruction, also for a write past the services: a VRAT's witness was on the access list of each vial's workplace, and a quarantine pest's record names the permit in force that day, or the last one started before it, not any earlier permit with the same method. A parity test asks both sides every case. Older records stay, and queries in ADR 0010 list them (#420, R-END-07, R-END-09).
 - The sign-in confirms the account state under the user's row lock when the session is created, so a confirmed second factor reset and a sign-in of the same person leave no session after the reset; a password step begun before a confirmed reset ends with it (R-ACCESS-04, #435).
