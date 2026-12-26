@@ -871,9 +871,9 @@ def test_a_curator_demoted_since_the_request_began_is_refused(
 ) -> None:
     access = access_for(curator)  # built while the curator was one
     # The approver too: a manager's step (request_approve_again) runs with the approver's access.
-    Membership.objects.filter(user__in=[curator, world["approver"]], lab=lab).update(
-        role=Role.TECHNICIAN
-    )
+    approver = world["approver"]
+    assert isinstance(approver, User)
+    Membership.objects.filter(user__in=[curator, approver], lab=lab).update(role=Role.TECHNICIAN)
     refused(Forbidden, "permission_denied", lambda: SCENARIOS[name](access, world))
 
 

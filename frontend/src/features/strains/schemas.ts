@@ -260,7 +260,7 @@ export const deaccessionSchema = (needsFinalUse: boolean) =>
       reason: reasonSchema,
       final_use: z.union([z.literal(''), z.enum(FINAL_USES)]),
     })
-    .refine((values) => !needsFinalUse || values.final_use !== '', { path: ['final_use'], message: 'Choose the final use' })
+    .refine((values) => !needsFinalUse || values.final_use !== '', { path: ['final_use'], error: 'Choose the final use' })
 export type DeaccessionForm = z.input<ReturnType<typeof deaccessionSchema>>
 
 /** The form's restriction as the API takes it: act only for dual-use, a category only for a GMO. */
