@@ -196,6 +196,10 @@ REQUEST_ID_FROM_PROXY = env_bool("REQUEST_ID_FROM_PROXY", default=False)
 # Session auth for the SPA: the session cookie is HttpOnly, the CSRF cookie is
 # readable by the SPA, which sends it back in the X-CSRFToken header.
 # Production renames both with the __Host- prefix (see production.py).
+# Django's database store with the signed-in user on each row (#460): a user's sessions end in
+# one indexed delete. django.contrib.sessions stays installed for clearsessions, which goes
+# through this store.
+SESSION_ENGINE = "cultures.users.sessions"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = env_int("SESSION_COOKIE_AGE", default=60 * 60 * 8, minimum=60)

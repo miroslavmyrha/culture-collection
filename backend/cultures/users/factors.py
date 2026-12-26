@@ -3,7 +3,8 @@ single-use recovery codes.
 
 Every write runs in audited_atomic() and records one event, which names the kind of factor
 and its public id, never a secret, a code or key material. The TOTP secret is stored encrypted
-with MFA_SECRET_KEY (Fernet), the recovery codes hashed with the password hasher.
+with MFA_SECRET_KEY (Fernet), the recovery codes hashed with the password hasher. Codes are
+hashed and compared before the transaction that stores or uses them, and checked again in it.
 
 A user always keeps one factor (a key or the TOTP device): removing the last one is refused.
 Losing every factor and every recovery code takes a reset by two people (FactorReset): a
@@ -20,7 +21,7 @@ import hashlib
 import json
 import secrets
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -29,6 +30,7 @@ import pyotp
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
+from django.db.models import QuerySet
 from django.utils import timezone
 from webauthn import (
     generate_authentication_options,
@@ -221,16 +223,26 @@ def totp_enrol(*, user: User, secret: str, code: str) -> TotpDevice:
 
 
 def totp_verify(*, user: User, code: str) -> bool:
-    """A code of the current window, never one taken before (each step is used once)."""
+    """A code of the current window, never one taken before (each step is used once).
+
+    The code is checked before the transaction. Inside it the device row is locked, and the
+    step must still be later than the last one taken: of two uses of one code, one passes."""
+    device = TotpDevice.objects.filter(user=user).first()
+    if device is None:
+        return False
+    step = _matching_step(unseal(device.secret), code.strip(), time.time())
+    if step is None:
+        return False
     with audited_atomic():
-        device = TotpDevice.objects.select_for_update().filter(user=user).first()
-        if device is None:
+        locked = (
+            TotpDevice.objects.select_for_update()
+            .filter(pk=device.pk, secret=device.secret, last_step__lt=step)
+            .first()
+        )
+        if locked is None:
             return False
-        step = _matching_step(unseal(device.secret), code.strip(), time.time())
-        if step is None or step <= device.last_step:
-            return False
-        device.last_step, device.last_used_at = step, timezone.now()
-        device.save(update_fields=["last_step", "last_used_at"])
+        locked.last_step, locked.last_used_at = step, timezone.now()
+        locked.save(update_fields=["last_step", "last_used_at"])
     return True
 
 
@@ -329,30 +341,38 @@ def key_verify(
     *, user: User, credential: dict[str, Any], challenge: bytes, rp_id: str, origins: Sequence[str]
 ) -> bool:
     """The answer to key_authentication's challenge, by one of the user's own keys. A sign
-    count that does not grow (a cloned key) is refused by py_webauthn."""
+    count that does not grow (a cloned key) is refused by py_webauthn. The signature is checked
+    before the transaction, as totp_verify checks its code."""
     try:
         raw_id = base64url_to_bytes(parse_authentication_credential_json(credential).id)
     except (WebAuthnException, ValueError):
         return False
-    with audited_atomic():
-        key = (
-            SecurityKey.objects.select_for_update().filter(user=user, credential_id=raw_id).first()
+    key = SecurityKey.objects.filter(user=user, credential_id=raw_id).first()
+    if key is None:
+        return False
+    try:
+        verified = verify_authentication_response(
+            credential=credential,
+            expected_challenge=challenge,
+            expected_rp_id=rp_id,
+            expected_origin=list(origins),
+            credential_public_key=bytes(key.public_key),
+            credential_current_sign_count=key.sign_count,
         )
-        if key is None:
+    except WebAuthnException:
+        return False
+    with audited_atomic():
+        # The signature was checked before the transaction against this sign count: the key
+        # row, locked, must still hold it, or another use came first.
+        locked = (
+            SecurityKey.objects.select_for_update()
+            .filter(pk=key.pk, sign_count=key.sign_count)
+            .first()
+        )
+        if locked is None:
             return False
-        try:
-            verified = verify_authentication_response(
-                credential=credential,
-                expected_challenge=challenge,
-                expected_rp_id=rp_id,
-                expected_origin=list(origins),
-                credential_public_key=bytes(key.public_key),
-                credential_current_sign_count=key.sign_count,
-            )
-        except WebAuthnException:
-            return False
-        key.sign_count, key.last_used_at = verified.new_sign_count, timezone.now()
-        key.save(update_fields=["sign_count", "last_used_at", "updated_at"])
+        locked.sign_count, locked.last_used_at = verified.new_sign_count, timezone.now()
+        locked.save(update_fields=["sign_count", "last_used_at", "updated_at"])
     return True
 
 
@@ -368,14 +388,35 @@ def _fold(code: str) -> str:
     return code.strip().lower().replace("-", "").replace(" ", "")
 
 
+def _hash(code: str) -> str:
+    """The stored form of a code. Hashing runs before the transaction, never inside it:
+    audited_atomic takes the audit chain's lock first, and every audited write waits for it."""
+    return make_password(_fold(code))
+
+
+def _matching(codes: Iterable[tuple[int, str]], folded: str) -> tuple[int, str] | None:
+    """The (pk, hash) of the stored code this one is. Before the transaction, like _hash."""
+    return next(((pk, hashed) for pk, hashed in codes if check_password(folded, hashed)), None)
+
+
+def _still_open[C: RecoveryCode | EnrolmentCode](
+    candidates: QuerySet[C], found: tuple[int, str]
+) -> C | None:
+    """The matched code, locked, if it is still among the candidates with the hash it was
+    compared against. Inside the caller's transaction."""
+    pk, hashed = found
+    return candidates.select_for_update().filter(pk=pk, code_hash=hashed).first()
+
+
 def recovery_codes_issue(*, user: User) -> list[str]:
     """Ten new codes in place of the old ones. The plain codes leave here once, never stored."""
     codes = [_new_code() for _ in range(RECOVERY_CODES)]
+    hashes = [_hash(code) for code in codes]
     with audited_atomic():
         locked = User.objects.select_for_update().get(pk=user.pk)
         RecoveryCode.objects.filter(user=locked).delete()
         RecoveryCode.objects.bulk_create(
-            RecoveryCode(user=locked, code_hash=make_password(_fold(code))) for code in codes
+            RecoveryCode(user=locked, code_hash=hashed) for hashed in hashes
         )
         record_event(
             RECOVERY_CODES_ISSUED,
@@ -385,13 +426,20 @@ def recovery_codes_issue(*, user: User) -> list[str]:
 
 
 def recovery_code_use(*, user: User, code: str) -> bool:
-    """An unused code of this user, then never again."""
+    """An unused code of this user, then never again.
+
+    The code is compared before the transaction. Inside it the matched row is locked and must
+    still be unused and the same code: a use that came first, or a new set issued meanwhile
+    (which deletes the old codes), leaves nothing to match, and this use is refused."""
     folded = _fold(code)
     if not folded:
         return False
+    unused = RecoveryCode.objects.filter(user=user, used_at__isnull=True)
+    found = _matching(unused.values_list("pk", "code_hash"), folded)
+    if found is None:
+        return False
     with audited_atomic():
-        unused = RecoveryCode.objects.select_for_update().filter(user=user, used_at__isnull=True)
-        match = next((c for c in unused if check_password(folded, c.code_hash)), None)
+        match = _still_open(unused, found)
         if match is None:
             return False
         match.used_at = timezone.now()
@@ -457,21 +505,22 @@ def enrolment_code_issue(*, actor: User, user: User, lab: Lab | None, reason: st
     once, to be handed over; only its hash is stored."""
     reason = _reason(reason)
     code = _new_code()
+    hashed = _hash(code)
     with audited_atomic():
         locked = _locked_decision(actor, user, lab)
-        _issue(actor, locked, lab, reason, code)
+        _issue(actor, locked, lab, reason, hashed)
     return code
 
 
-def _issue(actor: User, user: User, lab: Lab | None, reason: str, code: str) -> None:
-    """Caller holds the locks of _locked_decision."""
+def _issue(actor: User, user: User, lab: Lab | None, reason: str, code_hash: str) -> None:
+    """Caller holds the locks of _locked_decision. `code_hash` is _hash of the code."""
     now = timezone.now()
     entry = EnrolmentCode.objects.create(
         user=user,
         lab=lab,
         issued_by=actor,
         reason=reason,
-        code_hash=make_password(_fold(code)),
+        code_hash=code_hash,
         created_at=now,
         expires_at=now + timedelta(hours=settings.ENROLMENT_CODE_HOURS),
     )
@@ -488,16 +537,20 @@ def _issue(actor: User, user: User, lab: Lab | None, reason: str, code: str) -> 
 
 
 def enrolment_code_use(*, user: User, code: str) -> bool:
-    """An unused code of this user that has not expired, then never again."""
+    """An unused code of this user that has not expired, then never again. Compared before the
+    transaction and checked again under the row lock, as recovery_code_use does."""
     folded = _fold(code)
     if not folded:
         return False
+    open_codes = EnrolmentCode.objects.filter(user=user, used_at__isnull=True)
+    found = _matching(
+        open_codes.filter(expires_at__gt=timezone.now()).values_list("pk", "code_hash"), folded
+    )
+    if found is None:
+        return False
     with audited_atomic():
         now = timezone.now()
-        valid = EnrolmentCode.objects.select_for_update().filter(
-            user=user, used_at__isnull=True, expires_at__gt=now
-        )
-        match = next((c for c in valid if check_password(folded, c.code_hash)), None)
+        match = _still_open(open_codes.filter(expires_at__gt=now), found)
         if match is None:
             return False
         match.used_at = now
@@ -579,6 +632,8 @@ def factor_reset_confirm(
     enrolment code to hand over with it: the one who just checked who is asking hands it over
     at once, so the person is never left with no way in and no third step waits."""
     reason = _reason(reason)
+    code = _new_code()
+    hashed = _hash(code)
     with audited_atomic():
         locked = _locked_open_reset(actor, reset)
         if actor.pk in {locked.proposed_by_id, locked.user_id}:
@@ -606,8 +661,7 @@ def factor_reset_confirm(
             ),
             reason=reason,
         )
-        code = _new_code()
-        _issue(actor, user, locked.lab, reason, code)
+        _issue(actor, user, locked.lab, reason, hashed)
     return locked, code
 
 

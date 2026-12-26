@@ -1,8 +1,12 @@
 import uuid
+from importlib import import_module
 from typing import Any, ClassVar
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.models import UserManager as DjangoUserManager
+from django.contrib.sessions.backends.base import SessionBase
+from django.contrib.sessions.base_session import AbstractBaseSession
 from django.db import models
 
 from cultures.core.models import PublicModel
@@ -106,6 +110,29 @@ class LoginFailures(models.Model):
 
     def __str__(self) -> str:
         return f"{self.failures} failures until {self.window_ends_at:%Y-%m-%d %H:%M}"
+
+
+class Session(AbstractBaseSession):
+    """A database session that also names its signed-in user (#460), Django's documented way
+    to extend the database session engine (SESSION_ENGINE = cultures.users.sessions).
+
+    The store writes `user` from the session's SESSION_KEY on every save, so a user's sessions
+    are found by their user, through the column's index, never by decoding every row. A
+    session of nobody signed in, the password step included, has no user.
+    """
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="+", null=True, blank=True
+    )
+
+    @classmethod
+    def get_session_store_class(cls) -> type[SessionBase]:
+        """The configured store, cultures.users.sessions.SessionStore (it imports this module)."""
+        store: type[SessionBase] = import_module(settings.SESSION_ENGINE).SessionStore
+        return store
+
+    def __str__(self) -> str:
+        return "Session"
 
 
 # The second factor (ADR 0009, #176): WebAuthn keys first, TOTP as the fallback, recovery codes.

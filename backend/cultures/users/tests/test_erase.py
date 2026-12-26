@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth.models import Permission
-from django.contrib.sessions.models import Session
 from django.db import IntegrityError, transaction
 from django.test import Client
 from django.urls import reverse
@@ -25,7 +24,7 @@ from cultures.labs.permissions import Role
 from cultures.labs.services import LastManager
 from cultures.users import login_limits, services
 from cultures.users.admin import ERASE_CONFIRM, NO_NAMES
-from cultures.users.models import LoginFailures, User
+from cultures.users.models import LoginFailures, Session, User
 
 from .conftest import PASSWORD, make_user, trail
 from .test_admin import form_of
@@ -65,7 +64,7 @@ def person() -> User:
     user = make_user("ada.l", first_name="Ada", last_name="Lovelace", is_staff=True)
     user.set_password(PASSWORD)
     user.save()
-    logged_in(user)  # a session row in django_session
+    logged_in(user)  # a session row in users_session
     return user
 
 
