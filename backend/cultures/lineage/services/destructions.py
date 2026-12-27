@@ -26,8 +26,9 @@ A record entered in error before its confirmation leaves its vials to destroy, f
 Lock order, as every lineage service: the lab, the strain, the record, the vials by pk, their
 placements. Under the lab lock each service re-reads the actor's role and the strain's
 restrictions, which change under the same lock (strains.services). The database holds the shape
-on its own (migrations 0014 and 0030): who may confirm, the kinds' rules with the witness's
-workplace and the permit of the day, vials destroyed only together with their completed record.
+on its own (migrations 0014, 0030 and 0031): who may confirm, the kinds' rules with the witness's
+workplace and the permit of the day, at the record and again at its confirmation, vials destroyed
+only together with their completed record.
 """
 
 from collections.abc import Sequence
@@ -76,7 +77,14 @@ from ..models import (
     Vial,
     VialStatus,
 )
-from ._shared import VIAL, _check_reason, _close, _open_placement, _where
+from ._shared import (
+    VIAL,
+    _check_reason,
+    _close,
+    _open_placement,
+    _require_hands_at_each,
+    _where,
+)
 from .errors import (
     AuthorisationMethodMissing,
     ConfirmOwnDestruction,
@@ -415,6 +423,13 @@ def _locked_vials(data: NewDestruction, strain: Strain) -> list[Vial]:
     return [locked[v.pk] for v in data.vials]
 
 
+def _require_recorder_hands(access: Access, strain: Strain, vials: Sequence[Vial]) -> None:
+    """Who records a destruction destroyed the material (R-END-10), so the record asks the
+    recorder's hands at the workplace of each vial, as a status change does (_require_hands).
+    Caller holds the lab lock."""
+    _require_hands_at_each(access, strain, lambda: [_vial_workplace_id(vial) for vial in vials])
+
+
 def _defer_destruction_checks() -> None:
     """The record is written before its vials, and its vials before their destroyed state: the
     triggers that hold them together check at commit (migration 0014), also in a session that
@@ -510,6 +525,7 @@ def destruction_record(
         locked = _locked_strain(strain.pk)
         required = required_for(locked)
         vials = _locked_vials(data, locked)
+        _require_recorder_hands(access, locked, vials)
         _check_witness(data.witness, locked.lab_id)
         recorder_name, witness_name = _names(required.confirmation, access.user, data.witness)
         authorisation = _check_rules(required, data, access.user, lab)
