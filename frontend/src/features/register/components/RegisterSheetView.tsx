@@ -11,7 +11,8 @@ import { LINE_KIND_LABELS, quantity, type RegisterLine, type RegisterSheet, regi
 /**
  * One sheet of the register with its head and its lines, the columns of decree 474/2002 Sb.,
  * Annex 3. A register keeper signs the next unsigned line; in a unit the app does not measure
- * the keeper gives its quantity from the paper book.
+ * the keeper gives its quantity from the paper book, except for a correction, which states its
+ * quantity when written.
  */
 export function RegisterSheetView({ labId, sheetId }: { labId: string; sheetId: string }) {
   const sheets = useRegisterSheets(labId)
@@ -121,12 +122,20 @@ function LineRow({ line: l }: { line: RegisterLine }) {
   )
 }
 
+function signText(sheet: RegisterSheet, line: RegisterLine, asks: boolean): string {
+  const signs = `You sign line ${line.number} of ${sheetTitle(sheet)} as its keeper`
+  if (sheet.counted) return `${signs}. Compare it with the vials first.`
+  if (!asks) return `${signs}. Compare the correction with your paper book first.`
+  return `${signs} and give its quantity in ${sheet.unit_label} from your paper book.`
+}
+
 function SignNext({ labId, sheet, line }: { labId: string; sheet: RegisterSheet; line: RegisterLine }) {
   const sign = useSignLine(labId)
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState('')
   const [focus, setFocus] = useState<FocusReturn | null>(null)
   const formId = `sign-${line.public_id}`
+  const asks = !sheet.counted && line.kind !== 'correction'
   const close = () => {
     setOpen(false)
     sign.reset()
@@ -146,11 +155,7 @@ function SignNext({ labId, sheet, line }: { labId: string; sheet: RegisterSheet;
       <ConfirmDialog
         open={open}
         title={`Sign line ${line.number}`}
-        description={
-          sheet.counted
-            ? `You sign line ${line.number} of ${sheetTitle(sheet)} as its keeper. Compare it with the vials first.`
-            : `You sign line ${line.number} of ${sheetTitle(sheet)} as its keeper and give its quantity in ${sheet.unit_label} from your paper book.`
-        }
+        description={signText(sheet, line, asks)}
         confirmLabel="Sign"
         pending={sign.isPending}
         error={sign.error ? registerError(sign.error) : undefined}
@@ -163,10 +168,10 @@ function SignNext({ labId, sheet, line }: { labId: string; sheet: RegisterSheet;
           onSubmit={(event) => {
             event.preventDefault()
             if (sign.isPending) return
-            sign.mutate({ lineId: line.public_id, quantity: sheet.counted ? null : amount.trim() }, { onSuccess: () => setOpen(false) })
+            sign.mutate({ lineId: line.public_id, quantity: asks ? amount.trim() : null }, { onSuccess: () => setOpen(false) })
           }}
         >
-          {!sheet.counted && (
+          {asks && (
             <TextField
               label={`Quantity in ${sheet.unit_label}`}
               value={amount}

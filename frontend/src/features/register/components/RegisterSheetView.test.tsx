@@ -121,6 +121,26 @@ describe('RegisterSheetView', () => {
     ).toBeInTheDocument()
   })
 
+  it('signs a correction of a measured unit without asking a quantity', async () => {
+    const measured = makeRegisterSheet({ can_sign: true, counted: false, unit: 'mg', unit_label: 'mg', stock: '1.500' })
+    const signedOpening = makeRegisterLine({ stock: '1.500', signed_by: 'keeper', signed_at: '2026-11-30T10:00:00Z' })
+    const correction = makeRegisterLine({ number: 2, kind: 'correction', received: '0.100', stock: null, corrects: 1, note: 'Weighed again.' })
+    mockApi('get', SHEETS, page([measured]))
+    mockApi('get', LINES, page([signedOpening, correction]))
+    const signing = holdApi('post', SIGN)
+    await renderWithProviders(<RegisterSheetView labId={LAB} sheetId={measured.public_id} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign line 2' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sign line 2' })
+    expect(within(dialog).queryByRole('textbox')).toBeNull()
+    expect(within(dialog).getByText(/Compare the correction with your paper book first\./)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sign' }))
+    await vi.waitFor(() => expect(signing.calls).toHaveLength(1))
+    expect(signing.calls[0]?.body).toEqual({})
+    mockApi('get', LINES, page([signedOpening, { ...correction, stock: '1.600', signed_by: 'keeper', signed_at: '2026-11-30T11:00:00Z' }]))
+    signing.release(200, { ...correction, stock: '1.600', signed_by: 'keeper' })
+    expect(await screen.findByText('Every line is signed.')).toBeInTheDocument()
+  })
+
   it('offers no signature to a reader who keeps no register', async () => {
     mockApi('get', SHEETS, page([makeRegisterSheet({ unsigned: 1 })]))
     mockApi('get', LINES, page([makeRegisterLine()]))

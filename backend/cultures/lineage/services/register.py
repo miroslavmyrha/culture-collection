@@ -568,8 +568,9 @@ def register_line_sign(
 ) -> RegisterLine:
     """A register keeper signs a line (the column "Podpis určené osoby"), the earlier lines of
     its sheet signed first. In a measured unit the keeper gives the quantity the line moved (the
-    opening: the stock), and the stock follows from the line before. In a counted unit the app
-    knows it and a quantity given is refused. A signature takes a second factor within the
+    opening: the stock), and the stock follows from the line before; a correction states its
+    quantity when written and takes none. In a counted unit the app knows it and a quantity
+    given is refused. A signature takes a second factor within the
     step-up window: `factor_at` is the session's VERIFIED_AT (#353), checked here and recorded
     in the event."""
     if not fresh_at(factor_at):
@@ -627,8 +628,10 @@ def register_line_sign(
 
 
 def _measured(locked: RegisterLine, quantity: Decimal | None) -> dict[str, list[object]]:
-    """The quantity a keeper gives a line in a measured unit, and the stock that follows."""
-    amount = _given(quantity)
+    """The quantity a keeper gives a line in a measured unit, and the stock that follows. A
+    correction states its quantity when written (register_line_correct) and takes none here
+    (#464): it keeps the stock it was written with, or, written while the line before it was
+    unsigned, the stock that follows from that line, which the next line builds on."""
     previous = (
         locked.sheet.lines.filter(number__lt=locked.number)
         .order_by("-number")
@@ -636,18 +639,39 @@ def _measured(locked: RegisterLine, quantity: Decimal | None) -> dict[str, list[
         .first()
     )
     before = previous or Decimal(0)
+    if locked.kind == RegisterLineKind.CORRECTION:
+        if quantity is not None:
+            raise InvalidRegisterLine(
+                "A correction states its quantity when written: give no quantity.",
+                attr="quantity",
+            )
+        if locked.stock is None:
+            locked.stock = _corrected(before, locked)
+        return _signed_columns(locked)
+    amount = _given(quantity)
     if locked.kind == RegisterLineKind.OPENING:
         locked.stock = amount
     elif locked.kind == RegisterLineKind.RECEIPT:
         locked.received, locked.stock = amount, before + amount
-    elif locked.kind == RegisterLineKind.ISSUE:
+    else:
         if amount > before:
             raise InvalidRegisterLine(
                 "The sheet holds less than this; write a correction first.", attr="quantity"
             )
         locked.issued, locked.stock = amount, before - amount
-    else:
-        raise InvalidRegisterLine("A correction states its quantity when written.", attr="quantity")
+    return _signed_columns(locked)
+
+
+def _corrected(before: Decimal, line: RegisterLine) -> Decimal:
+    """The stock after a correction: the stock before it with what more it received or issued
+    (register_line_correct writes one of the two)."""
+    stock = before + (line.received or Decimal(0)) - (line.issued or Decimal(0))
+    if stock < 0:
+        raise InvalidRegisterLine("The stock would fall below zero.", attr="quantity")
+    return stock
+
+
+def _signed_columns(locked: RegisterLine) -> dict[str, list[object]]:
     return {
         "received": [None, _text(locked.received)],
         "issued": [None, _text(locked.issued)],
