@@ -57,6 +57,7 @@ from cultures.labs.models import Membership
 from cultures.labs.services import (
     DEACTIVATED,
     ERASED,
+    location_grants_end_for_users,
     membership_delete,
     register_keepers_end_for_users,
     users_deactivation_check,
@@ -264,6 +265,7 @@ def user_deactivate(*, user: User, reason: str | None = None) -> User:
         user = _locked(user)
         users_deactivation_check(users=[user])
         vrat_access_end_for_users(users=[user], reason=DEACTIVATED)
+        location_grants_end_for_users(users=[user], reason=DEACTIVATED)
         register_keepers_end_for_users(users=[user], reason=DEACTIVATED)
         was_active = user.is_active
         user.is_active = False
@@ -293,6 +295,7 @@ def users_deactivate(*, users: Sequence[User], reason: str | None = None) -> int
         )
         users_deactivation_check(users=locked)
         vrat_access_end_for_users(users=locked, reason=DEACTIVATED)
+        location_grants_end_for_users(users=locked, reason=DEACTIVATED)
         register_keepers_end_for_users(users=locked, reason=DEACTIVATED)
         User.objects.filter(pk__in=[u.pk for u in locked]).update(is_active=False)
         record_batch(

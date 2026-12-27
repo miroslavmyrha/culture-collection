@@ -1,6 +1,6 @@
 # Rules written twice
 
-This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found. #420 closes the witness's workplace and the permit of a destruction. #509 adds the rules a destruction's confirmation asks again, read from develop `55c74d4`.
+This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found. #420 closes the witness's workplace and the permit of a destruction. #509 adds the rules a destruction's confirmation asks again, read from develop `55c74d4`. On 2026-12-26 he decided two access rules for both sides, and #508 adds them: a location grant ends with the deactivation, and a reset of a superuser or of a manager of another lab is for superusers.
 
 The rows come from four sources:
 
@@ -71,6 +71,14 @@ With #509 (the rules at a destruction's confirmation, one migration):
 - Examples or one side only: 42, of which 34 regulated.
 - Drift: 3 places, as before. The confirmation was a difference this inventory did not list, and #509 closes it.
 
+With #509 and #508 together:
+
+- Twins: 74.
+- Regulated: 58.
+- Every-pair parity: 28, of which 21 regulated.
+- Examples or one side only: 41, of which 34 regulated.
+- Drift: 3 places. In 2 of them Python is stricter than the database.
+
 ## Twins
 
 Regulated rules come first, ordered by risk: shipment, distribution, lineage and destruction, strains, permits, access. The rest follow.
@@ -130,11 +138,12 @@ Regulated rules come first, ordered by risk: shipment, distribution, lineage and
 | R-GMO-04 | A renewal is asked only of a permit in effect | `biosafety/services.py:810` | biosafety 0012 `biosafety_gmopermitrenewal_guard` | yes | examples: `biosafety/tests/test_gmo_authorisation.py::test_the_database_keeps_an_authorisation_its_gmos_and_renewals` |
 | `own-workplace` | A notice or GMO authorisation names a workplace of its lab | `biosafety/services.py:363`, `:439`, `:639`, `:927` | biosafety 0010, 0012, 0014 guards | yes | examples for GMO and health notice, one side for RAT notice and designation |
 | R-MASK-06 | A second manager confirms a location grant | `labs/services.py:456 location_grant_confirm` | labs `labs_locationgrant_second_person`, labs 0008 `labs_locationgrant_guard` | yes | examples: `labs/tests/test_location_grants.py::test_the_database_refuses_a_manager_confirming_their_own_grant` |
+| R-MASK-03 end | An inactive person holds no open location grant (#508) | `labs/services.py:516 location_grants_end_for_users` | labs 0018 `labs_locationgrant_holder_deactivated` | yes | every-pair: `labs/tests/test_location_grants.py::test_the_table_refuses_a_deactivation_exactly_when_the_service_ends_a_grant` |
 | R-ACCESS-02 | Only an active member goes on the VRAT list | `labs/services.py:598 vrat_access_grant` | labs 0016 `labs_vrataccess_guard` | yes | examples: `labs/tests/test_vrat_access.py::test_the_database_puts_only_an_active_member_on_the_list` |
 | R-ACCESS-02 end | A departed or inactive person has no open entry | `labs/services.py:651 vrat_access_end_for_users` | labs 0006 `labs_vrataccess_holder_deactivated`, `labs_vrataccess_member_left` | yes | examples: `labs/tests/test_vrat_access.py::test_a_deactivation_past_the_service_with_an_open_entry_fails_at_commit` |
 | R-ACCESS-06 | A VRAT entry names a workplace of its lab | `labs/services.py:600 vrat_access_grant` | labs 0016 `labs_vrataccess_guard` | yes | examples: `labs/tests/test_training.py::test_the_database_wants_a_workplace_of_the_entrys_lab` |
 | R-ACCESS-07 | A training is recorded for an active member | `labs/services.py:754 training_record` | labs 0016 `labs_training_guard` | yes | examples: `labs/tests/test_training.py::test_the_database_keeps_a_training_and_changes_it_only_when_withdrawn` |
-| R-ACCESS-04 | A factor reset is decided by a manager, never the user, confirmed by another | `users/factors.py:515 _may_decide` | users 0009 `users_factorreset_decider`, `users_factorreset_guard` | no | examples: `users/tests/test_factor_reset.py` |
+| R-ACCESS-04 | A factor reset is decided by a manager, never the user, confirmed by another; for a superuser or a manager of another lab by superusers (#508) | `users/factors.py:524 _may_decide`, `:538 _needs_superusers` | users 0009 `users_factorreset_decider`; with #508 users 0013 `users_factorreset_by_superusers`, `users_factorreset_guard` | no | examples: `users/tests/test_factor_reset.py`; every-pair with #508: `users/tests/test_factor_reset.py::test_the_table_refuses_a_proposal_exactly_when_the_service_does`, `::test_the_table_refuses_a_confirmation_exactly_when_the_service_does` |
 | R-ACCESS-05 | An enrolment code is issued by a decider, not the user, used once | `users/factors.py:515 _may_decide`, `:498` | users 0011 `users_enrolmentcode_guard` | no | examples: `users/tests/test_enrolment_code.py` |
 | `reason-required` | Event types that need a reason | `audit/events.py:92 _checked`, `audit/registry.py:44 reason_required_codes` | audit 0059 `audit_auditevent_reason_required` | no | constant (model state only) + examples: `audit/tests/test_events.py::test_the_database_refuses_an_invalid_event` |
 | `request-edges` | Request status edges | `distribution/models.py:325 REQUEST_EDGES` | distribution 0008 `distribution_request_guard` | no | every-pair: `distribution/tests/test_request_states.py::test_the_trigger_allows_exactly_the_edges` |

@@ -1209,14 +1209,24 @@ and the rules and duties it decides are changed in the same commit.
 - Code: `backend/cultures/lineage/services/locations.py::vial_reveal_location`, `backend/cultures/labs/services.py::holds_location_grant`
 - Tests: `backend/cultures/lineage/tests/test_masking.py::test_without_the_grant_no_role_reveals`, `backend/cultures/lineage/tests/test_masking.py::test_a_holder_of_the_grant_reveals_and_the_reveal_is_recorded`, `backend/cultures/lineage/tests/test_masking.py::test_a_failed_event_write_fails_the_reveal_without_the_location`, `backend/cultures/lineage/tests/test_masking.py::test_the_reveal_is_committed_before_the_location_is_read`, `backend/cultures/lineage/tests/test_masking.py::test_no_role_implies_the_grant`
 
-#### R-MASK-03 Location grants are rows, revoked once and never deleted, and revoked with the membership
+#### R-MASK-03 Location grants are rows, revoked once and never deleted, and revoked with the membership and with the deactivation
 
 - Kind: own control
-- Source: ADR 0009, amendment 2026-10-19.
-- Code: `backend/cultures/labs/services.py::location_grant_revoke`, `backend/cultures/labs/services.py::membership_delete`, `backend/cultures/labs/migrations/0008_locationgrant_confirmation_guard.py::"labs_locationgrant_guard"`
-- Tests: `backend/cultures/labs/tests/test_location_grants.py::test_a_grant_is_revoked_once`, `backend/cultures/labs/tests/test_location_grants.py::test_removing_the_member_revokes_the_grant_in_the_same_transaction`, `backend/cultures/labs/tests/test_location_grants.py::test_one_open_grant_per_person_and_lab`
+- Source: ADR 0009, amendment 2026-10-19; addendum 2026-12-26 (#508), Mirek's decision: a
+  location grant ends when its user is deactivated, as the VRAT access and the keeper
+  designation do.
+- How: leaving the lab ends the grant with the membership. Deactivating the account ends every
+  open grant of the person, proposed or confirmed, in the same transaction, each with its
+  `location_grant_revoked` event. Activating the account again brings none back: a new grant is
+  proposed and confirmed by two managers. The table refuses at commit an inactive account with an
+  open grant, so a write past the services cannot leave one. Grants left open for accounts
+  deactivated before #508 ended in labs 0018, with their events.
+- Code: `backend/cultures/labs/services.py::location_grant_revoke`, `backend/cultures/labs/services.py::membership_delete`, `backend/cultures/labs/services.py::location_grants_end_for_users`, `backend/cultures/users/services.py::user_deactivate`, `backend/cultures/users/services.py::users_deactivate`, `backend/cultures/labs/migrations/0008_locationgrant_confirmation_guard.py::"labs_locationgrant_guard"`, `backend/cultures/labs/migrations/0018_locationgrant_holder_deactivated.py::"labs_locationgrant_holder_deactivated"`
+- Tests: `backend/cultures/labs/tests/test_location_grants.py::test_a_grant_is_revoked_once`, `backend/cultures/labs/tests/test_location_grants.py::test_removing_the_member_revokes_the_grant_in_the_same_transaction`, `backend/cultures/labs/tests/test_location_grants.py::test_one_open_grant_per_person_and_lab`, `backend/cultures/labs/tests/test_location_grants.py::test_deactivating_the_user_ends_every_grant_and_activating_brings_none_back`, `backend/cultures/labs/tests/test_location_grants.py::test_deactivating_many_users_ends_their_grants`, `backend/cultures/labs/tests/test_location_grants.py::test_a_refused_deactivation_ends_no_grant_and_another_deactivation_ends_only_its_own`, `backend/cultures/labs/tests/test_location_grants.py::test_the_table_refuses_a_deactivation_exactly_when_the_service_ends_a_grant`, `backend/cultures/labs/tests/test_location_grant_migration.py::test_a_grant_of_an_inactive_account_ends_with_its_event_and_others_stay`
 - Limits: this is the grant to see a stored location, not the list of people with access to the
-  agent (act 281/2002 Sb., § 14a(4)): that is R-ACCESS-01. The two are not linked.
+  agent (act 281/2002 Sb., § 14a(4)): that is R-ACCESS-01. The two are not linked. A membership
+  deleted past the services leaves its grant open; `holds_location_grant` then answers no, as it
+  does for an inactive account.
 
 #### R-MASK-04 The box grid shows a regulated position as taken and names nothing
 
@@ -1332,12 +1342,22 @@ and the rules and duties it decides are changed in the same commit.
 - Kind: own control
 - Source: ADR 0009 (two-person rule, second factor), #176. A manager of a lab the person belongs
   to proposes with a reason, another manager of that lab confirms with a reason; for a person in
-  no lab, two superusers. The confirmation ends the person's sessions, and a sign-in confirms
+  no lab, two superusers. Addendum 2026-12-26 (#508), Mirek's decision: a superuser's factors,
+  and those of a manager of another lab than the proposers', are reset by two superusers. The confirmation ends the person's sessions, and a sign-in confirms
   the account state under the user's row lock when its session is created: a sign-in that meets
   a confirmed reset is refused, and a reset after it ends the new session. A password step begun
   before a confirmed reset ends with it.
-- Code: `backend/cultures/users/factors.py::factor_reset_propose`, `backend/cultures/users/factors.py::factor_reset_confirm`, `backend/cultures/users/signin.py::finish`, `backend/cultures/users/factors.py::factor_reset_withdraw`, `backend/cultures/users/models.py::"users_factorreset_confirmed_by_another"`, `backend/cultures/users/models.py::"users_factorreset_not_by_the_user"`, `backend/cultures/users/migrations/0009_second_factor_audit_and_guards.py::"users_factorreset_guard"`
-- Tests: `backend/cultures/users/tests/test_factor_reset.py::test_two_managers_take_every_factor_away`, `backend/cultures/users/tests/test_factor_reset.py::test_the_proposer_does_not_confirm`, `backend/cultures/users/tests/test_factor_reset.py::test_nobody_resets_their_own_factor`, `backend/cultures/users/tests/test_factor_reset.py::test_a_curator_does_not_propose`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_confirmation_by_the_proposer`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_confirmation_by_the_user`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_confirmation_by_a_non_manager`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_proposal_by_a_non_manager`, `backend/cultures/users/tests/test_factor_reset.py::test_each_step_of_a_reset_leaves_its_exact_trail`, `backend/cultures/users/tests/test_factor_reset.py::test_an_inactive_manager_decides_nothing`, `backend/cultures/users/tests/test_factor_reset.py::test_a_manager_decides_only_for_a_member_of_the_lab`, `backend/cultures/users/tests/test_factor_reset.py::test_a_curator_of_the_lab_decides_nothing`, `backend/cultures/users/tests/test_signin_reset.py::test_a_reset_and_a_sign_in_leave_no_session`, `backend/cultures/users/tests/test_signin_reset.py::test_a_reset_confirmed_during_the_first_enrolment_ends_it`, `backend/cultures/users/tests/test_signin_reset.py::test_a_password_step_from_before_a_reset_enrols_nothing`, `backend/cultures/users/tests/test_signin_reset.py::test_a_reset_waits_for_the_session_being_created`
+- How: in a lab, the proposal and the confirmation are refused with `reset_by_superusers` (422)
+  when the person is a superuser or a manager of a lab other than the reset's, read under the
+  person's row lock at each step; the screen shows the server's words. Two different superusers
+  then reset through the admin, with a reset that names no lab. Everyone else is reset as
+  before, by two managers of a lab the person is a member of, staff included. A withdrawal stays
+  with the managers of the reset's lab. The table refuses the same proposals and confirmations.
+- Code: `backend/cultures/users/factors.py::factor_reset_propose`, `backend/cultures/users/factors.py::factor_reset_confirm`, `backend/cultures/users/factors.py::_needs_superusers`, `backend/cultures/users/signin.py::finish`, `backend/cultures/users/factors.py::factor_reset_withdraw`, `backend/cultures/users/models.py::"users_factorreset_confirmed_by_another"`, `backend/cultures/users/models.py::"users_factorreset_not_by_the_user"`, `backend/cultures/users/migrations/0015_factorreset_by_superusers.py::"users_factorreset_guard"`, `backend/cultures/users/migrations/0015_factorreset_by_superusers.py::"users_factorreset_by_superusers"`
+- Tests: `backend/cultures/users/tests/test_factor_reset.py::test_two_managers_take_every_factor_away`, `backend/cultures/users/tests/test_factor_reset.py::test_the_proposer_does_not_confirm`, `backend/cultures/users/tests/test_factor_reset.py::test_nobody_resets_their_own_factor`, `backend/cultures/users/tests/test_factor_reset.py::test_a_curator_does_not_propose`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_confirmation_by_the_proposer`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_confirmation_by_the_user`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_confirmation_by_a_non_manager`, `backend/cultures/users/tests/test_factor_reset.py::test_the_database_refuses_a_proposal_by_a_non_manager`, `backend/cultures/users/tests/test_factor_reset.py::test_each_step_of_a_reset_leaves_its_exact_trail`, `backend/cultures/users/tests/test_factor_reset.py::test_an_inactive_manager_decides_nothing`, `backend/cultures/users/tests/test_factor_reset.py::test_a_manager_decides_only_for_a_member_of_the_lab`, `backend/cultures/users/tests/test_factor_reset.py::test_a_curator_of_the_lab_decides_nothing`, `backend/cultures/users/tests/test_signin_reset.py::test_a_reset_and_a_sign_in_leave_no_session`, `backend/cultures/users/tests/test_signin_reset.py::test_a_reset_confirmed_during_the_first_enrolment_ends_it`, `backend/cultures/users/tests/test_signin_reset.py::test_a_password_step_from_before_a_reset_enrols_nothing`, `backend/cultures/users/tests/test_signin_reset.py::test_a_reset_waits_for_the_session_being_created`, `backend/cultures/users/tests/test_factor_reset.py::test_the_table_refuses_a_proposal_exactly_when_the_service_does`, `backend/cultures/users/tests/test_factor_reset.py::test_the_table_refuses_a_confirmation_exactly_when_the_service_does`, `backend/cultures/users/tests/test_factor_reset.py::test_managers_get_the_reason_and_superusers_reset_a_superuser`, `backend/cultures/users/tests/test_factor_reset.py::test_an_open_reset_of_someone_who_now_needs_superusers_is_withdrawn_not_confirmed`
+- Limits: a lab reset proposed before #508 for such a person stays open until a manager of its
+  lab withdraws it; the ADR addendum lists them. The enrolment code (R-ACCESS-05) keeps its own
+  deciders.
 
 ### Distribution: request, approval and gates
 

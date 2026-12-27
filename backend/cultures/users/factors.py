@@ -9,9 +9,10 @@ hashed and compared before the transaction that stores or uses them, and checked
 A user always keeps one factor (a key or the TOTP device): removing the last one is refused.
 Losing every factor and every recovery code takes a reset by two people (FactorReset): a
 manager of a lab the user belongs to proposes, another manager of that lab confirms (two
-superusers for a user in no lab), neither of them the user. The confirmation removes every
-factor and ends the user's sessions, and the user enrols again at the next sign-in. The
-database holds the same rules (users 0008 and 0009).
+superusers for a user in no lab, for a superuser and for a manager of another lab, #508),
+neither of them the user. The confirmation removes every factor and ends the user's sessions,
+and the user enrols again at the next sign-in. The database holds the same rules (users 0008,
+0009 and 0013).
 
 Lock order as everywhere: the user row first, then the lab, then the rows of that lab.
 """
@@ -122,6 +123,14 @@ class ResetClosed(Conflict):
 class ConfirmOwnReset(RuleViolation):
     default_code = "confirm_own_reset"
     default_detail = "Another person confirms a reset you proposed, or one of your own."
+
+
+class ResetBySuperusers(RuleViolation):
+    default_code = "reset_by_superusers"
+    default_detail = (
+        "Two superusers reset the second factor of a superuser or of a manager of another lab."
+        " Ask a superuser."
+    )
 
 
 class ResetOwnFactor(RuleViolation):
@@ -579,6 +588,25 @@ def _may_decide(actor: User, user: User, lab: Lab | None) -> bool:
     )
 
 
+def _needs_superusers(user: User, lab: Lab | None) -> bool:
+    """A reset in a lab of a superuser, or of a manager of another lab, is proposed and confirmed
+    by two superusers instead (#508). Read under the locks of the caller."""
+    if lab is None:
+        return False
+    return (
+        user.is_superuser
+        or Membership.objects.filter(user=user, role=Role.MANAGER).exclude(lab=lab).exists()
+    )
+
+
+def _locked_reset_decision(actor: User, user: User, lab: Lab | None) -> User:
+    """_locked_decision for a proposal or a confirmation of a reset."""
+    locked = _locked_decision(actor, user, lab)
+    if _needs_superusers(locked, lab):
+        raise ResetBySuperusers
+    return locked
+
+
 def _locked_decision(actor: User, user: User, lab: Lab | None) -> User:
     """The user's row, then the lab, locked; the actor's right to decide, as committed now."""
     locked = User.objects.select_for_update().get(pk=user.pk)
@@ -606,7 +634,7 @@ def _change(reset: FactorReset, changes: dict[str, Any]) -> Change:
 def factor_reset_propose(*, actor: User, user: User, lab: Lab | None, reason: str) -> FactorReset:
     reason = _reason(reason)
     with audited_atomic():
-        locked = _locked_decision(actor, user, lab)
+        locked = _locked_reset_decision(actor, user, lab)
         reset = FactorReset(user=locked, lab=lab, proposed_by=actor, reason=reason)
         save_arbitrated(reset, {FACTOR_RESET_OPEN_UNIQUE: ResetExists()})
         record_event(
@@ -617,8 +645,10 @@ def factor_reset_propose(*, actor: User, user: User, lab: Lab | None, reason: st
     return reset
 
 
-def _locked_open_reset(actor: User, reset: FactorReset) -> FactorReset:
-    _locked_decision(actor, reset.user, reset.lab)
+def _locked_open_reset(actor: User, reset: FactorReset, *, confirming: bool) -> FactorReset:
+    """A withdrawal stays with the deciders of the reset's lab; a confirmation asks #508 again."""
+    decide = _locked_reset_decision if confirming else _locked_decision
+    decide(actor, reset.user, reset.lab)
     locked = FactorReset.objects.select_for_update().select_related("user").get(pk=reset.pk)
     if locked.confirmed_at is not None or locked.withdrawn_at is not None:
         raise ResetClosed
@@ -635,7 +665,7 @@ def factor_reset_confirm(
     code = _new_code()
     hashed = _hash(code)
     with audited_atomic():
-        locked = _locked_open_reset(actor, reset)
+        locked = _locked_open_reset(actor, reset, confirming=True)
         if actor.pk in {locked.proposed_by_id, locked.user_id}:
             raise ConfirmOwnReset
         user = locked.user
@@ -668,7 +698,7 @@ def factor_reset_confirm(
 def factor_reset_withdraw(*, actor: User, reset: FactorReset, reason: str) -> FactorReset:
     reason = _reason(reason)
     with audited_atomic():
-        locked = _locked_open_reset(actor, reset)
+        locked = _locked_open_reset(actor, reset, confirming=False)
         locked.withdrawn_by, locked.withdrawn_at, locked.withdraw_reason = (
             actor,
             timezone.now(),

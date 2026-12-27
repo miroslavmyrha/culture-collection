@@ -19,8 +19,9 @@ count: an inactive user keeps the membership but cannot manage anybody.
 
 Deactivating users (cultures.users.services) holds their rows locked and calls
 users_deactivation_check, which locks every lab they belong to and refuses to
-leave a lab without an active manager, then vrat_access_end_for_users, which
-ends their open VRAT access entries under the same lab locks. membership_create
+leave a lab without an active manager, then vrat_access_end_for_users and
+location_grants_end_for_users, which end their open VRAT access entries and
+location grants under the same lab locks. membership_create
 locks the new member's user row, so no membership appears for a user while the
 user is being deactivated. The admin names a replacement first: there is no forced
 deactivation (ADR 0006). One exception to the order: the admin lab form runs
@@ -510,6 +511,28 @@ def _revoke_open_grant(lab_id: int, user: User, reason: str) -> None:
     )
     if open_grant is not None:
         _end(open_grant, reason)
+
+
+def location_grants_end_for_users(*, users: Collection[User], reason: str) -> int:
+    """End every open location grant of these users, proposed or confirmed, before they become
+    inactive (#508): activating them again brings none back, a new grant takes two managers again.
+
+    Caller holds the users' rows locked (cultures.users.services). Locks the labs of the open
+    grants by pk (users_deactivation_check took them already: taking them again changes
+    nothing), then the grants. Returns how many ended.
+    """
+    open_grants = LocationGrant.objects.filter(
+        user_id__in=[user.pk for user in users], revoked_at__isnull=True
+    )
+    lab_ids = sorted(set(open_grants.values_list("lab_id", flat=True)))
+    if not lab_ids:
+        return 0
+    for lab_id in lab_ids:
+        lock_lab(lab_id)
+    grants = list(open_grants.select_for_update(of=("self",)).select_related("user").order_by("pk"))
+    for grant in grants:
+        _end(grant, reason)
+    return len(grants)
 
 
 def _end(grant: LocationGrant, reason: str) -> None:

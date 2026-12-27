@@ -15,7 +15,7 @@ from cultures.core.exceptions import Forbidden, RuleViolation
 from cultures.core.testing import assert_problem, logged_in
 from cultures.labs.models import Lab, Membership
 from cultures.labs.permissions import Role
-from cultures.labs.tests.conftest import make_lab, member_of
+from cultures.labs.tests.conftest import make_lab, make_user, member_of
 from cultures.users import factors
 from cultures.users.models import FactorReset, RecoveryCode, SecurityKey, TotpDevice, User
 
@@ -324,3 +324,145 @@ def test_a_curator_of_the_lab_decides_nothing(lab: Lab, first: User, person: Use
     with as_user(curator), pytest.raises(Forbidden):
         factors.factor_reset_propose(actor=curator, user=person, lab=lab, reason="Lost.")
     assert not FactorReset.objects.exists()
+
+
+# --- who a lab's managers reset, and who only superusers reset (#508) ---------------------------
+
+# The person's standing, and whether a reset in the lab is then decided by superusers instead.
+STANDINGS = {
+    "technician here": False,
+    "manager here": False,
+    "staff, not superuser": False,
+    "viewer of another lab": False,
+    "manager of another lab": True,
+    "superuser": True,
+}
+
+
+def standing(person: User, name: str, lab: Lab) -> None:
+    """Gives a technician of `lab` the standing, past the services: the guard reads the rows."""
+    other = Lab.objects.filter(code="VIR").first() or make_lab(name="Virology", code="VIR")
+    if name == "manager here":
+        Membership.objects.filter(user=person, lab=lab).update(role=Role.MANAGER)
+    elif name == "staff, not superuser":
+        User.objects.filter(pk=person.pk).update(is_staff=True)
+    elif name == "viewer of another lab":
+        Membership.objects.create(user=person, lab=other, role=Role.VIEWER)
+    elif name == "manager of another lab":
+        Membership.objects.create(user=person, lab=other, role=Role.MANAGER)
+    elif name == "superuser":
+        User.objects.filter(pk=person.pk).update(is_staff=True, is_superuser=True)
+    person.refresh_from_db()
+
+
+def technician(lab: Lab, username: str) -> User:
+    return member_of(lab, Role.TECHNICIAN, username)
+
+
+def table_allows(sql: str, params: list[Any]) -> bool:
+    try:
+        with connection.cursor() as cursor, transaction.atomic():
+            cursor.execute(sql, params)
+    except DatabaseError as error:
+        assert "of a superuser or of a manager of another lab" in str(error)
+        return False
+    return True
+
+
+def service_allows(call: Any) -> bool:
+    try:
+        call()
+    except factors.ResetBySuperusers:
+        return False
+    return True
+
+
+INSERT = (
+    "INSERT INTO users_factorreset (public_id, created_at, updated_at, user_id, lab_id,"
+    " proposed_by_id, reason, confirm_reason, withdraw_reason)"
+    " VALUES (gen_random_uuid(), now(), now(), %s, %s, %s, 'x', '', '')"
+)
+CONFIRM = (
+    "UPDATE users_factorreset SET confirmed_by_id = %s, confirmed_at = now(),"
+    " confirm_reason = 'x' WHERE id = %s"
+)
+
+
+@pytest.mark.rule("R-ACCESS-04")
+@pytest.mark.parametrize("name", sorted(STANDINGS))
+def test_the_table_refuses_a_proposal_exactly_when_the_service_does(
+    lab: Lab, first: User, name: str
+) -> None:
+    """ADR 0010 parity: for each standing of the person, the managers' proposal in the lab is
+    refused by the service and by the table alike, and exactly for the two standings of #508."""
+    by_service, by_table = technician(lab, "by-service"), technician(lab, "by-table")
+    standing(by_service, name, lab)
+    standing(by_table, name, lab)
+    with as_user(first):
+        python = service_allows(
+            lambda: factors.factor_reset_propose(
+                actor=first, user=by_service, lab=lab, reason="Lost."
+            )
+        )
+    table = table_allows(INSERT, [by_table.pk, lab.pk, first.pk])
+    assert python == table == (not STANDINGS[name])
+
+
+@pytest.mark.rule("R-ACCESS-04")
+@pytest.mark.parametrize("name", sorted(STANDINGS))
+def test_the_table_refuses_a_confirmation_exactly_when_the_service_does(
+    lab: Lab, first: User, second: User, name: str
+) -> None:
+    """The standing is read again at the confirmation: proposed for a technician, confirmed after
+    the person gained it."""
+    by_service, by_table = technician(lab, "by-service"), technician(lab, "by-table")
+    resets = {person.pk: open_reset(lab, first, person) for person in (by_service, by_table)}
+    standing(by_service, name, lab)
+    standing(by_table, name, lab)
+    with as_user(second):
+        python = service_allows(
+            lambda: factors.factor_reset_confirm(
+                actor=second, reset=resets[by_service.pk], reason="Checked."
+            )
+        )
+    table = table_allows(CONFIRM, [second.pk, resets[by_table.pk].pk])
+    assert python == table == (not STANDINGS[name])
+
+
+@pytest.mark.rule("R-ACCESS-04")
+def test_managers_get_the_reason_and_superusers_reset_a_superuser(
+    lab: Lab, first: User, person: User
+) -> None:
+    standing(person, "superuser", lab)
+    refused = propose(logged_in(first), person, lab)
+    assert_problem(refused, 422, "reset_by_superusers")
+    assert refused.json()["detail"] == (
+        "Two superusers reset the second factor of a superuser or of a manager of another lab."
+        " Ask a superuser."
+    )
+    assert not FactorReset.objects.exists()
+    # Two different superusers, through the reset that names no lab.
+    one = make_user("one", is_staff=True, is_superuser=True)
+    two = make_user("two", is_staff=True, is_superuser=True)
+    with as_user(one):
+        reset = factors.factor_reset_propose(actor=one, user=person, lab=None, reason="Lost.")
+    with as_user(one), pytest.raises(factors.ConfirmOwnReset):
+        factors.factor_reset_confirm(actor=one, reset=reset, reason="Alone.")
+    with as_user(two):
+        factors.factor_reset_confirm(actor=two, reset=reset, reason="Checked in person.")
+    assert not TotpDevice.objects.filter(user=person).exists()
+
+
+@pytest.mark.rule("R-ACCESS-04")
+def test_an_open_reset_of_someone_who_now_needs_superusers_is_withdrawn_not_confirmed(
+    lab: Lab, first: User, second: User, person: User
+) -> None:
+    reset = open_reset(lab, first, person)
+    standing(person, "manager of another lab", lab)
+    url = f"/api/v1/auth/factor-resets/{reset.public_id}/"
+    assert_problem(
+        post(logged_in(second), f"{url}confirm/", {"reason": "Late."}), 422, "reset_by_superusers"
+    )
+    assert TotpDevice.objects.filter(user=person).exists()
+    withdrawn = post(logged_in(second), f"{url}withdraw/", {"reason": "For the superusers."})
+    assert withdrawn.status_code == 200, withdrawn.content
