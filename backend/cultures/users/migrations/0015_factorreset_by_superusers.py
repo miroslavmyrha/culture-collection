@@ -35,7 +35,6 @@ BEGIN
     RETURN needed;
 END;
 $$;
-REVOKE ALL ON FUNCTION users_factorreset_by_superusers(text, bigint, bigint) FROM PUBLIC;
 
 -- From 0009, with a reset of a superuser or of a manager of another lab refused in a lab (#508).
 CREATE OR REPLACE FUNCTION users_factorreset_guard() RETURNS trigger
