@@ -91,6 +91,9 @@ check_backend() {
   # A gate nothing guards is a gate anyone can drop: the changelog job must stay (#206).
   grep -Eq '^  changelog:$' .github/workflows/ci.yml \
     || fail "ci.yml must keep the changelog job: a pull request that changes code adds its CHANGELOG.md line"
+  # A step that pipes into tee takes tee's status under the default shell (#496): shell: bash.
+  teed=$(awk '/^ +- name:/ { bash = 0 } /^ +shell: bash$/ { bash = 1 } /^ +run: .*\| *tee / && !bash { print FILENAME ":" FNR }' .github/workflows/*.yml)
+  [ -z "$teed" ] || fail "a workflow step pipes into tee without shell: bash, so it cannot fail: $teed"
   # A nightly run nobody reads is no check (#427): each scheduled workflow ends in the alert job.
   for wf in ci mutation; do
     grep -Eq 'run: python3 backend/tools/nightly_alert\.py ' ".github/workflows/$wf.yml" \

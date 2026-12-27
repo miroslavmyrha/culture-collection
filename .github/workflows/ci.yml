@@ -47,6 +47,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+        # bash, not the default bash -e: pipefail, so the step fails with the command, not with tee (#496).
+        shell: bash
         run: python3 backend/tools/escapes.py check --base-ref "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: ./check.sh backend
@@ -185,6 +187,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: tools/scale-check.sh
+        # bash, not the default bash -e: pipefail, so the step fails with the command, not with tee (#496).
+        shell: bash
         run: tools/scale-check.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The scheduled jobs through the production stack (#180): supercronic runs the heartbeat, every
