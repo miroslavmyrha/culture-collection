@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { mockApi } from '@/test/mockApi'
+import { allowConsole } from '@/test/console'
+import { mockApi, mockApiError } from '@/test/mockApi'
 import { renderWithProviders } from '@/test/render'
 import { FactorResets } from './FactorResets'
 
@@ -55,6 +56,44 @@ describe('FactorResets', () => {
     await user.type(screen.getByRole('textbox', { name: 'Reason' }), 'Lost the phone.')
     await user.click(screen.getByRole('button', { name: 'Propose a reset' }))
     await vi.waitFor(() => expect(proposed[0]?.body).toEqual({ member: 'm1', reason: 'Lost the phone.' }))
+  })
+
+  // #508: a reset of a superuser or of a manager of another lab is for two superusers. The screen
+  // cannot know the person's standing, so the server refuses and its words are shown.
+  const BY_SUPERUSERS = {
+    type: 'about:blank',
+    title: 'Unprocessable Entity',
+    status: 422,
+    code: 'reset_by_superusers',
+    detail: 'Two superusers reset the second factor of a superuser or of a manager of another lab. Ask a superuser.',
+  }
+
+  it('shows why the server refuses a proposal that is for superusers', async () => {
+    allowConsole(/422/)
+    mockApi('get', '/api/v1/auth/factor-resets/', [])
+    mockApi('get', '/api/v1/labs/{lab_public_id}/members/', MEMBERS)
+    mockApiError('post', '/api/v1/auth/factor-resets/propose/', 422, BY_SUPERUSERS)
+    await renderWithProviders(<FactorResets labId={LAB} />)
+    const user = userEvent.setup()
+    await user.type(await screen.findByRole('textbox', { name: 'Username of the member' }), 'lost-key')
+    await user.type(screen.getByRole('textbox', { name: 'Reason' }), 'Lost the phone.')
+    await user.click(screen.getByRole('button', { name: 'Propose a reset' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(BY_SUPERUSERS.detail)
+  })
+
+  it('shows why the server refuses a confirmation that is for superusers, and keeps the reset', async () => {
+    allowConsole(/422/)
+    mockApi('get', '/api/v1/auth/factor-resets/', [{ ...RESET, may_confirm: true }])
+    mockApi('get', '/api/v1/labs/{lab_public_id}/members/', MEMBERS)
+    mockApiError('post', '/api/v1/auth/factor-resets/{public_id}/confirm/', 422, BY_SUPERUSERS)
+    await renderWithProviders(<FactorResets labId={LAB} />)
+    const user = userEvent.setup()
+    await user.type(await screen.findByRole('textbox', { name: 'Reason (reset for lost-key)' }), 'Checked in person.')
+    await user.click(screen.getByRole('button', { name: 'Confirm the reset' }))
+    const reset = screen.getByRole('article', { name: 'Reset for lost-key' })
+    expect(await within(reset).findByRole('alert')).toHaveTextContent(BY_SUPERUSERS.detail)
+    expect(within(reset).getByRole('button', { name: 'Withdraw' })).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('says so when no member has the username', async () => {

@@ -8,11 +8,11 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
-from django.db import IntegrityError, InternalError, connection, transaction
+from django.db import DatabaseError, IntegrityError, InternalError, connection, transaction
 from django.db.backends.utils import CursorWrapper
 from django.utils import timezone
 
-from cultures.audit.context import AuditContext, audit_context
+from cultures.audit.context import AuditContext, audit_context, audited_atomic
 from cultures.audit.models import AuditEvent, Channel, RowChange
 from cultures.audit.tests.conftest import refused as refused_sql
 from cultures.core.exceptions import DomainError, Forbidden, NotFound, RuleViolation
@@ -22,6 +22,7 @@ from cultures.labs.access import access_for
 from cultures.labs.api.views import LocationGrantViewSet
 from cultures.labs.models import Lab, LocationGrant, Membership
 from cultures.labs.permissions import Role
+from cultures.users import services as users
 from cultures.users.models import User
 
 from .conftest import DEPUTY, LAB_URL, member_of, membership
@@ -301,6 +302,130 @@ def test_holding_needs_an_active_account_and_a_membership(
     User.objects.filter(pk=viewer.pk).update(is_active=True)
     Membership.objects.filter(user=viewer).delete()  # past the service: the grant stays open
     assert services.holds_location_grant(lab_id=lab.pk, user=viewer) is False
+
+
+# Deactivation (#508): a grant ends with the account, and activating it again brings none back.
+
+
+def open_grants(user: User) -> list[LocationGrant]:
+    return list(LocationGrant.objects.filter(user=user, revoked_at__isnull=True))
+
+
+@pytest.mark.rule("R-MASK-03")
+def test_deactivating_the_user_ends_every_grant_and_activating_brings_none_back(
+    *,
+    as_manager: AuditContext,
+    manager: User,
+    deputy: User,
+    lab: Lab,
+    other_lab: Lab,
+    outsider: User,
+    viewer: User,
+) -> None:
+    Membership.objects.create(user=viewer, lab=other_lab, role=Role.VIEWER)
+    confirmed = confirm(deputy, add(manager, lab, viewer))
+    proposed = add(outsider, other_lab, viewer)
+    assert services.holds_location_grant(lab_id=lab.pk, user=viewer) is True
+    users.user_deactivate(user=viewer, reason="left the institute")
+    for grant in (confirmed, proposed):
+        grant.refresh_from_db()
+        assert (grant.revoke_reason, grant.revoked_by) == ("The account was deactivated.", manager)
+    revoked = AuditEvent.objects.filter(event_type="location_grant_revoked").order_by("pk")
+    assert [(e.subject_id, e.reason) for e in revoked] == [
+        (confirmed.public_id, "The account was deactivated."),
+        (proposed.public_id, "The account was deactivated."),
+    ]
+    users.user_activate(user=viewer, reason="back")
+    assert open_grants(viewer) == []
+    assert services.holds_location_grant(lab_id=lab.pk, user=viewer) is False
+    # A new grant takes two managers again.
+    again = add(manager, lab, viewer)
+    assert services.holds_location_grant(lab_id=lab.pk, user=viewer) is False
+    confirm(deputy, again)
+    assert services.holds_location_grant(lab_id=lab.pk, user=viewer) is True
+
+
+@pytest.mark.rule("R-MASK-03")
+def test_deactivating_many_users_ends_their_grants(
+    *,
+    as_manager: AuditContext,
+    manager: User,
+    deputy: User,
+    lab: Lab,
+    viewer: User,
+    curator: User,
+) -> None:
+    grants = [confirm(deputy, add(manager, lab, viewer)), add(manager, lab, curator)]
+    users.users_deactivate(users=[viewer, curator], reason="the project ended")
+    for grant in grants:
+        grant.refresh_from_db()
+        assert grant.revoke_reason == "The account was deactivated."
+    assert open_grants(viewer) == open_grants(curator) == []
+
+
+@pytest.mark.rule("R-MASK-03")
+def test_a_refused_deactivation_ends_no_grant_and_another_deactivation_ends_only_its_own(
+    as_manager: AuditContext, manager: User, deputy: User, lab: Lab, viewer: User
+) -> None:
+    own = add(deputy, lab, manager)
+    other = confirm(deputy, add(manager, lab, viewer))
+    users.user_deactivate(user=deputy, reason="left")  # holds no grant: the others stay
+    refused(
+        services.LastManager,
+        "last_manager",
+        lambda: users.user_deactivate(user=manager, reason="no"),
+    )
+    assert sorted(g.pk for g in LocationGrant.objects.filter(revoked_at__isnull=True)) == [
+        own.pk,
+        other.pk,
+    ]
+
+
+def _at_commit(cursor: CursorWrapper, statement: str, params: list[Any]) -> None:
+    """Run the statement and the deferred checks as a commit would."""
+    with transaction.atomic():
+        cursor.execute(statement, params)
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
+GRANT_STATES = ("none", "proposed", "confirmed", "revoked")
+
+
+def _grant_in_state(state: str, manager: User, deputy: User, lab: Lab, person: User) -> None:
+    if state == "none":
+        return
+    grant = add(manager, lab, person)
+    if state in ("confirmed", "revoked"):
+        grant = confirm(deputy, grant)
+    if state == "revoked":
+        services.location_grant_revoke(access=access_for(manager), grant=grant, reason="done")
+
+
+@pytest.mark.rule("R-MASK-03")
+@pytest.mark.parametrize("state", GRANT_STATES)
+def test_the_table_refuses_a_deactivation_exactly_when_the_service_ends_a_grant(
+    as_manager: AuditContext, manager: User, deputy: User, lab: Lab, state: str
+) -> None:
+    """ADR 0010 parity: for each state of a person's grant, the service ends a grant exactly
+    when the table refuses to let the account become inactive with it open."""
+    by_table = member_of(lab, Role.VIEWER, "by-table")
+    by_service = member_of(lab, Role.VIEWER, "by-service")
+    for person in (by_table, by_service):
+        _grant_in_state(state, manager, deputy, lab, person)
+    deactivate = "UPDATE users_user SET is_active = false WHERE id = %s"
+    try:
+        with connection.cursor() as cursor:
+            _at_commit(cursor, deactivate, [by_table.pk])
+        table_refused = False
+    except DatabaseError as error:
+        assert "an inactive account holds no open location grant" in str(error)
+        table_refused = True
+    with audited_atomic():
+        ended = services.location_grants_end_for_users(users=[by_service], reason="left")
+    assert (ended == 1) == table_refused == (state in ("proposed", "confirmed"))
+    assert open_grants(by_service) == []
+    with connection.cursor() as cursor:  # with no open grant the same write passes
+        _at_commit(cursor, deactivate, [by_service.pk])
 
 
 # The table on its own.

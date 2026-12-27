@@ -257,14 +257,14 @@ def test_a_member_who_leaves_loses_the_grant_for_good(
 
 
 def test_a_deactivated_holder_reveals_nothing(keeper: User, masked: list[Vial], lab: Lab) -> None:
-    """Deactivated after the grant: the account signs in nowhere, and the grant would not count
-    if it did."""
+    """Deactivated after the grant: the account signs in nowhere, and the grant ends with it
+    (#508)."""
     with audit_context(
         channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label="command:t"
     ):
         users.user_deactivate(user=keeper, reason="left")
     assert labs.holds_location_grant(lab_id=lab.pk, user=keeper) is False
-    assert LocationGrant.objects.filter(user=keeper, revoked_at__isnull=True).exists()
+    assert not LocationGrant.objects.filter(user=keeper, revoked_at__isnull=True).exists()
 
 
 @pytest.mark.rule("R-MASK-02")

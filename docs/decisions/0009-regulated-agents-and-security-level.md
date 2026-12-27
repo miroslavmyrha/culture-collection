@@ -282,3 +282,4 @@ line points to no file.
 - [Addendum 2026-12-22: the order of the chain follows the lock (#436)](0009/2026-12-22-436-the-order-of-the-chain-follows.md)
 - [Addendum 2026-12-23: the chain refuses a write outside READ COMMITTED (#443)](0009/2026-12-23-443-the-chain-refuses-a-write-outside.md)
 - [Addendum 2026-12-26: the database sets the values of every audit row, anchors that count, sign-in events (#461)](0009/2026-12-26-461-the-database-sets-the-values-of.md)
+- [Addendum 2026-12-26: a location grant ends with the account, and superusers reset a superuser (#508)](0009/2026-12-26-508-a-location-grant-ends-with-the.md)

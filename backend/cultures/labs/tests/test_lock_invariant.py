@@ -11,6 +11,8 @@ until someone puts it on one side. For each scenario the captured SQL must show:
   then labs, then memberships), and such a lock in every service that adds a
   member or deactivates users (LOCKS_USER): a membership cannot appear for a
   user while the user is being deactivated.
+- a lock on a location grant only after the lab lock (#508: deactivation ends
+  the person's grants).
 - a lock on an entry of the VRAT access list after the lab lock, in every
   service that ends one (ENDS_VRAT_ACCESS: leaving the lab, deactivation and
   erasure end the leaving person's entry, set up by the scenario).
@@ -103,9 +105,17 @@ def member_remove(lab: Lab) -> Callable[[], object]:
     return lambda: labs.member_remove(access=access_for(first), membership=membership(second, lab))
 
 
+def _proposed_grant(lab: Lab, person: User, by: User) -> None:
+    """A location grant of the person, so the scenario also ends one (#508)."""
+    labs.location_grant_add(
+        access=access_for(by), lab=lab, membership=membership(person, lab), reason=REASON
+    )
+
+
 def user_deactivate(lab: Lab) -> Callable[[], object]:
-    first, _ = _two_managers(lab)
+    first, second = _two_managers(lab)
     _on_vrat_list(lab, first)
+    _proposed_grant(lab, first, second)
     return lambda: users.user_deactivate(user=first, reason=REASON)
 
 
@@ -168,6 +178,13 @@ def vrat_access_end_for_users(lab: Lab) -> Callable[[], object]:
     return lambda: labs.vrat_access_end_for_users(users=[second], reason=REASON)
 
 
+def location_grants_end_for_users(lab: Lab) -> Callable[[], object]:
+    """#508: its callers lock the users first (user_deactivate, users_deactivate)."""
+    first, second = _two_managers(lab)
+    _proposed_grant(lab, second, first)
+    return lambda: labs.location_grants_end_for_users(users=[second], reason=REASON)
+
+
 def register_keepers_end_for_users(lab: Lab) -> Callable[[], object]:
     """#353: its callers lock the users first (user_deactivate, users_deactivate)."""
     first, second = _two_managers(lab)
@@ -215,6 +232,7 @@ SCENARIOS: dict[str, Scenario] = {
         vrat_access_grant,
         vrat_access_end,
         vrat_access_end_for_users,
+        location_grants_end_for_users,
         register_keepers_end_for_users,
         training_record,
         training_withdraw,
@@ -315,6 +333,8 @@ def test_the_lab_lock_comes_before_the_managers_are_read(
     user_lock = first(statements, locks("users_user"))
     assert (user_lock is not None) == (name in LOCKS_USER), f"{name}: user lock {user_lock}"
     assert user_lock is None or user_lock < lab_lock, f"{name} locks a user after a lab"
+    grant_lock = first(statements, locks("labs_locationgrant"))
+    assert grant_lock is None or grant_lock > lab_lock, f"{name} locks a grant before the lab"
     keeper_lock = first(statements, locks("labs_registerkeeper"))
     assert keeper_lock is None or keeper_lock > lab_lock, f"{name} locks a keeper before the lab"
     entry_lock = first(statements, locks("labs_vrataccess"))
