@@ -20,14 +20,14 @@ from cultures.lineage import services
 from cultures.lineage.models import Passage, Vial, VialStatus
 from cultures.lineage.services._shared import VratAccessRequired
 from cultures.storage import services as storage
-from cultures.storage.models import UnitKind
+from cultures.storage.models import StorageUnit, UnitKind
 from cultures.storage.tests.conftest import MakeUnit
 from cultures.strains.models import Strain
 from cultures.strains.tests.conftest import make_permit
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
-from .support import preserve
+from .support import preserve, snapshot
 
 pytestmark = pytest.mark.django_db
 
@@ -88,3 +88,46 @@ def test_a_strain_that_is_no_vrat_asks_no_list(
     hands = member_of(lab, Role.TECHNICIAN, "plain-hands", vrat_access=False)
     assert preserve(hands, passage0(strain), vial_count=1).vial_count_created == 1
     assert not Workplace.objects.filter(lab=lab).exclude(name=WORKPLACE).exists()
+
+
+@pytest.mark.rule("R-ACCESS-06")
+def test_several_vials_placed_at_once_ask_the_list_of_the_workplace_each_comes_from(
+    *,
+    lab: Lab,
+    vrat: Strain,
+    curator: User,
+    technician: User,
+    make_unit: MakeUnit,
+    as_technician: AuditContext,
+) -> None:
+    """A vial found again counts where it was lost. Placing it in another workplace's box takes
+    it out of that workplace, so the list of both is asked, one vial at a time or several at
+    once, as a move asks both."""
+    with as_actor(curator):
+        other = labs.workplace_create(lab=lab, name="Suite B", location="Building B")
+    boxes: dict[str, StorageUnit] = {}
+    for name, place in (("A", Workplace.objects.get(lab=lab, name=WORKPLACE)), ("B", other)):
+        freezer = make_unit(UnitKind.FREEZER, f"Freezer {name}", max_risk_group=4)
+        with as_actor(curator):
+            storage.unit_set_workplace(access=access_for(curator), unit=freezer, workplace=place)
+        rack = make_unit(UnitKind.RACK, f"Rack {name}", freezer, slot=1)
+        boxes[name] = make_unit(UnitKind.BOX, f"Box {name}", rack, slot=1)
+    batch = preserve(technician, passage0(vrat), vial_count=1, box=boxes["A"])
+    vial = Vial.objects.get(batch=batch)
+    for status in (VialStatus.LOST, VialStatus.AVAILABLE):
+        services.vial_transition(
+            access=access_for(technician), vial=vial, status=status, reason="found in the rack"
+        )
+    hands = member_of(lab, Role.TECHNICIAN, "suite-b-hands", vrat_access=False)
+    give_vrat_access(lab, hands, other)
+    entries = [services.NewPlacement(vial=Vial.objects.get(pk=vial.pk), row=1, col=1)]
+    before = snapshot()
+    with pytest.raises(VratAccessRequired) as raised:
+        services.vials_place(access=access_for(hands), box=boxes["B"], placements=entries)
+    assert raised.value.code == "vrat_access_required"
+    with pytest.raises(VratAccessRequired):
+        services.vial_place(access=access_for(hands), vial=vial, box=boxes["B"], row=1, col=1)
+    assert snapshot() == before
+    give_vrat_access(lab, hands)
+    [placed] = services.vials_place(access=access_for(hands), box=boxes["B"], placements=entries)
+    assert placed.pk == vial.pk

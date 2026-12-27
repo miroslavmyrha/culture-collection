@@ -44,6 +44,7 @@ from ._shared import (
     _check_reason,
     _locked_vial,
     _ref,
+    _require_hands,
     _transition,
     normalised,
 )
@@ -55,6 +56,7 @@ from .errors import (
     InvalidCheck,
     VialNotAvailable,
 )
+from .register import _vial_workplace_id
 
 # Checks of a batch and its release (#17, ADR 0008, D16, amendment of 2026-10-20).
 
@@ -249,13 +251,15 @@ def _superseded_check(
 def _consumed_vial(access: Access, data: NewCheck, locked: Batch) -> Vial | None:
     """The vial the check was made on, locked: of this batch, and available, which the check
     consumes. A vial another check of the batch consumed may serve again (one plate shows
-    growth and purity). None when the check names no vial."""
+    growth and purity). None when the check names no vial. Consuming it asks the hands of
+    whoever records the check, as a status change does (_require_hands)."""
     if data.vial is None:
         return None
     vial = _locked_vial(data.vial)
     if vial.batch_id != locked.pk:
         raise InvalidCheck("Invalid vial.", code="does_not_exist", attr="vial")
     if vial.status == VialStatus.AVAILABLE:
+        _require_hands(access, locked.strain, lambda: _vial_workplace_id(vial))
         _transition(
             vial,
             VialStatus.CONSUMED,

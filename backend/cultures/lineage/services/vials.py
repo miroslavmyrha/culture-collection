@@ -47,6 +47,7 @@ from ._shared import (
     _locked_vial,
     _open_placement,
     _require_hands,
+    _require_hands_at_each,
     _save_all,
     _transition,
     _where,
@@ -90,6 +91,11 @@ def _check_inside_box(target: StorageUnit, row: int, col: int) -> None:
         raise InvalidVial(f"This box has {target.rows} rows.", code="outside_box", attr="row")
     if col > target.cols:
         raise InvalidVial(f"This box has {target.cols} columns.", code="outside_box", attr="col")
+
+
+def _places_of(place: int | None, vials: Sequence[Vial]) -> Callable[[], list[int | None]]:
+    """The workplace the vials go to and each one they count in now, read when asked."""
+    return lambda: [place, *(_vial_workplace_id(vial) for vial in vials)]
 
 
 def _fixed(place: int | None) -> Callable[[], int | None]:
@@ -181,9 +187,14 @@ def vials_place(
         locked = _locked_unplaced(placements, box.lab_id)
         target = _locked_box(box, box.lab_id)
         _check_positions(target, placements, locked)
+        # #329, as vial_place: a vial is taken out of the workplace it counts in (a found one
+        # counts where it was lost) and brought into the box's.
         place = _new_vials_workplace_id(target.lab_id, target)
-        for strain in {vial.batch.strain for vial in locked.values()}:
-            _require_hands(access, strain, _fixed(place))
+        by_strain: dict[Strain, list[Vial]] = {}
+        for vial in locked.values():
+            by_strain.setdefault(vial.batch.strain, []).append(vial)
+        for strain, vials in sorted(by_strain.items(), key=lambda item: item[0].pk):
+            _require_hands_at_each(access, strain, _places_of(place, vials))
         now = timezone.now()
         before = register_workplaces_locked(list(locked.values()))
         rows = [

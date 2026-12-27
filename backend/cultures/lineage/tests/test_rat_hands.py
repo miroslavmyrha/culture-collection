@@ -20,7 +20,7 @@ from cultures.overview import selectors as overview
 from cultures.strains.models import Strain
 from cultures.users.models import User
 
-from .support import MakeBatch, preserve, vials_of
+from .support import MakeBatch, destroy, mark_to_destroy, preserve, record, snapshot, vials_of
 from .test_loss_reports import restrict
 
 pytestmark = pytest.mark.django_db
@@ -99,6 +99,57 @@ def test_a_strain_that_is_no_rat_asks_no_rat_training(
 ) -> None:
     hands = member_of(lab, Role.TECHNICIAN, "plain-rat-hands", rat_trained=False)
     assert preserve(hands, passage0, vial_count=1).vial_count_created == 1
+
+
+@pytest.mark.rule("R-RAT-05")
+def test_a_batch_check_that_uses_a_rat_vial_asks_the_hands_of_whoever_records_it(
+    *,
+    lab: Lab,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    as_technician: AuditContext,
+) -> None:
+    """A check consumes the vial it names, as a status change does: the person who records it
+    needs the RAT training, and nothing is written without it."""
+    restrict(strain, curator)
+    batch = make_batch(passage0, vial_count=1)
+    [vial] = vials_of(batch)
+    hands = member_of(lab, Role.TECHNICIAN, "check-rat-hands", rat_trained=False)
+    before = snapshot()
+    with pytest.raises(services.RatTrainingRequired) as raised:
+        record(hands, batch, vial=vial)
+    assert (raised.value.code, raised.value.status_code) == ("rat_training_required", 422)
+    assert snapshot() == before
+    train(lab, hands, kind=TrainingKind.RAT_SECURITY)
+    made = record(hands, batch, vial=vial)
+    assert (made.vial, Vial.objects.get(pk=vial.pk).status) == (vial, VialStatus.CONSUMED)
+
+
+@pytest.mark.rule("R-RAT-05")
+def test_a_destruction_of_a_rat_vial_asks_the_hands_of_whoever_records_it(
+    *,
+    lab: Lab,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    technician: User,
+) -> None:
+    """Who records a destruction destroyed the material: the record asks the recorder's RAT
+    training, as marking the vials to destroy did."""
+    restrict(strain, curator)
+    vials = mark_to_destroy(technician, vials_of(make_batch(passage0, vial_count=1)))
+    hands = member_of(lab, Role.TECHNICIAN, "destroy-rat-hands", rat_trained=False)
+    before = snapshot()
+    with pytest.raises(services.RatTrainingRequired) as raised:
+        destroy(hands, vials)
+    assert raised.value.code == "rat_training_required"
+    assert snapshot() == before
+    train(lab, hands, kind=TrainingKind.RAT_SECURITY)
+    made = destroy(hands, vials)
+    assert (made.recorded_by, made.completed_at) == (hands, None)  # waits for a manager
 
 
 def rat_items(manager: User, kind: str) -> list[overview.Item]:

@@ -1,7 +1,7 @@
 """Shared by the lineage services: entity names, input checks, locks, the vial's edge."""
 
 import unicodedata
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -400,6 +400,25 @@ def _require_hands(
     that is both asks both. Caller holds the lab lock."""
     _require_rat_training(access, strain)
     _require_vrat_hands(access, strain, workplace)
+
+
+def _at(place: int | None) -> Callable[[], int | None]:
+    """A workplace already known, as _require_vrat_hands asks it."""
+    return lambda: place
+
+
+def _require_hands_at_each(
+    access: Access, strain: Strain, workplaces: Callable[[], Iterable[int | None]]
+) -> None:
+    """_require_hands at every workplace `workplaces` gives: a step that takes several vials, or
+    takes a vial from one workplace into another. The workplaces are read only for a VRAT (a RAT's
+    training is the same at every workplace), so a strain that is neither costs two queries
+    however many vials the step takes. Caller holds the lab lock."""
+    _require_rat_training(access, strain)
+    if not _is_vrat(strain):
+        return
+    for place in sorted(set(workplaces()), key=str):
+        _require_vrat_hands(access, strain, _at(place))
 
 
 def require_permit_scope(
