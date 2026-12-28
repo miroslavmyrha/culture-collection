@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- develop and main require the CI jobs of a pull request to be green before a merge, for the maintainer too; CONTRIBUTING.md names them (#495).
 - The scale job and the escape summary run under bash with pipefail, so they fail with their command and not with tee; check.sh fails on a workflow step that pipes into tee without it. The scale job could not fail before (#496).
 - A correction on a register sheet in a measured unit is signed without a quantity, the stock follows from what it corrects, so the lines after it can be signed and the book can close; before, its signature was always refused (R-REG-04, #464).
 - Second factor checks run before the transaction: recovery and enrolment codes are hashed and compared, TOTP codes checked and security key signatures verified outside it, so no audited write waits on them; inside, the row is locked and the state the check read is checked again, so two uses of one code or one key answer give one success. Sessions are stored with their signed-in user (`SESSION_ENGINE = cultures.users.sessions`), so an erasure or a second factor reset ends a user's sessions in one indexed delete. The sessions of Django's own table end with the migration, and everyone signs in again once (#460).
