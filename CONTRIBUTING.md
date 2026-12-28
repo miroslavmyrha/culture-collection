@@ -49,6 +49,12 @@ A contributor never rewrites the baseline to make a check pass. In a pull reques
 job lists every escape the baseline gained against the base. `python3 backend/tools/escapes.py
 list` prints them all with their lines.
 
+GitHub refuses to merge into `develop` or `main` until these jobs of the pull request are green,
+for the maintainer too: `check` (secrets, static analysis and the backend), `frontend` (with the
+Playwright suite), `changelog`, `commits`, `locks`, `production`, `rollback`, `restore`, `scale`
+and `jobs` (#495). `per-commit` runs each commit alone and cannot be required by name, since its
+name carries the commit.
+
 ## Releases
 1. `release/<x.y.z>` from `develop`; only version bumps and release fixes.
 2. Pull request into `main`; after merge tag `v<x.y.z>` on `main`.
