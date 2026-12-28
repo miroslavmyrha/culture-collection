@@ -23,7 +23,7 @@ import { errorMessage, isApiError, readProblem } from '@/lib/api'
 import { today } from '@/lib/dates'
 import { applyServerErrors, REASON_HINT } from '@/lib/forms'
 import { useDialogSlot } from '@/lib/dialog'
-import { useRecordTraining, useWithdrawTraining } from '../api/mutations'
+import { useConfirmTraining, useRecordTraining, useWithdrawTraining } from '../api/mutations'
 import { useTrainings } from '../api/queries'
 import { type LocationGrantInput, locationGrantSchema, type Training, TRAINING_KINDS, type TrainingInput, trainingSchema } from '../schemas'
 
@@ -41,7 +41,8 @@ const KIND_OPTIONS = Object.entries(TRAINING_KINDS).map(([value, label]) => ({ v
  * For managers, on the lab page: the trainings of the lab's people (#330). Act 281/2002 Sb.,
  * § 14a(6) asks everyone with access to a VRAT to be trained every year: without a VRAT security
  * training from the last year nobody goes on the VRAT access list and an access stops counting.
- * A training recorded in error is withdrawn with a reason and never counted.
+ * A training recorded in error is withdrawn with a reason and never counted. A manager's own record
+ * counts once another manager of the lab confirms it here (#518).
  */
 export function Trainings({ labId }: { labId: string }) {
   const headingId = useId()
@@ -52,7 +53,7 @@ export function Trainings({ labId }: { labId: string }) {
       </Typography>
       <Typography sx={{ mb: 2 }}>
         A VRAT security training counts for a year by the calendar (act 281/2002 Sb., § 14a(6)): trained on 7 December, it counts through 7 December of the next
-        year.
+        year. A training a manager records of themselves counts once another manager of the lab confirms it.
       </Typography>
       <TrainingList labId={labId} />
       <RecordForm labId={labId} />
@@ -60,19 +61,28 @@ export function Trainings({ labId }: { labId: string }) {
   )
 }
 
+type Step = 'withdraw' | 'confirm'
+
 function TrainingList({ labId }: { labId: string }) {
   const list = useTrainings(labId)
-  const { slot: open, openFrom, close, exited } = useDialogSlot<{ training: Training; open: boolean }>()
-  const show = (training: Training) => (event: MouseEvent<HTMLButtonElement>) => openFrom(event.currentTarget, { training, open: true })
+  const { slot: open, openFrom, close, exited } = useDialogSlot<{ training: Training; step: Step; open: boolean }>()
+  const show = (training: Training, step: Step) => (event: MouseEvent<HTMLButtonElement>) => openFrom(event.currentTarget, { training, step, open: true })
   return (
     <>
       <Rows list={list} show={show} />
-      {open && <WithdrawDialog labId={labId} training={open.training} open={open.open} onClose={close} onExited={exited} />}
+      {open && <TrainingDialog labId={labId} training={open.training} step={open.step} open={open.open} onClose={close} onExited={exited} />}
     </>
   )
 }
 
-type RowsProps = { list: ReturnType<typeof useTrainings>; show: (training: Training) => (event: MouseEvent<HTMLButtonElement>) => void }
+type RowsProps = { list: ReturnType<typeof useTrainings>; show: (training: Training, step: Step) => (event: MouseEvent<HTMLButtonElement>) => void }
+
+/** The last day a record counts, why it never counted, or that it waits for a second manager (#518). */
+function countsThrough(t: Training): string {
+  if (t.withdrawn_at !== null) return `withdrawn: ${t.withdraw_reason}`
+  if (t.awaits_confirmation) return `${t.valid_until}, once a second manager confirms it`
+  return t.valid_until
+}
 
 function Rows({ list, show }: RowsProps) {
   if (list.data === undefined) {
@@ -101,13 +111,18 @@ function Rows({ list, show }: RowsProps) {
                 <TableCell sx={{ overflowWrap: 'anywhere' }}>{t.person_name || t.username}</TableCell>
                 <TableCell>{TRAINING_KINDS[t.kind]}</TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>{t.trained_on}</TableCell>
-                <TableCell sx={{ whiteSpace: 'nowrap' }}>{t.withdrawn_at === null ? t.valid_until : `withdrawn: ${t.withdraw_reason}`}</TableCell>
+                <TableCell sx={{ whiteSpace: t.awaits_confirmation ? 'normal' : 'nowrap' }}>{countsThrough(t)}</TableCell>
                 <TableCell sx={{ overflowWrap: 'break-word' }}>
                   {t.topic}, {t.trainer}
                 </TableCell>
                 <TableCell>
+                  {t.may_confirm && (
+                    <Button size="small" aria-label={`Confirm the training of ${t.username} on ${t.trained_on}`} onClick={show(t, 'confirm')}>
+                      Confirm
+                    </Button>
+                  )}
                   {t.withdrawn_at === null && (
-                    <Button size="small" aria-label={`Withdraw the training of ${t.username} on ${t.trained_on}`} onClick={show(t)}>
+                    <Button size="small" aria-label={`Withdraw the training of ${t.username} on ${t.trained_on}`} onClick={show(t, 'withdraw')}>
                       Withdraw
                     </Button>
                   )}
@@ -125,7 +140,7 @@ function Rows({ list, show }: RowsProps) {
 function RecordForm({ labId }: { labId: string }) {
   const record = useRecordTraining(labId)
   const [failure, setFailure] = useState<string>()
-  const [recorded, setRecorded] = useState<string>()
+  const [recorded, setRecorded] = useState<Training>()
   const { register, handleSubmit, formState, reset, setError } = useForm<TrainingInput>({
     resolver: zodResolver(trainingSchema),
     defaultValues: { username: '', kind: 'vrat_security', trained_on: today(), topic: '', trainer: '' },
@@ -137,7 +152,7 @@ function RecordForm({ labId }: { labId: string }) {
     record.mutate(values, {
       onSuccess: (training) => {
         reset()
-        setRecorded(training.username)
+        setRecorded(training)
       },
       onError: (error) => setFailure(recordError(error, setError)),
     })
@@ -159,7 +174,11 @@ function RecordForm({ labId }: { labId: string }) {
           {message}
         </Alert>
       )}
-      {recorded && <output>Recorded a training of {recorded}.</output>}
+      {recorded && (
+        <output>
+          Recorded a training of {recorded.username}.{recorded.awaits_confirmation && ' It counts once another manager of the lab confirms it.'}
+        </output>
+      )}
     </Box>
   )
 }
@@ -189,10 +208,30 @@ function recordError(error: unknown, setError: UseFormSetError<TrainingInput>): 
   return applyServerErrors(error, ['username', 'kind', 'trained_on', 'topic', 'trainer'], setError) ? undefined : errorMessage(error)
 }
 
-/** A refused withdrawal: already withdrawn by someone else, a reason refused on its field, or else the message. */
-function withdrawError(error: unknown, setError: UseFormSetError<LocationGrantInput>): string | undefined {
-  if (isApiError(error, 409) && error.code === 'training_withdrawn') return 'This training was withdrawn already. Reload to see it.'
-  return applyServerErrors(error, ['reason'], setError) ? undefined : errorMessage(error)
+/**
+ * A refused withdrawal or confirmation: changed by someone else since it was read, a reason refused
+ * on its field, the server's own words for a rule it refused by (confirm_own_training, a person who
+ * left the lab), or else the message.
+ */
+function decisionError(error: unknown, setError: UseFormSetError<LocationGrantInput>): string | undefined {
+  const changed = changedMeanwhile(error)
+  if (changed) return changed
+  if (applyServerErrors(error, ['reason'], setError)) return undefined
+  return serverWords(error)
+}
+
+/** A 409: someone withdrew or confirmed the record since the list was read. */
+function changedMeanwhile(error: unknown): string | undefined {
+  if (!isApiError(error, 409)) return undefined
+  if (error.code === 'training_withdrawn') return 'This training was withdrawn already. Reload to see it.'
+  if (error.code === 'nothing_to_confirm') return 'This training waits for no confirmation any more. Reload to see it.'
+  return undefined
+}
+
+/** The server's own words for a rule it refused by (400, 422), else the message for the status. */
+function serverWords(error: unknown): string {
+  const words = isApiError(error, 422) || isApiError(error, 400) ? readProblem(error.body)?.detail : undefined
+  return words ?? errorMessage(error)
 }
 
 type TrainingField = 'username' | 'trained_on' | 'topic' | 'trainer'
@@ -208,10 +247,26 @@ export function trainingFailure(error: unknown): { field: TrainingField; message
 
 const unknownUser = (body: unknown) => readProblem(body)?.errors?.some((e) => e.attr === 'username' && e.code === 'does_not_exist') === true
 
-type DialogProps = { labId: string; training: Training; open: boolean; onClose: () => void; onExited: () => void }
+type DialogProps = { labId: string; training: Training; step: Step; open: boolean; onClose: () => void; onExited: () => void }
 
-function WithdrawDialog({ labId, training, open, onClose, onExited }: DialogProps) {
+const TEXTS = {
+  withdraw: {
+    title: (u: string) => `Withdraw the training of ${u}`,
+    description: 'A training recorded in error never counts. The record stays with the reason.',
+    confirm: 'Withdraw',
+  },
+  confirm: {
+    title: (u: string) => `Confirm the training of ${u}`,
+    description: 'They recorded this training of themselves. From now on it counts, for a year by the calendar.',
+    confirm: 'Confirm',
+  },
+} as const
+
+/** Withdraws a record, or confirms a manager's own record as a second manager (#518), each with a reason the history keeps. */
+function TrainingDialog({ labId, training, step, open, onClose, onExited }: DialogProps) {
   const withdraw = useWithdrawTraining(labId)
+  const confirm = useConfirmTraining(labId)
+  const text = TEXTS[step]
   const formId = useId()
   const [failure, setFailure] = useState<string>()
   const { register, handleSubmit, formState, setError } = useForm<LocationGrantInput>({
@@ -220,22 +275,18 @@ function WithdrawDialog({ labId, training, open, onClose, onExited }: DialogProp
   })
   const onSubmit = handleSubmit(({ reason }) => {
     setFailure(undefined)
-    withdraw.mutate(
-      { trainingId: training.public_id, reason },
-      {
-        onSuccess: onClose,
-        onError: (error) => setFailure(withdrawError(error, setError)),
-      },
-    )
+    const done = { onSuccess: onClose, onError: (error: unknown) => setFailure(decisionError(error, setError)) }
+    if (step === 'confirm') confirm.mutate({ trainingId: training.public_id, reason }, done)
+    else withdraw.mutate({ trainingId: training.public_id, reason }, done)
   })
   return (
     <ConfirmDialog
       open={open}
-      title={`Withdraw the training of ${training.username}`}
-      description="A training recorded in error never counts. The record stays with the reason."
-      confirmLabel="Withdraw"
+      title={text.title(training.username)}
+      description={text.description}
+      confirmLabel={text.confirm}
       form={formId}
-      pending={withdraw.isPending}
+      pending={withdraw.isPending || confirm.isPending}
       error={failure ?? formState.errors.root?.server?.message}
       onClose={onClose}
       onExited={onExited}

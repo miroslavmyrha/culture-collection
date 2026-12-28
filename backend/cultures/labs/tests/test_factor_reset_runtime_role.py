@@ -1,4 +1,5 @@
-"""A second-factor reset through the database as the API meets it: the runtime role (ADR 0005).
+"""A second-factor reset and an enrolment code through the database as the API meets them: the
+runtime role (ADR 0005).
 
 The guard of users_factorreset runs with the rights of whoever writes, so every function it calls
 must be callable by the runtime role; the other tests write as the owner and would not see it.
@@ -13,7 +14,7 @@ from cultures.audit.tests.conftest import TEST_ROLES
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Role
 from cultures.users import factors
-from cultures.users.models import FactorReset
+from cultures.users.models import EnrolmentCode, FactorReset
 
 from .conftest import member_of
 
@@ -39,3 +40,15 @@ def test_the_runtime_role_proposes_and_confirms_a_reset(
     assert confirmed.confirmed_by_id == second.pk
     assert code
     assert FactorReset.objects.filter(pk=reset.pk, confirmed_at__isnull=False).exists()
+
+
+def test_the_runtime_role_issues_an_enrolment_code(lab: Lab, runtime_role: CursorWrapper) -> None:
+    """#518: the code's guard asks users_factorreset_by_superusers as the writer."""
+    manager = member_of(lab, Role.MANAGER, "code-manager")
+    person = member_of(lab, Role.VIEWER, "newcomer")
+    runtime_role.execute("SELECT current_user")
+    assert runtime_role.fetchone() == (TEST_ROLES.runtime,)
+    with audit_context(channel=Channel.API, actor=manager):
+        code = factors.enrolment_code_issue(actor=manager, user=person, lab=lab, reason="New.")
+    assert code
+    assert EnrolmentCode.objects.filter(user=person, issued_by=manager, lab=lab).exists()

@@ -138,6 +138,22 @@ class VratAccessOutputSerializer(serializers.ModelSerializer[VratAccess]):
     # workplace or several: it counts nowhere and its manager enters it again.
     workplace = serializers.UUIDField(source="workplace.public_id", read_only=True, allow_null=True)
     workplace_name = serializers.CharField(source="workplace.name", read_only=True, allow_null=True)
+    # #518: a manager's own entry counts once another manager confirmed it.
+    awaits_confirmation = serializers.BooleanField(
+        read_only=True,
+        help_text="A manager's own entry no second manager confirmed yet: it counts for nothing.",
+    )
+    confirmed_by = serializers.CharField(
+        source="confirmed_by.username", read_only=True, allow_null=True, default=None
+    )
+    may_confirm = serializers.SerializerMethodField(
+        help_text="The caller may confirm this entry: it waits and is not the caller's own. The"
+        " service checks it again."
+    )
+
+    def get_may_confirm(self, entry: VratAccess) -> bool:
+        caller = self.context["request"].user.pk
+        return entry.ended_at is None and entry.awaits_confirmation and entry.user_id != caller
 
     class Meta:
         model = VratAccess
@@ -157,6 +173,10 @@ class VratAccessOutputSerializer(serializers.ModelSerializer[VratAccess]):
             "person_name",
             "granted_by_name",
             "ended_by_name",
+            "awaits_confirmation",
+            "confirmed_by",
+            "confirmed_at",
+            "may_confirm",
         )
         read_only_fields = fields
 
@@ -179,6 +199,10 @@ class VratAccessEndInputSerializer(serializers.Serializer[None]):
     reason = serializers.CharField(help_text=REASON_HELP)
 
 
+class VratAccessConfirmInputSerializer(serializers.Serializer[None]):
+    reason = serializers.CharField(help_text=REASON_HELP)
+
+
 class TrainingOutputSerializer(serializers.ModelSerializer[Training]):
     """A training a person of the lab took (#330): its kind, day, topic and trainer, who recorded
     it, and `valid_until`, the last Czech day it counts (a year by the calendar). Withdrawn when
@@ -187,6 +211,26 @@ class TrainingOutputSerializer(serializers.ModelSerializer[Training]):
     username = serializers.CharField(source="user.username", read_only=True)
     recorded_by = serializers.CharField(source="recorded_by.username", read_only=True)
     valid_until = serializers.SerializerMethodField()
+    # #518: a manager's own record counts once another manager confirmed it.
+    awaits_confirmation = serializers.BooleanField(
+        read_only=True,
+        help_text="A manager's own record no second manager confirmed yet: it counts for nothing.",
+    )
+    confirmed_by = serializers.CharField(
+        source="confirmed_by.username", read_only=True, allow_null=True, default=None
+    )
+    may_confirm = serializers.SerializerMethodField(
+        help_text="The caller may confirm this record: it waits and is not the caller's own. The"
+        " service checks it again."
+    )
+
+    def get_may_confirm(self, training: Training) -> bool:
+        caller = self.context["request"].user.pk
+        return (
+            training.withdrawn_at is None
+            and training.awaits_confirmation
+            and training.user_id != caller
+        )
 
     class Meta:
         model = Training
@@ -205,6 +249,10 @@ class TrainingOutputSerializer(serializers.ModelSerializer[Training]):
             "withdrawn_at",
             "withdrawn_by_name",
             "withdraw_reason",
+            "awaits_confirmation",
+            "confirmed_by",
+            "confirmed_at",
+            "may_confirm",
         )
         read_only_fields = fields
 
@@ -221,4 +269,8 @@ class TrainingInputSerializer(serializers.Serializer[None]):
 
 
 class TrainingWithdrawInputSerializer(serializers.Serializer[None]):
+    reason = serializers.CharField(help_text=REASON_HELP)
+
+
+class TrainingConfirmInputSerializer(serializers.Serializer[None]):
     reason = serializers.CharField(help_text=REASON_HELP)

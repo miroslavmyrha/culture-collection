@@ -1,6 +1,7 @@
 """The first enrolment of a factor takes a manager's one-time code (#176): the password alone
 never gets in. A manager of a lab the person belongs to issues it with a reason (a superuser for
-a person in no lab), valid ENROLMENT_CODE_HOURS, used once; the database holds the same."""
+a person in no lab), valid ENROLMENT_CODE_HOURS, used once; the database holds the same. The
+code of a superuser or of a manager of another lab is for superusers, as their reset (#518)."""
 
 from datetime import timedelta
 from typing import Any
@@ -9,7 +10,7 @@ import pyotp
 import pytest
 import time_machine
 from django.conf import settings
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, transaction
 from django.test import Client
 from django.utils import timezone
 
@@ -21,6 +22,9 @@ from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import make_lab, member_of
 from cultures.users import factors
 from cultures.users.models import EnrolmentCode, LoginFailures, User
+
+from .conftest import make_user
+from .test_factor_reset import STANDINGS, standing, technician
 
 pytestmark = pytest.mark.django_db
 PASSWORD = "correct horse battery"  # noqa: S105 (a test password)
@@ -234,3 +238,58 @@ def test_the_enrolment_code_is_issued_and_used_in_the_trail(
         assert factors.enrolment_code_use(user=newcomer, code=code)
     used = AuditEvent.objects.get(event_type="enrolment_code_used")
     assert used.changes == {"enrolment_code": [entry.pk, None]}
+
+
+# #518: a code for a superuser or for a manager of another lab is for superusers.
+
+CODE_INSERT = (
+    "INSERT INTO users_enrolmentcode (user_id, lab_id, issued_by_id, reason, code_hash,"
+    " created_at, expires_at) VALUES (%s, %s, %s, 'x', 'x', now(), now() + interval '1 day')"
+)
+
+
+@pytest.mark.rule("R-ACCESS-05")
+@pytest.mark.parametrize("name", sorted(STANDINGS))
+def test_the_table_takes_a_managers_code_exactly_when_the_service_does(
+    lab: Lab, manager: User, name: str
+) -> None:
+    """ADR 0010 parity: for each standing of the person, a manager's code in the lab is refused
+    by the service and by the table alike, and exactly for the standings of a reset by
+    superusers."""
+    by_service, by_table = technician(lab, "by-service"), technician(lab, "by-table")
+    standing(by_service, name, lab)
+    standing(by_table, name, lab)
+    try:
+        with audit_context(channel=Channel.API, actor=manager):
+            factors.enrolment_code_issue(actor=manager, user=by_service, lab=lab, reason="New.")
+        python = True
+    except factors.CodeBySuperusers:
+        python = False
+    try:
+        with connection.cursor() as cursor, transaction.atomic():
+            cursor.execute(CODE_INSERT, [by_table.pk, lab.pk, manager.pk])
+        table = True
+    except DatabaseError as error:
+        assert "of a superuser or of a manager of another lab" in str(error)
+        table = False
+    assert python == table == (not STANDINGS[name])
+
+
+@pytest.mark.rule("R-ACCESS-05")
+def test_managers_get_the_reason_and_superusers_hand_over_the_code(lab: Lab, manager: User) -> None:
+    person = technician(lab, "person")
+    standing(person, "manager of another lab", lab)
+    refused = issue(manager, person, lab)
+    assert_problem(refused, 422, "code_by_superusers")
+    assert refused.json()["detail"] == factors.CodeBySuperusers.default_detail
+    assert not EnrolmentCode.objects.exists()
+    # Two different superusers, through the reset that names no lab, hand a code over.
+    one = make_user("one", is_staff=True, is_superuser=True)
+    two = make_user("two", is_staff=True, is_superuser=True)
+    with audit_context(channel=Channel.WEB, actor=one):
+        reset = factors.factor_reset_propose(actor=one, user=person, lab=None, reason="New.")
+    with audit_context(channel=Channel.WEB, actor=two):
+        _, code = factors.factor_reset_confirm(actor=two, reset=reset, reason="Checked.")
+    assert code
+    stored = EnrolmentCode.objects.get(user=person)
+    assert (stored.lab, stored.issued_by) == (None, two)

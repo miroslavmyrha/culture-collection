@@ -90,7 +90,7 @@ from cultures.labs.models import (
     VratAccess,
 )
 from cultures.labs.permissions import Perm, Role, role_has
-from cultures.labs.selectors import czech_day, training_valid_until
+from cultures.labs.selectors import COUNTED_TRAINING, czech_day, training_valid_until
 from cultures.lineage.models import (
     HELD,
     PASSING,
@@ -1347,10 +1347,10 @@ def _vrat_access_to_renew(access: Access, today: date) -> list[tuple[Item, int]]
         return []
     latest = Subquery(
         Training.objects.filter(
+            COUNTED_TRAINING,
             lab_id=OuterRef("lab_id"),
             user_id=OuterRef("user_id"),
             kind=TrainingKind.VRAT_SECURITY,
-            withdrawn_at__isnull=True,
             trained_on__lte=today,
         )
         .order_by("-trained_on")
@@ -1377,14 +1377,17 @@ def _vrat_access_to_renew(access: Access, today: date) -> list[tuple[Item, int]]
 
 
 def _vrat_renewal(entry: VratAccess, today: date) -> Item | None:
-    """What Home says of one open entry: its access stopped (no workplace, or the latest training
-    ran out or none was recorded: waiting since the day after its year, or since the entry), its
-    training runs out within VRAT_TRAINING_WARN_DAYS (due its last day), or nothing."""
+    """What Home says of one open entry: its access stopped (no workplace, a manager's own entry
+    no second manager confirmed yet, or the latest training ran out or none was recorded: waiting
+    since the day after its year, or since the entry), its training runs out within
+    VRAT_TRAINING_WARN_DAYS (due its last day), or nothing."""
     person = entry.person_name or entry.user.username
     put_on = czech_day(entry.created_at)
     if entry.workplace is None:
         return _vrat_stopped(entry, f"{person} (no workplace)", NO_WORKPLACE, put_on)
     subject = f"{person} ({entry.workplace.name})"
+    if entry.awaits_confirmation:
+        return _vrat_stopped(entry, subject, NOT_CONFIRMED, put_on)
     trained_on: date | None = getattr(entry, "trained_on", None)
     if trained_on is None:
         return _vrat_stopped(entry, subject, NO_TRAINING, put_on)
@@ -1413,6 +1416,9 @@ NO_WORKPLACE = (
 NO_TRAINING = (
     "No VRAT security training from the last year: the access counts for nothing until a"
     " training is recorded"
+)
+NOT_CONFIRMED = (
+    "A manager's own entry: it counts for nothing until another manager of the lab confirms it"
 )
 
 
@@ -1605,10 +1611,10 @@ def _handlers(lab_ids: frozenset[int], today: date, spec: HandlerTraining) -> Qu
     they joined. One query."""
     latest = Subquery(
         Training.objects.filter(
+            COUNTED_TRAINING,
             lab_id=OuterRef("lab_id"),
             user_id=OuterRef("user_id"),
             kind=spec.kind,
-            withdrawn_at__isnull=True,
             trained_on__lte=today,
         )
         .order_by("-trained_on")

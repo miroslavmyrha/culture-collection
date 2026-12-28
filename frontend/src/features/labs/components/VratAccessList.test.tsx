@@ -10,6 +10,7 @@ import { VratAccessList } from './VratAccessList'
 const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const LIST = '/api/v1/labs/{lab_public_id}/vrat-access/'
 const END = '/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/end/'
+const CONFIRM = '/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/confirm/'
 const WORKPLACES = '/api/v1/labs/{lab_public_id}/storage-units/workplaces/'
 const MAIN = { public_id: '00000000-0000-4000-8000-0000000000a1', name: 'Main workplace', location: 'Room 1' }
 
@@ -218,5 +219,80 @@ describe('the VRAT access list on the lab page (act 281/2002 Sb., § 14a(4))', (
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'r')
     await user.click(within(dialog).getByRole('button', { name: 'End access' }))
     expect(await within(dialog).findByText('This entry has ended already. Reload to see it.')).toBeInTheDocument()
+  })
+})
+
+// #518: a manager's own entry counts once another manager of the lab confirms it.
+describe("a manager's own entry on the VRAT access list", () => {
+  const own = makeVratAccess({ username: 'carol', granted_by: 'carol', awaits_confirmation: true, may_confirm: true })
+
+  it('shows it waiting, and a second manager confirms it with a reason', async () => {
+    mockApi('get', LIST, [own])
+    const calls = mockApi('post', CONFIRM, { ...own, awaits_confirmation: false, may_confirm: false, confirmed_by: 'dave' })
+    const { user } = await render()
+    await screen.findByRole('table', { name: 'People with VRAT access' })
+    expect(rowsOf('People with VRAT access')).toEqual([
+      ['Main workplace', 'carol', '', expect.stringMatching(/waits for a second manager$/), 'carol', own.reason, 'ConfirmEnd access'],
+    ])
+    await user.click(screen.getByRole('button', { name: 'Confirm VRAT access of carol' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm VRAT access of carol' })
+    expect(dialog).toHaveAccessibleDescription(/From now on the entry counts/)
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    expect(calls).toHaveLength(0)
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), ' checked the training record ')
+    mockApi('get', LIST, [{ ...own, awaits_confirmation: false, may_confirm: false, confirmed_by: 'dave' }])
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(calls[0]?.body).toEqual({ reason: 'checked the training record' })
+    expect(calls[0]?.url.pathname).toBe(`/api/v1/labs/${LAB_ID}/vrat-access/${own.public_id}/confirm/`)
+    await waitFor(() => expect(screen.queryByText('waits for a second manager')).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Confirm VRAT access of carol' })).not.toBeInTheDocument()
+  })
+
+  it('offers no confirmation to the manager whose entry it is', async () => {
+    mockApi('get', LIST, [{ ...own, may_confirm: false }])
+    await render()
+    expect(await screen.findByText('waits for a second manager')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm VRAT access of carol' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'End VRAT access of carol' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [422, problem(422, { code: 'confirm_own_entry', detail: 'Another manager of the lab confirms your own entry on the VRAT access list.' })],
+    [422, problem(422, { code: 'training_required', detail: 'This member holds no VRAT security training of the lab from the last year.' })],
+  ])('shows the words of the server when it refuses (%s)', async (status, body) => {
+    allowConsole(/API error 422/)
+    mockApi('get', LIST, [own])
+    mockApiError('post', CONFIRM, status, body)
+    const { user } = await render()
+    await user.click(await screen.findByRole('button', { name: 'Confirm VRAT access of carol' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm VRAT access of carol' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'r')
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    expect(await within(dialog).findByText(String(body.detail))).toBeInTheDocument()
+  })
+
+  it('says inside the dialog when it needs no confirmation any more', async () => {
+    allowConsole(/API error 409/)
+    mockApi('get', LIST, [own])
+    mockApiError('post', CONFIRM, 409, problem(409, { code: 'nothing_to_confirm' }))
+    const { user } = await render()
+    await user.click(await screen.findByRole('button', { name: 'Confirm VRAT access of carol' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm VRAT access of carol' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'r')
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    expect(await within(dialog).findByText('This entry waits for no confirmation any more. Reload to see it.')).toBeInTheDocument()
+  })
+
+  it('says after putting oneself on the list that another manager confirms it', async () => {
+    mockApi('get', LIST, [])
+    mockApi('post', LIST, { ...own, may_confirm: false })
+    const { user } = await render()
+    const form = await screen.findByRole('form', { name: 'Put a member on the VRAT access list' })
+    await user.type(within(form).getByRole('textbox', { name: 'Username' }), 'carol')
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Workplace' }), 'Main workplace')
+    await user.type(within(form).getByRole('textbox', { name: 'Reason' }), 'r')
+    await user.click(within(form).getByRole('button', { name: 'Put on the list' }))
+    expect(await within(form).findByText('Put carol on the VRAT access list. It counts once another manager of the lab confirms it.')).toBeInTheDocument()
   })
 })

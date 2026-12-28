@@ -166,7 +166,8 @@ def train(
 ) -> Training:
     """A training of `user` in `lab` on `day` (30 days before today, the Czech day, when None:
     a test of a recent past day still finds it), written directly: a test that is not about
-    trainings gets a person who holds one (#330)."""
+    trainings gets a person who holds one (#330). Recorded by the test's training officer unless
+    `recorded_by` is given: a record of one's own waits for a second manager (#518)."""
     return Training.objects.create(
         lab=lab,
         user=user,
@@ -174,8 +175,18 @@ def train(
         trained_on=day or permit_today() - timedelta(days=30),
         topic=TRAINING_TOPICS.get(kind, "Other training (test)"),
         trainer="Test trainer",
-        recorded_by=recorded_by or user,
+        recorded_by=recorded_by or officer(),
     )
+
+
+OFFICER = "training-officer"
+
+
+def officer() -> User:
+    """Who records the trainings and VRAT access entries the helpers write (#518): a person in no
+    lab, so a helper's row is never one of a manager's own, which waits for a second manager."""
+    found = User.objects.filter(username=OFFICER).first()
+    return found or make_user(OFFICER, first_name="Test", last_name="Officer")
 
 
 TRAINING_TOPICS: dict[str, str] = {
@@ -213,7 +224,7 @@ def give_vrat_access(
 ) -> VratAccess:
     """`user` on the VRAT access list of `place` (the lab's test workplace when None) with a
     training of today, written directly: a test that handles a VRAT but is not about the list
-    (#329, #330)."""
+    (#329, #330). Put on by the test's training officer unless `granted_by` is given (#518)."""
     workplace = place or Workplace.objects.get(lab=lab, name=WORKPLACE)
     if trained:
         train(lab, user)
@@ -228,7 +239,7 @@ def give_vrat_access(
             lab=lab,
             workplace=workplace,
             user=user,
-            granted_by=granted_by or user,
+            granted_by=granted_by or officer(),
             reason="handles the VRAT strains (test)",
         )
 

@@ -2,7 +2,9 @@
 0010, #420): by lineage.services.destructions and by the guards of lineage 0030. Every case each
 side tells apart is asked of both: the vials' places against the lists the witness is on, for
 every restriction kind and none, and every method against every permit a record could name in
-each set of permits. A change to one side alone fails here."""
+each set of permits. A change to one side alone fails here. Since #518 a manager's own entry on
+a list and a manager's own training count only once a second manager confirmed them, on both
+sides too."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -10,14 +12,16 @@ from typing import Any
 
 import pytest
 from django.db import IntegrityError, InternalError
+from django.utils import timezone
 
+from cultures.audit.tests.conftest import TEST_ROLES
 from cultures.biosafety.models import AuthorisationKind, DestructionMethod, LabAuthorisation
 from cultures.core.exceptions import DomainError
 from cultures.deposits.tests.support import as_actor
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab, Membership, Workplace
+from cultures.labs.models import Lab, Membership, Training, VratAccess, Workplace
 from cultures.labs.permissions import Role
-from cultures.labs.tests.conftest import WORKPLACE, give_vrat_access, member_of
+from cultures.labs.tests.conftest import WORKPLACE, give_vrat_access, member_of, train
 from cultures.lineage import services
 from cultures.lineage.models import DestructionVial, Passage, Vial
 from cultures.lineage.services.destructions import (
@@ -33,7 +37,13 @@ from cultures.strains.tests.conftest import make_permit
 from cultures.users.models import User
 
 from .support import MakeBatch, mark_to_destroy, new_destruction, vials_of
-from .test_destruction_guards import CASES, raw_record, restrict_case, rolled_back
+from .test_destruction_guards import (
+    CASES,
+    deferred_again,
+    raw_record,
+    restrict_case,
+    rolled_back,
+)
 
 pytestmark = pytest.mark.django_db
 DB_ERRORS = (IntegrityError, InternalError)
@@ -148,6 +158,107 @@ def test_the_tables_take_a_witness_exactly_when_the_service_does(
     except DB_ERRORS:
         tables_refused = True
     assert tables_refused == python_refused, (case, vials, lists)
+
+
+# #518: the witness's own rows. A standing names which of its rows the witness made for
+# themselves: an entry on the main or the second workplace's list, the VRAT security training,
+# and whether a second manager confirmed them. Every other row is the test's officer's.
+STANDINGS: dict[str, tuple[str, ...]] = {
+    "listed and trained by another person": (),
+    "own entries, waiting": ("main entry", "second entry"),
+    "own entries, confirmed": ("main entry", "second entry", "confirmed"),
+    "own entry on the second list, waiting": ("second entry",),
+    "own training, waiting": ("training",),
+    "own training, confirmed": ("training", "confirmed"),
+}
+STANDING_VIALS: dict[str, tuple[str, ...]] = {
+    "in a unit of no workplace": ("unplaced",),
+    "in both workplaces": ("main", "second"),
+}
+
+
+def _standing_witness(lab: Lab, manager: User, standing: str) -> User:
+    """A manager of the lab on both of its lists with a VRAT security training, its own rows as
+    the standing says, confirmed by `manager` when it says so."""
+    own = STANDINGS[standing]
+    person = member_of(lab, Role.MANAGER, "witness", vrat_access=False)
+    training = train(lab, person, recorded_by=person if "training" in own else None)
+    entries = [
+        give_vrat_access(
+            lab,
+            person,
+            Workplace.objects.get(lab=lab, name=name),
+            granted_by=person if f"{key} entry" in own else None,
+            trained=False,
+        )
+        for key, name in (("main", WORKPLACE), ("second", "Second workplace"))
+    ]
+    if "confirmed" in own:
+        now = timezone.now()
+        if "training" in own:
+            Training.objects.filter(pk=training.pk).update(confirmed_by=manager, confirmed_at=now)
+        for entry in entries:
+            if entry.granted_by_id == person.pk:
+                VratAccess.objects.filter(pk=entry.pk).update(
+                    confirmed_by=manager, confirmed_at=now
+                )
+    return person
+
+
+@pytest.mark.rule("R-END-07")
+@pytest.mark.parametrize("vials", sorted(STANDING_VIALS))
+@pytest.mark.parametrize("standing", sorted(STANDINGS))
+def test_the_tables_count_an_own_entry_and_an_own_training_as_the_service_does(
+    *,
+    standing: str,
+    vials: str,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    make_unit: MakeUnit,
+    tree: Tree,
+    lab: Lab,
+    curator: User,
+    manager: User,
+    technician: User,
+    request: pytest.FixtureRequest,
+) -> None:
+    """A VRAT record and its vials past the service against `_check_rules`: the record's guard
+    reads the witness's floor (some list of the lab and the training), the vial's guard the list
+    of each vial's workplace. Both sides run as the runtime role, the role of the API (ADR
+    0005): a guard runs with the rights of whoever writes."""
+    boxes = _boxes(lab, curator, make_unit, tree)
+    placed: list[Vial] = []
+    for key in STANDING_VIALS[vials]:
+        placed += vials_of(make_batch(passage0, vial_count=1, box=boxes[key]))
+    placed = mark_to_destroy(technician, placed)
+    restrict_case(strain, curator, manager, "active cz_vrat")
+    witness = _standing_witness(lab, manager, standing)
+    roles = request.getfixturevalue("database_roles")
+    roles.execute(f"SET LOCAL ROLE {TEST_ROLES.runtime}")
+    deferred_again()  # the roles fixture made the checks immediate to change the owners
+    required = services.required_for(strain)
+    try:
+        _check_rules(required, new_destruction(placed, witness=witness), technician, lab)
+        python_refused = False
+    except DomainError:
+        python_refused = True
+    fields = _record_fields(required, None, witness)
+
+    def write() -> None:
+        made = raw_record(strain, technician, **fields)
+        for vial in placed:
+            DestructionVial.objects.create(lab_id=lab.pk, record=made, vial=vial)
+
+    try:
+        rolled_back(write)
+        tables_refused = False
+    except DB_ERRORS:
+        tables_refused = True
+    assert tables_refused == python_refused, (standing, vials)
+    waiting = standing in {"own entries, waiting", "own training, waiting"}
+    second_waits = standing == "own entry on the second list, waiting"
+    assert python_refused is (waiting or (second_waits and vials == "in both workplaces"))
 
 
 # The permit: a day before the test labs' own permit (2020 to 2099), so that one is always a later

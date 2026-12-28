@@ -92,12 +92,16 @@ SHOWN: dict[str, Shown] = {
     ),
     # The VRAT access list is kept to the managers too (labs.VratAccessViewSet).
     "vrat_access_granted": Shown(Perm.MANAGE_MEMBERS, "put a member on the VRAT access list", LAB),
+    "vrat_access_confirmed": Shown(
+        Perm.MANAGE_MEMBERS, "confirmed a manager's own entry on the VRAT access list", LAB
+    ),
     "vrat_access_placed": Shown(
         Perm.MANAGE_MEMBERS, "placed a member on a workplace's VRAT access list", LAB
     ),
     "vrat_access_ended": Shown(Perm.MANAGE_MEMBERS, "took a member off the VRAT access list", LAB),
     # #330: the trainings are kept by the managers too (labs.TrainingViewSet).
     "training_recorded": Shown(Perm.MANAGE_MEMBERS, "recorded a training", LAB),
+    "training_confirmed": Shown(Perm.MANAGE_MEMBERS, "confirmed a manager's own training", LAB),
     "training_withdrawn": Shown(Perm.MANAGE_MEMBERS, "withdrew a training", LAB),
     # Lab permits are recorded by staff; a manager answers for them.
     "lab_authorisation_added": Shown(Perm.APPROVE_REGULATED, "recorded a lab permit", LAB),

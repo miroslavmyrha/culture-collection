@@ -124,15 +124,21 @@ function Rows({ list, workplace }: { list: ReturnType<typeof useVratAccess>; wor
   )
 }
 
-/** How many people have access now, and whether anybody was ever on the list. */
+/** How many people have access now, and whether anybody was ever on the list. An entry that waits for a second manager (#518) gives no access yet. */
 function Summary({ entries }: { entries: VratAccess[] }) {
-  const open = entries.filter((e) => e.ended_at === null).length
+  const open = entries.filter((e) => e.ended_at === null && !e.awaits_confirmation).length
   return (
     <Typography sx={{ mb: 2 }}>
       {open === 0 ? 'Nobody has access now.' : `${open} ${open === 1 ? 'person has' : 'people have'} access now.`}{' '}
       {entries.length === 0 ? 'Nobody was ever on the list.' : 'Entries that ended stay on the list with their end.'}
     </Typography>
   )
+}
+
+/** When the entry ended, or whether it gives access now: a manager's own entry waits for a second manager first (#518). */
+function Until({ entry }: { entry: VratAccess }) {
+  if (entry.ended_at !== null) return <time dateTime={entry.ended_at}>{moment(entry.ended_at)}</time>
+  return <>{entry.awaits_confirmation ? 'waits for a second manager' : 'has access'}</>
 }
 
 /** One entry: the person, from and until, who put them on and took them off, and why. */
@@ -152,7 +158,7 @@ function AccessRow({ entry }: { entry: VratAccess }) {
         <time dateTime={entry.granted_at}>{moment(entry.granted_at)}</time>
       </TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-        {entry.ended_at === null ? 'has access' : <time dateTime={entry.ended_at}>{moment(entry.ended_at)}</time>}
+        <Until entry={entry} />
       </TableCell>
       <TableCell sx={{ overflowWrap: 'break-word' }}>
         {grantedBy(entry)}: {entry.reason}

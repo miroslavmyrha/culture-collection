@@ -2804,6 +2804,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/labs/{lab_public_id}/trainings/{public_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_trainings_confirm_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labs/{lab_public_id}/trainings/{public_id}/withdraw/": {
         parameters: {
             query?: never;
@@ -3026,6 +3042,22 @@ export interface paths {
         get: operations["labs_vrat_access_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/confirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["labs_vrat_access_confirm_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6604,6 +6636,10 @@ export interface components {
             secret: string;
             uri: string;
         };
+        TrainingConfirmInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         TrainingInputRequest: {
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             username: string;
@@ -6646,6 +6682,13 @@ export interface components {
             readonly withdrawn_at: string | null;
             readonly withdrawn_by_name: string;
             readonly withdraw_reason: string;
+            /** @description A manager's own record no second manager confirmed yet: it counts for nothing. */
+            readonly awaits_confirmation: boolean;
+            readonly confirmed_by: string | null;
+            /** Format: date-time */
+            readonly confirmed_at: string | null;
+            /** @description The caller may confirm this record: it waits and is not the caller's own. The service checks it again. */
+            readonly may_confirm: boolean;
         };
         TrainingWithdrawInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
@@ -6848,6 +6891,10 @@ export interface components {
          * @enum {string}
          */
         VialStatusInputStatusEnum: "available" | "consumed" | "quarantined" | "to_destroy" | "lost" | "entered_in_error";
+        VratAccessConfirmInputRequest: {
+            /** @description Why, in a sentence. Stored for good: name no person. */
+            reason: string;
+        };
         VratAccessEndInputRequest: {
             /** @description Why, in a sentence. Stored for good: name no person. */
             reason: string;
@@ -6886,6 +6933,13 @@ export interface components {
             readonly person_name: string;
             readonly granted_by_name: string;
             readonly ended_by_name: string;
+            /** @description A manager's own entry no second manager confirmed yet: it counts for nothing. */
+            readonly awaits_confirmation: boolean;
+            readonly confirmed_by: string | null;
+            /** Format: date-time */
+            readonly confirmed_at: string | null;
+            /** @description The caller may confirm this entry: it waits and is not the caller's own. The service checks it again. */
+            readonly may_confirm: boolean;
         };
         WaitingGroup: {
             kind: components["schemas"]["WaitingGroupKindEnum"];
@@ -20088,6 +20142,91 @@ export interface operations {
             };
         };
     };
+    labs_trainings_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingConfirmInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingOutput"];
+                };
+            };
+            /** @description The person is no active member of the lab any more (invalid_user) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description training_withdrawn: withdrawn already, or nothing_to_confirm: a record of another person or one confirmed already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A reason is required (reason_required), or the record is the caller's own (confirm_own_training) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     labs_trainings_withdraw_create: {
         parameters: {
             query?: never;
@@ -20995,6 +21134,90 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    labs_vrat_access_confirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_public_id: string;
+                public_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VratAccessConfirmInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VratAccessOutput"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description vrat_access_ended: ended already, or nothing_to_confirm: an entry for another person or one confirmed already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A reason is required (reason_required), the entry is the caller's own (confirm_own_entry), or its holder has no VRAT security training from the last year (training_required) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

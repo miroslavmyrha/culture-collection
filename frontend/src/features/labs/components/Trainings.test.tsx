@@ -13,6 +13,7 @@ import { ApiError } from '@/lib/api'
 const LAB_ID = '00000000-0000-4000-8000-00000000000a'
 const LIST = '/api/v1/labs/{lab_public_id}/trainings/'
 const WITHDRAW = '/api/v1/labs/{lab_public_id}/trainings/{public_id}/withdraw/'
+const CONFIRM = '/api/v1/labs/{lab_public_id}/trainings/{public_id}/confirm/'
 
 const eve = makeTraining({
   username: 'eve',
@@ -157,5 +158,71 @@ describe('trainingFailure', () => {
   it('leaves other answers to the form', () => {
     expect(trainingFailure(new ApiError(400, problem(400, { code: 'invalid' })))).toBeUndefined()
     expect(trainingFailure(new Error('network'))).toBeUndefined()
+  })
+})
+
+// #518: a manager's own training counts once another manager of the lab confirms it.
+describe("a manager's own training", () => {
+  const own = makeTraining({
+    username: 'carol',
+    person_name: 'Carol Example',
+    trained_on: '2026-12-07',
+    valid_until: '2027-12-07',
+    recorded_by: 'carol',
+    awaits_confirmation: true,
+    may_confirm: true,
+  })
+
+  it('shows it waiting, and a second manager confirms it with a reason', async () => {
+    mockApi('get', LIST, [own])
+    const calls = mockApi('post', CONFIRM, { ...own, awaits_confirmation: false, may_confirm: false, confirmed_by: 'dave' })
+    const { user } = await render()
+    await screen.findByRole('table', { name: "Trainings of the lab's people" })
+    expect(rows()[0]?.[3]).toBe('2027-12-07, once a second manager confirms it')
+    expect(rows()[0]?.[5]).toBe('ConfirmWithdraw')
+    await user.click(screen.getByRole('button', { name: 'Confirm the training of carol on 2026-12-07' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm the training of carol' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), ' saw the certificate ')
+    mockApi('get', LIST, [{ ...own, awaits_confirmation: false, may_confirm: false, confirmed_by: 'dave' }])
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(calls[0]?.body).toEqual({ reason: 'saw the certificate' })
+    expect(calls[0]?.url.pathname).toBe(`/api/v1/labs/${LAB_ID}/trainings/${own.public_id}/confirm/`)
+    await waitFor(() => expect(rows()[0]?.[3]).toBe('2027-12-07'))
+  })
+
+  it('offers no confirmation to the manager whose training it is', async () => {
+    mockApi('get', LIST, [{ ...own, may_confirm: false }])
+    await render()
+    await screen.findByRole('table', { name: "Trainings of the lab's people" })
+    expect(rows()[0]?.[3]).toBe('2027-12-07, once a second manager confirms it')
+    expect(screen.queryByRole('button', { name: 'Confirm the training of carol on 2026-12-07' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [422, problem(422, { code: 'confirm_own_training', detail: 'Another manager of the lab confirms your own training.' })],
+    [400, problem(400, { code: 'invalid_user', detail: 'The person is no active member of this lab any more.' })],
+  ])('shows the words of the server when it refuses (%s)', async (status, body) => {
+    allowConsole(/API error/)
+    mockApi('get', LIST, [own])
+    mockApiError('post', CONFIRM, status, body)
+    const { user } = await render()
+    await user.click(await screen.findByRole('button', { name: 'Confirm the training of carol on 2026-12-07' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm the training of carol' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'r')
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }))
+    expect(await within(dialog).findByText(String(body.detail))).toBeInTheDocument()
+  })
+
+  it('says after recording one of oneself that another manager confirms it', async () => {
+    mockApi('get', LIST, [])
+    mockApi('post', LIST, { ...own, may_confirm: false })
+    const { user } = await render()
+    const form = await screen.findByRole('form', { name: 'Record a training' })
+    await user.type(within(form).getByRole('textbox', { name: 'Username' }), 'carol')
+    await user.type(within(form).getByRole('textbox', { name: 'Topic' }), 'Security drill')
+    await user.type(within(form).getByRole('textbox', { name: 'Trainer' }), 'Jana')
+    await user.click(within(form).getByRole('button', { name: 'Record the training' }))
+    expect(await within(form).findByText('Recorded a training of carol. It counts once another manager of the lab confirms it.')).toBeInTheDocument()
   })
 })

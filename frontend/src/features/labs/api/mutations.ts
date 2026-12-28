@@ -119,6 +119,24 @@ export function useGrantVratAccess(labId: string) {
   })
 }
 
+/** A second manager confirms a manager's own entry (#518): from now on it counts. */
+export function useConfirmVratAccess(labId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ entryId, reason }: { entryId: string; reason: string }) => {
+      await ensureCsrf()
+      return unwrap(
+        api.POST('/api/v1/labs/{lab_public_id}/vrat-access/{public_id}/confirm/', {
+          params: { path: { lab_public_id: labId, public_id: entryId } },
+          body: { reason },
+        }),
+      )
+    },
+    meta: { handlesError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: labKeys.vratAccess(labId) }),
+  })
+}
+
 export function useEndVratAccess(labId: string) {
   const qc = useQueryClient()
   return useMutation({
@@ -142,6 +160,24 @@ export function useRecordTraining(labId: string) {
     mutationFn: async (body: TrainingBody) => {
       await ensureCsrf()
       return unwrap(api.POST('/api/v1/labs/{lab_public_id}/trainings/', { params: { path: { lab_public_id: labId } }, body }))
+    },
+    meta: { handlesError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: labKeys.trainings(labId) }),
+  })
+}
+
+/** A second manager confirms a training a manager recorded of themselves (#518): from now on it counts. */
+export function useConfirmTraining(labId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ trainingId, reason }: { trainingId: string; reason: string }) => {
+      await ensureCsrf()
+      return unwrap(
+        api.POST('/api/v1/labs/{lab_public_id}/trainings/{public_id}/confirm/', {
+          params: { path: { lab_public_id: labId, public_id: trainingId } },
+          body: { reason },
+        }),
+      )
     },
     meta: { handlesError: true },
     onSuccess: () => qc.invalidateQueries({ queryKey: labKeys.trainings(labId) }),

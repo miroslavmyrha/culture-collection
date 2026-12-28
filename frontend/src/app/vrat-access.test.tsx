@@ -86,6 +86,22 @@ describe('the printable VRAT access list', () => {
     print.mockRestore()
   })
 
+  // #518: a manager's own entry gives no access before a second manager confirms it.
+  it("marks a manager's own entry that waits for a second manager and counts only who has access", async () => {
+    signedIn('manager')
+    const waiting = makeVratAccess({ username: 'carol', granted_by: 'carol', granted_at: '2026-06-01T08:00:00Z', awaits_confirmation: true })
+    mockApi('get', VRAT, [alice, waiting])
+    mockApi('get', PERMITS, [])
+    renderApp({ path: `/labs/${LAB_ID}/vrat-access` })
+    const table = await screen.findByRole('table', { name: 'VRAT access list' })
+    const until = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[3]?.textContent)
+    expect(until).toEqual(['has access', 'waits for a second manager'])
+    expect(screen.getByText(/^1 person has access now\./)).toBeInTheDocument()
+  })
+
   it('prints the list of one workplace (#329)', async () => {
     signedIn('manager')
     const elsewhere = makeVratAccess({

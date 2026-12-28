@@ -151,6 +151,8 @@ REASON = "development data"
 LAB_ROLES = (Role.MANAGER, Role.CURATOR, Role.TECHNICIAN, Role.VIEWER)
 ADMIN, TWO_LABS, NO_LAB, INACTIVE = "dev-admin", "dev-two-labs", "dev-no-lab", "dev-inactive"
 # A second manager of REG: confirms the location grant reg-manager proposed for themselves (#267).
+# It also confirms the managers' own trainings and VRAT access entries (#518), as a manager of
+# their lab for that moment when it is not one (labs.seeding).
 DEPUTY = "reg-deputy"
 # (username, lab code, role)
 EXTRA_MEMBERS = (
@@ -253,6 +255,7 @@ class Command(BaseCommand):
         if not password.strip():
             raise CommandError("Give the password in DEV_PASSWORD (or --password).")
         data = load()
+        self.password = password
         with audit_context(
             channel=Channel.COMMAND, actor_kind=ActorKind.SYSTEM, actor_label=LABEL, reason=REASON
         ):
@@ -446,6 +449,11 @@ class Command(BaseCommand):
                 )
         return lab
 
+    def _deputy(self) -> User:
+        """reg-deputy, who confirms a manager's own records (#518)."""
+        found = User.objects.filter(username=DEPUTY).first()
+        return found or seed_users.user(DEPUTY, self.password)
+
     def _gmo_training(self, lab: Lab) -> None:
         """#354: the manager, curator and technician of a lab with a GMO authorisation hold a GMO
         training that counts today, so they may move its GMO and write its diary."""
@@ -457,6 +465,7 @@ class Command(BaseCommand):
                 by=manager,
                 topic="Contained use of GMOs and the operating rules (invented example)",
                 trainer="Expert adviser of the institute (invented example)",
+                confirmed_by=self._deputy(),
             )
 
     def _rat_trainings(self, lab_by_code: dict[str, Lab]) -> None:
@@ -482,6 +491,7 @@ class Command(BaseCommand):
                     by=manager,
                     topic="Securing risky agents against misuse, theft and loss (invented example)",
                     trainer="Safety officer of the institute (invented example)",
+                    confirmed_by=self._deputy(),
                 )
 
     def _vrat_access(self, lab: Lab) -> None:
@@ -497,6 +507,7 @@ class Command(BaseCommand):
                 by=manager,
                 topic="Handling VRAT in the lab (invented example)",
                 trainer="Safety officer of the institute (invented example)",
+                confirmed_by=self._deputy(),
             )
             for place in Workplace.objects.filter(lab=lab).order_by("pk"):
                 seed_labs.vrat_access(
@@ -505,6 +516,7 @@ class Command(BaseCommand):
                     place,
                     by=manager,
                     reason="Works with the lab's VRAT (invented example).",
+                    confirmed_by=self._deputy(),
                 )
 
     def _second_factors(self, lab_by_code: dict[str, Lab]) -> None:

@@ -17,7 +17,7 @@ from cultures.audit.context import audit_context
 from cultures.audit.models import Channel
 from cultures.biosafety.models import AuthorisationKind, DestructionMethod, RestrictionKind
 from cultures.labs.access import access_for
-from cultures.labs.models import Lab
+from cultures.labs.models import Lab, VratAccess, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import give_vrat_access, member_of
 from cultures.lineage import services
@@ -185,6 +185,42 @@ def test_the_table_reads_the_workplace_of_each_vial_at_the_confirmation(
         target = boxes["second"]
     _moved(vials, technician, target)
     assert _agree(made, manager) is (to == "the same workplace")
+
+
+@pytest.mark.rule("R-END-05", "R-END-07")
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_the_table_counts_an_own_entry_of_the_new_workplace_as_the_service_does(
+    *,
+    confirmed: bool,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    make_unit: MakeUnit,
+    tree: Tree,
+    lab: Lab,
+    curator: User,
+    manager: User,
+    technician: User,
+) -> None:
+    """#518: the witness, a manager, is on the main workplace's list by another person's entry
+    and on the second's by their own, confirmed by a second manager or not; the vials move from
+    the main workplace to the second before the confirmation."""
+    boxes = _boxes(lab, curator, make_unit, tree)
+    vials = mark_to_destroy(
+        technician, vials_of(make_batch(passage0, vial_count=1, box=boxes["main"]))
+    )
+    restrict(strain, curator, "cz_vrat")
+    witness = member_of(lab, Role.MANAGER, "own-second-list", vrat_access=False)
+    give_vrat_access(lab, witness)
+    second = Workplace.objects.get(lab=lab, name="Second workplace")
+    own = give_vrat_access(lab, witness, second, granted_by=witness, trained=False)
+    if confirmed:
+        VratAccess.objects.filter(pk=own.pk).update(
+            confirmed_by=manager, confirmed_at=timezone.now()
+        )
+    made = destroy(technician, vials, witness=witness)
+    _moved(vials, technician, boxes["second"])
+    assert _agree(made, manager) is confirmed
 
 
 PERMITS: dict[str, Callable[[Lab], object]] = {

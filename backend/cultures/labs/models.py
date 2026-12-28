@@ -158,9 +158,12 @@ class VratAccess(PublicModel):
 
     On the list from created_at until ended_at. Only an active member of the lab is put on it
     (the service and the insert guard), and leaving the lab, a deactivation or an erasure ends
-    the entry in the same transaction. Ended once, never reopened, never deleted (a trigger): a
-    new entry is a new row, so the rows are the list's history. Separate from LocationGrant:
-    seeing where a regulated strain is stored is not access to the agent.
+    the entry in the same transaction. A manager's own entry (user is granted_by) waits for
+    another manager of the lab, who confirms it (#518, Mirek's decision of 2026-12-26): it counts
+    from confirmed_at. An entry for another person counts from created_at, as before. Ended
+    once, never reopened, never deleted (a trigger): a new entry is a new row, so the rows are
+    the list's history. Separate from LocationGrant: seeing where a regulated strain is stored
+    is not access to the agent.
     """
 
     lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
@@ -185,6 +188,16 @@ class VratAccess(PublicModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
     )
     end_reason = models.TextField(blank=True)
+    # #518: the second manager who confirmed a manager's own entry; null on every other entry.
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     # The first and last name of the person on the list and of who put them on and took them off,
     # kept as they were (#351, act 281/2002 Sb. § 14a(4)): an erasure clears the user's names,
     # never these.
@@ -217,11 +230,27 @@ class VratAccess(PublicModel):
                 condition=Q(ended_at__isnull=True) | Q(ended_at__gte=models.F("created_at")),
                 name="labs_vrataccess_ends_after_start",
             ),
+            # #518: confirmed whole or not at all, only an own entry, by another person.
+            models.CheckConstraint(
+                condition=Q(confirmed_at__isnull=True, confirmed_by__isnull=True)
+                | Q(confirmed_at__isnull=False, confirmed_by__isnull=False),
+                name="labs_vrataccess_confirmation_complete",
+            ),
+            models.CheckConstraint(
+                condition=Q(confirmed_by__isnull=True)
+                | (Q(user=F("granted_by")) & ~Q(confirmed_by=F("user"))),
+                name="labs_vrataccess_second_person",
+            ),
         ]
         indexes = [
             models.Index(fields=["lab", "user"], name="labs_vrataccess_lab_user_idx"),
             models.Index(fields=["workplace", "user"], name="labs_vrataccess_wp_user_idx"),
         ]
+
+    @property
+    def awaits_confirmation(self) -> bool:
+        """A manager's own entry no second manager confirmed yet (#518): it counts for nothing."""
+        return self.user_id == self.granted_by_id and self.confirmed_at is None
 
     def __str__(self) -> str:
         return f"{self.user_id} has VRAT access at workplace {self.workplace_id}"
@@ -324,7 +353,8 @@ class Training(PublicModel):
     agens nebo toxinu, byly každoročně proškoleny ...“. Recorded by a manager with the day, the
     topic and the trainer; the names of the person and of who recorded it stay on the row through
     an erasure (#351). Never changed or deleted (a trigger); a record made in error is withdrawn
-    once, with a reason, and never counts."""
+    once, with a reason, and never counts. A manager's own record (user is recorded_by) counts
+    only once another manager of the lab confirmed it (#518, Mirek's decision of 2026-12-26)."""
 
     lab = models.ForeignKey(Lab, on_delete=models.PROTECT, related_name="+", db_index=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
@@ -344,6 +374,16 @@ class Training(PublicModel):
     )
     withdrawn_by_name = models.CharField(max_length=301, blank=True, db_default="")
     withdraw_reason = models.TextField(blank=True)
+    # #518: the second manager who confirmed a manager's own record; null on every other record.
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
 
     objects = LabScopedQuerySet["Training"].as_manager()
 
@@ -361,8 +401,24 @@ class Training(PublicModel):
                 | Q(withdrawn_at__isnull=False, withdraw_reason__regex=r"\S"),
                 name="labs_training_withdrawal_complete",
             ),
+            # #518: confirmed whole or not at all, only an own record, by another person.
+            models.CheckConstraint(
+                condition=Q(confirmed_at__isnull=True, confirmed_by__isnull=True)
+                | Q(confirmed_at__isnull=False, confirmed_by__isnull=False),
+                name="labs_training_confirmation_complete",
+            ),
+            models.CheckConstraint(
+                condition=Q(confirmed_by__isnull=True)
+                | (Q(user=F("recorded_by")) & ~Q(confirmed_by=F("user"))),
+                name="labs_training_second_person",
+            ),
         ]
         indexes = [models.Index(fields=["lab", "user", "kind"], name="labs_training_user_kind_idx")]
+
+    @property
+    def awaits_confirmation(self) -> bool:
+        """A manager's own record no second manager confirmed yet (#518): it counts for nothing."""
+        return self.user_id == self.recorded_by_id and self.confirmed_at is None
 
     def __str__(self) -> str:
         return f"{self.user_id} trained in {self.kind} on {self.trained_on}"

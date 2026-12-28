@@ -15,7 +15,8 @@ until someone puts it on one side. For each scenario the captured SQL must show:
   the person's grants).
 - a lock on an entry of the VRAT access list after the lab lock, in every
   service that ends one (ENDS_VRAT_ACCESS: leaving the lab, deactivation and
-  erasure end the leaving person's entry, set up by the scenario).
+  erasure end the leaving person's entry, set up by the scenario) or confirms
+  one (#518).
 SQL is text, so this proves the order of statements, not what PostgreSQL
 does with them: the thread races in test_concurrency.py prove that part.
 """
@@ -165,6 +166,13 @@ def vrat_access_grant(lab: Lab) -> Callable[[], object]:
     )
 
 
+def vrat_access_confirm(lab: Lab) -> Callable[[], object]:
+    """#518: a second manager confirms a manager's own entry: the lab, then the entry."""
+    first, second = _two_managers(lab)
+    entry = _grant(first, lab, first)
+    return lambda: labs.vrat_access_confirm(access=access_for(second), entry=entry, reason=REASON)
+
+
 def vrat_access_end(lab: Lab) -> Callable[[], object]:
     first, second = _two_managers(lab)
     entry = _grant(first, lab, second)
@@ -208,6 +216,16 @@ def training_withdraw(lab: Lab) -> Callable[[], object]:
     )
 
 
+def training_confirm(lab: Lab) -> Callable[[], object]:
+    """#518: locks the person, then the lab, then the record, like recording it."""
+    first, second = _two_managers(lab)
+    data = labs.NewTraining(kind="vrat_security", trained_on=permit_today(), topic="t", trainer="t")
+    training = labs.training_record(access=access_for(first), lab=lab, user=first, data=data)
+    return lambda: labs.training_confirm(
+        access=access_for(second), training=training, reason=REASON
+    )
+
+
 def users_deactivation_check(lab: Lab) -> Callable[[], object]:
     first, _ = _two_managers(lab)
     return lambda: labs.users_deactivation_check(users=[first])
@@ -230,11 +248,13 @@ SCENARIOS: dict[str, Scenario] = {
         location_grant_confirm,
         location_grant_revoke,
         vrat_access_grant,
+        vrat_access_confirm,
         vrat_access_end,
         vrat_access_end_for_users,
         location_grants_end_for_users,
         register_keepers_end_for_users,
         training_record,
+        training_confirm,
         training_withdraw,
     )
 }
@@ -248,6 +268,7 @@ LOCKS_USER = {
     "user_erase",
     "vrat_access_grant",
     "training_record",
+    "training_confirm",
 }
 
 # Scenarios that end an entry of the VRAT access list: they lock it after the lab.
@@ -260,6 +281,8 @@ ENDS_VRAT_ACCESS = {
     "vrat_access_end",
     "vrat_access_end_for_users",
 }
+# And the one that locks an entry to confirm it (#518), after the lab as well.
+LOCKS_VRAT_ACCESS = ENDS_VRAT_ACCESS | {"vrat_access_confirm"}
 
 # Public services that neither change memberships nor make a user inactive.
 EXEMPT: dict[str, str] = {
@@ -338,5 +361,5 @@ def test_the_lab_lock_comes_before_the_managers_are_read(
     keeper_lock = first(statements, locks("labs_registerkeeper"))
     assert keeper_lock is None or keeper_lock > lab_lock, f"{name} locks a keeper before the lab"
     entry_lock = first(statements, locks("labs_vrataccess"))
-    assert (entry_lock is not None) == (name in ENDS_VRAT_ACCESS), f"{name}: entry {entry_lock}"
+    assert (entry_lock is not None) == (name in LOCKS_VRAT_ACCESS), f"{name}: entry {entry_lock}"
     assert entry_lock is None or entry_lock > lab_lock, f"{name} locks an entry before the lab"
