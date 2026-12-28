@@ -28,4 +28,16 @@ describe('EnrolmentCodeDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Issue the code' }))
     expect(await screen.findByText('Not for your own account.')).toBeInTheDocument()
   })
+
+  // #518: the code of a superuser or of a manager of another lab is for superusers.
+  it('says that a superuser issues the code of a superuser or of a manager of another lab', async () => {
+    const detail = 'A superuser issues the enrolment code of a superuser or of a manager of another lab, through the second factor reset. Ask a superuser.'
+    mockApiError('post', '/api/v1/auth/enrolment-codes/', 422, problem(422, { code: 'code_by_superusers', detail }))
+    await render()
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('textbox', { name: 'Reason' }), 'Started today.')
+    await user.click(screen.getByRole('button', { name: 'Issue the code' }))
+    expect(await screen.findByText(detail)).toBeInTheDocument()
+    expect(screen.queryByText('Valid for 24 hours, once.')).not.toBeInTheDocument()
+  })
 })

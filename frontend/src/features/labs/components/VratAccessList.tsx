@@ -23,7 +23,7 @@ import {
 import { moment } from '@/lib/activity'
 import { errorMessage, isApiError, readProblem } from '@/lib/api'
 import { applyServerErrors, REASON_HINT } from '@/lib/forms'
-import { useEndVratAccess, useGrantVratAccess } from '../api/mutations'
+import { useConfirmVratAccess, useEndVratAccess, useGrantVratAccess } from '../api/mutations'
 import { useVratAccess, useWorkplaces } from '../api/queries'
 import {
   endedBy,
@@ -38,7 +38,8 @@ import {
 } from '../schemas'
 import { useDialogSlot } from '@/lib/dialog'
 
-type Open = { entry: VratAccess; open: boolean } | null
+type Step = 'end' | 'confirm'
+type Open = { entry: VratAccess; step: Step; open: boolean } | null
 
 const regionSx = {
   border: 1,
@@ -52,8 +53,9 @@ const regionSx = {
  * For managers, on the lab page: the lab's list of the people with access to its highly risky
  * agents (VRAT), which act 281/2002 Sb., § 14a(4) asks the permit holder to keep up to date. Who
  * is on it now, with the End action, the form to put a member on it, the entries that ended, and
- * a link to the printable list. Separate from the regulated locations column: seeing where a
- * strain is stored is not access to the agent.
+ * a link to the printable list. A manager's own entry waits for another manager, who confirms it
+ * here (#518). Separate from the regulated locations column: seeing where a strain is stored is
+ * not access to the agent.
  */
 export function VratAccessList({ labId }: { labId: string }) {
   const headingId = useId()
@@ -66,7 +68,8 @@ export function VratAccessList({ labId }: { labId: string }) {
       <Typography sx={{ mb: 2 }}>
         The people with access to the lab&apos;s highly risky agents (VRAT), which the permit holder keeps up to date for each workplace (act 281/2002 Sb., §
         14a(4), (5)). Only members with a VRAT security training from the last year go on it, and an access stops counting the day after the training&apos;s
-        year (§ 14a(6)). Leaving the lab or a deactivated account ends an entry. Seeing regulated locations is a separate right.
+        year (§ 14a(6)). A manager who puts themselves on it waits for another manager of the lab to confirm the entry. Leaving the lab or a deactivated account
+        ends an entry. Seeing regulated locations is a separate right.
       </Typography>
       <Entries labId={labId} />
       <AddToListForm labId={labId} />
@@ -77,20 +80,24 @@ export function VratAccessList({ labId }: { labId: string }) {
 function Entries({ labId }: { labId: string }) {
   const list = useVratAccess(labId)
   const { slot: open, openFrom, close, exited } = useDialogSlot<NonNullable<Open>>()
-  const show = (entry: VratAccess) => (event: MouseEvent<HTMLButtonElement>) => {
-    openFrom(event.currentTarget, { entry, open: true })
+  const show = (entry: VratAccess, step: Step) => (event: MouseEvent<HTMLButtonElement>) => {
+    openFrom(event.currentTarget, { entry, step, open: true })
   }
   // The dialog renders in every state, outside the list's branches: ending the last open entry
   // must still run onExited to place the focus.
   return (
     <>
       <EntryTables labId={labId} list={list} show={show} />
-      {open && <EndDialog labId={labId} entry={open.entry} open={open.open} onClose={close} onExited={exited} />}
+      {open && <EntryDialog labId={labId} entry={open.entry} step={open.step} open={open.open} onClose={close} onExited={exited} />}
     </>
   )
 }
 
-type TablesProps = { labId: string; list: ReturnType<typeof useVratAccess>; show: (entry: VratAccess) => (event: MouseEvent<HTMLButtonElement>) => void }
+type TablesProps = {
+  labId: string
+  list: ReturnType<typeof useVratAccess>
+  show: (entry: VratAccess, step: Step) => (event: MouseEvent<HTMLButtonElement>) => void
+}
 
 function EntryTables({ labId, list, show }: TablesProps) {
   if (list.data === undefined) {
@@ -126,11 +133,21 @@ function EntryTables({ labId, list, show }: TablesProps) {
                   <TableCell>{personName(e)}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     <time dateTime={e.granted_at}>{moment(e.granted_at)}</time>
+                    {e.awaits_confirmation && (
+                      <Box component="span" sx={{ display: 'block', whiteSpace: 'normal' }}>
+                        waits for a second manager
+                      </Box>
+                    )}
                   </TableCell>
                   <TableCell sx={{ overflowWrap: 'anywhere' }}>{grantedBy(e)}</TableCell>
                   <TableCell sx={{ overflowWrap: 'break-word' }}>{e.reason}</TableCell>
                   <TableCell>
-                    <Button size="small" aria-label={`End VRAT access of ${e.username}`} onClick={show(e)}>
+                    {e.may_confirm && (
+                      <Button size="small" aria-label={`Confirm VRAT access of ${e.username}`} onClick={show(e, 'confirm')}>
+                        Confirm
+                      </Button>
+                    )}
+                    <Button size="small" aria-label={`End VRAT access of ${e.username}`} onClick={show(e, 'end')}>
                       End access
                     </Button>
                   </TableCell>
@@ -190,7 +207,7 @@ function AddToListForm({ labId }: { labId: string }) {
   const add = useGrantVratAccess(labId)
   const workplaces = useWorkplaces(labId)
   const [failure, setFailure] = useState<string>()
-  const [added, setAdded] = useState<string>()
+  const [added, setAdded] = useState<VratAccess>()
   const { register, handleSubmit, formState, reset, setError } = useForm<VratAccessInput>({
     resolver: zodResolver(vratAccessSchema),
     defaultValues: { username: '', workplace: '', reason: '' },
@@ -205,7 +222,7 @@ function AddToListForm({ labId }: { labId: string }) {
       {
         onSuccess: (entry) => {
           reset()
-          setAdded(entry.username)
+          setAdded(entry)
         },
         onError: (error) => {
           const known = knownFailure(error)
@@ -246,8 +263,18 @@ function AddToListForm({ labId }: { labId: string }) {
           {message}
         </Alert>
       )}
-      {added && <output>Put {added} on the VRAT access list.</output>}
+      {added && <Added entry={added} />}
     </Box>
+  )
+}
+
+/** What the form says it did: a manager's own entry counts once another manager confirms it (#518). */
+function Added({ entry }: { entry: VratAccess }) {
+  const waits = entry.awaits_confirmation ? ' It counts once another manager of the lab confirms it.' : ''
+  return (
+    <output>
+      Put {entry.username} on the VRAT access list.{waits}
+    </output>
   )
 }
 
@@ -275,10 +302,36 @@ const workplaceOf = (entry: VratAccess): string => entry.workplace_name ?? 'none
 
 const unknownUser = (body: unknown) => readProblem(body)?.errors?.some((e) => e.attr === 'username' && e.code === 'does_not_exist') === true
 
-type DialogProps = { labId: string; entry: VratAccess; open: boolean; onClose: () => void; onExited: () => void }
+type DialogProps = { labId: string; entry: VratAccess; step: Step; open: boolean; onClose: () => void; onExited: () => void }
 
-function EndDialog({ labId, entry, open, onClose, onExited }: DialogProps) {
+const TEXTS = {
+  end: {
+    title: (u: string) => `End VRAT access of ${u}`,
+    description: "From now on they are not on the lab's VRAT access list. The entry stays in the list's history with the reason.",
+    confirm: 'End access',
+  },
+  confirm: {
+    title: (u: string) => `Confirm VRAT access of ${u}`,
+    description: "They put themselves on the list. From now on the entry counts: they have access to the lab's VRAT at this workplace.",
+    confirm: 'Confirm',
+  },
+} as const
+
+/** A refused end or confirmation the list words itself: the entry changed since it was read. */
+function conflict(error: unknown): string | undefined {
+  if (isApiError(error, 409) && error.code === 'vrat_access_ended') return 'This entry has ended already. Reload to see it.'
+  if (isApiError(error, 409) && error.code === 'nothing_to_confirm') return 'This entry waits for no confirmation any more. Reload to see it.'
+  return undefined
+}
+
+/** The server's own words for a rule it refused by (422: confirm_own_entry, training_required). */
+const refusal = (error: unknown): string => (isApiError(error, 422) ? readProblem(error.body)?.detail : undefined) ?? errorMessage(error)
+
+/** Ends an entry, or confirms a manager's own entry as a second manager (#518), each with a reason the history keeps. */
+function EntryDialog({ labId, entry, step, open, onClose, onExited }: DialogProps) {
   const end = useEndVratAccess(labId)
+  const confirm = useConfirmVratAccess(labId)
+  const text = TEXTS[step]
   const formId = useId()
   const [failure, setFailure] = useState<string>()
   const { register, handleSubmit, formState, setError } = useForm<LocationGrantInput>({
@@ -287,32 +340,27 @@ function EndDialog({ labId, entry, open, onClose, onExited }: DialogProps) {
   })
   const onSubmit = handleSubmit(({ reason }) => {
     setFailure(undefined)
-    end.mutate(
-      { entryId: entry.public_id, reason },
-      {
-        onSuccess: onClose,
-        onError: (error) => {
-          if (isApiError(error) && error.code === 'reason_required') {
-            setError('reason', { type: 'server', message: 'Say why' }, { shouldFocus: true })
-            return
-          }
-          if (isApiError(error, 409) && error.code === 'vrat_access_ended') {
-            setFailure('This entry has ended already. Reload to see it.')
-            return
-          }
-          setFailure(applyServerErrors(error, ['reason'], setError) ? undefined : errorMessage(error))
-        },
+    const done = {
+      onSuccess: onClose,
+      onError: (error: unknown) => {
+        if (isApiError(error) && error.code === 'reason_required') {
+          setError('reason', { type: 'server', message: 'Say why' }, { shouldFocus: true })
+          return
+        }
+        setFailure(conflict(error) ?? (applyServerErrors(error, ['reason'], setError) ? undefined : refusal(error)))
       },
-    )
+    }
+    if (step === 'confirm') confirm.mutate({ entryId: entry.public_id, reason }, done)
+    else end.mutate({ entryId: entry.public_id, reason }, done)
   })
   return (
     <ConfirmDialog
       open={open}
-      title={`End VRAT access of ${entry.username}`}
-      description="From now on they are not on the lab's VRAT access list. The entry stays in the list's history with the reason."
-      confirmLabel="End access"
+      title={text.title(entry.username)}
+      description={text.description}
+      confirmLabel={text.confirm}
       form={formId}
-      pending={end.isPending}
+      pending={end.isPending || confirm.isPending}
       error={failure ?? formState.errors.root?.server?.message}
       onClose={onClose}
       onExited={onExited}

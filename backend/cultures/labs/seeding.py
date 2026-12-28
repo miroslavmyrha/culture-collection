@@ -4,13 +4,19 @@ grants, workplaces, register keepers and trainings.
 Found again by natural keys, so a second run creates nothing twice: a lab by its code, a
 membership by its lab and user (its role set back to the seed's), an open location grant by its
 lab and user.
+
+A manager's own training and own entry on the VRAT access list wait for a second manager (#518):
+the seed names one (`confirmed_by`), made a manager of the lab only for the moment it confirms
+when it is not one, as e2e-manager confirms a location grant.
 """
+
+from collections.abc import Callable
 
 from cultures.biosafety.policy import permit_today
 from cultures.users.models import User
 
 from . import services
-from .access import access_for
+from .access import Access, access_for
 from .models import (
     Lab,
     LocationGrant,
@@ -22,6 +28,8 @@ from .models import (
 )
 from .permissions import Role
 from .selectors import is_trained
+
+CONFIRMED = "A second manager of the lab checked it (invented example)."
 
 
 def lab(name: str, code: str) -> Lab:
@@ -80,40 +88,117 @@ def register_keeper(lab: Lab, user: User, *, by: User, reason: str) -> None:
         services.register_keeper_designate(lab=lab, user=user, by=by, reason=reason)
 
 
-def vrat_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) -> None:
+def vrat_training(
+    lab: Lab, user: User, *, by: User, topic: str, trainer: str, confirmed_by: User | None = None
+) -> None:
     """The member has a VRAT security training that counts today (#330)."""
-    _training(lab, user, TrainingKind.VRAT_SECURITY, by=by, topic=topic, trainer=trainer)
+    _training(
+        lab,
+        user,
+        TrainingKind.VRAT_SECURITY,
+        by=by,
+        topic=topic,
+        trainer=trainer,
+        confirmed_by=confirmed_by,
+    )
 
 
-def gmo_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) -> None:
+def gmo_training(
+    lab: Lab, user: User, *, by: User, topic: str, trainer: str, confirmed_by: User | None = None
+) -> None:
     """The member has a GMO training that counts today (#354): moves the lab's GMO."""
-    _training(lab, user, TrainingKind.GMO, by=by, topic=topic, trainer=trainer)
+    _training(
+        lab, user, TrainingKind.GMO, by=by, topic=topic, trainer=trainer, confirmed_by=confirmed_by
+    )
 
 
-def rat_training(lab: Lab, user: User, *, by: User, topic: str, trainer: str) -> None:
+def rat_training(
+    lab: Lab, user: User, *, by: User, topic: str, trainer: str, confirmed_by: User | None = None
+) -> None:
     """The member has a RAT security training that counts today (#397): handles the lab's RAT."""
-    _training(lab, user, TrainingKind.RAT_SECURITY, by=by, topic=topic, trainer=trainer)
+    _training(
+        lab,
+        user,
+        TrainingKind.RAT_SECURITY,
+        by=by,
+        topic=topic,
+        trainer=trainer,
+        confirmed_by=confirmed_by,
+    )
 
 
-def _training(lab: Lab, user: User, kind: str, *, by: User, topic: str, trainer: str) -> None:
+def _training(
+    lab: Lab,
+    user: User,
+    kind: str,
+    *,
+    by: User,
+    topic: str,
+    trainer: str,
+    confirmed_by: User | None,
+) -> None:
     """One is recorded for today when none of `kind` counts, so a seed run a year later trains
-    again."""
+    again. A manager's own record is confirmed by `confirmed_by` (#518)."""
     today = permit_today()
-    if not is_trained(user=user, lab_id=lab.pk, day=today, kind=kind):
-        services.training_record(
-            access=access_for(by),
-            lab=lab,
-            user=user,
-            data=services.NewTraining(kind=kind, trained_on=today, topic=topic, trainer=trainer),
+    if is_trained(user=user, lab_id=lab.pk, day=today, kind=kind):
+        return
+    training = services.training_record(
+        access=access_for(by),
+        lab=lab,
+        user=user,
+        data=services.NewTraining(kind=kind, trained_on=today, topic=topic, trainer=trainer),
+    )
+    if training.awaits_confirmation:
+        _as_second_manager(
+            lab,
+            _confirmer(confirmed_by, user),
+            lambda access: services.training_confirm(
+                access=access, training=training, reason=CONFIRMED
+            ),
         )
 
 
-def vrat_access(lab: Lab, user: User, place: Workplace, *, by: User, reason: str) -> None:
-    """The member is on the VRAT access list of the workplace (#167, #329); an open entry is kept.
-    The member needs a training that counts (vrat_training)."""
-    if not VratAccess.objects.filter(
+def vrat_access(
+    lab: Lab,
+    user: User,
+    place: Workplace,
+    *,
+    by: User,
+    reason: str,
+    confirmed_by: User | None = None,
+) -> None:
+    """The member is on the VRAT access list of the workplace (#167, #329); an open entry is kept,
+    and a manager's own entry is confirmed by `confirmed_by` (#518). The member needs a training
+    that counts (vrat_training)."""
+    entry = VratAccess.objects.filter(
         lab=lab, user=user, workplace=place, ended_at__isnull=True
-    ).exists():
-        services.vrat_access_grant(
-            access=access_for(by), lab=lab, user=user, reason=reason, workplace=place
+    ).first() or services.vrat_access_grant(
+        access=access_for(by), lab=lab, user=user, reason=reason, workplace=place
+    )
+    if entry.awaits_confirmation:
+        _as_second_manager(
+            lab,
+            _confirmer(confirmed_by, user),
+            lambda access: services.vrat_access_confirm(
+                access=access, entry=entry, reason=CONFIRMED
+            ),
         )
+
+
+def _confirmer(confirmed_by: User | None, user: User) -> User:
+    if confirmed_by is None:
+        raise ValueError(f"{user.username}'s own record waits for a second manager: name one")
+    return confirmed_by
+
+
+def _as_second_manager(lab: Lab, confirmer: User, confirm: Callable[[Access], object]) -> None:
+    """`confirm` as `confirmer`, made a manager of the lab for that moment when not one, and set
+    back to what they were afterwards (#518)."""
+    role = Membership.objects.filter(lab=lab, user=confirmer).values_list("role", flat=True).first()
+    if role != Role.MANAGER:
+        member(lab, confirmer, Role.MANAGER)
+    confirm(access_for(confirmer))
+    if role is None:
+        no_member(lab, confirmer)
+    elif role != Role.MANAGER:
+        member(lab, confirmer, Role(role))

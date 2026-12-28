@@ -48,8 +48,10 @@ from cultures.audit.registry import (
     MEMBER_ROLE_CHANGED,
     REGISTER_KEEPER_DESIGNATED,
     REGISTER_KEEPER_ENDED,
+    TRAINING_CONFIRMED,
     TRAINING_RECORDED,
     TRAINING_WITHDRAWN,
+    VRAT_ACCESS_CONFIRMED,
     VRAT_ACCESS_ENDED,
     VRAT_ACCESS_GRANTED,
     WORKPLACE_CREATED,
@@ -121,9 +123,13 @@ class GrantAboveOwnRole(Forbidden):
 
 def _lock_active_user(user: User) -> None:
     """The user row, so a deactivation of this user waits for us or we see its result."""
-    locked = User.objects.select_for_update(no_key=True).filter(pk=user.pk, is_active=True)
-    if not locked.exists():
+    if not _locked_active(user.pk):
         raise UnknownUser(attr="username")
+
+
+def _locked_active(user_id: int) -> bool:
+    """Whether the user is active, with the row locked when it is."""
+    return User.objects.select_for_update(no_key=True).filter(pk=user_id, is_active=True).exists()
 
 
 def _user_id(user: User) -> str:
@@ -554,8 +560,10 @@ def _end(grant: LocationGrant, reason: str) -> None:
 
 # The VRAT access list (act 281/2002 Sb., § 14a(4), ADR 0009 amendment of 2026-11-03): who has
 # access to the lab's highly risky agents. Put on it and taken off it by the lab's managers, each
-# with a reason; part of no role. Only an active member is on it: leaving the lab, a deactivation
-# and an erasure end the entry in the same transaction. Separate from the location grant.
+# with a reason; part of no role. A manager's own entry counts only once another manager of the
+# lab confirmed it (#518), as a manager's own training record. Only an active member is on it:
+# leaving the lab, a deactivation and an erasure end the entry in the same transaction. Separate
+# from the location grant.
 
 
 class NotAMember(DomainError):
@@ -580,6 +588,27 @@ class VratAccessEnded(DomainError):
     status_code = 409
     default_code = "vrat_access_ended"
     default_detail = "This entry of the VRAT access list has ended already."
+
+
+class NothingToConfirm(DomainError):
+    """An entry or record for another person, or one confirmed already (#518)."""
+
+    status_code = 409
+    default_code = "nothing_to_confirm"
+    default_detail = "Only a manager's own entry or training waits for a confirmation, once."
+
+
+class ConfirmOwnEntry(RuleViolation):
+    default_code = "confirm_own_entry"
+    default_detail = "Another manager of the lab confirms your own entry on the VRAT access list."
+
+
+LEFT_OR_INACTIVE = "The person is no active member of this lab any more."
+
+
+class ConfirmOwnTraining(RuleViolation):
+    default_code = "confirm_own_training"
+    default_detail = "Another manager of the lab confirms your own training."
 
 
 class UnknownWorkplace(DomainError):
@@ -608,7 +637,8 @@ def vrat_access_grant(
 ) -> VratAccess:
     """A manager puts an active member of the lab on the VRAT access list of one of its
     workplaces (#329), with a reason. Only a member trained in VRAT security within the year
-    (#330, selectors.is_trained) goes on it.
+    (#330, selectors.is_trained) goes on it. A manager's own entry counts once a second manager
+    confirmed it (vrat_access_confirm, #518).
 
     Lock order: the user's row (a deactivation of this user waits for us, or we see it
     inactive), then the lab (a removal of the member waits, or we see it gone)."""
@@ -635,20 +665,64 @@ def vrat_access_grant(
             granted_by_name=signing_name(access.user),
         )
         save_arbitrated(entry, {VRAT_ACCESS_OPEN_UNIQUE: AlreadyOnList()})
+        changes: dict[str, list[object]] = {
+            "user": [None, _user_id(user)],
+            "workplace": [None, str(workplace.public_id)],
+        }
+        if entry.awaits_confirmation:
+            changes["awaits_confirmation"] = [None, True]
         record_event(
             VRAT_ACCESS_GRANTED,
-            Change(
-                VRAT_ACCESS,
-                entry.public_id,
-                {
-                    "user": [None, _user_id(user)],
-                    "workplace": [None, str(workplace.public_id)],
-                },
-                lab_id=lab.pk,
-            ),
+            Change(VRAT_ACCESS, entry.public_id, changes, lab_id=lab.pk),
             reason=reason,
         )
     return entry
+
+
+def vrat_access_confirm(*, access: Access, entry: VratAccess, reason: str) -> VratAccess:
+    """A second manager confirms a manager's own entry on the VRAT access list, with a reason
+    (#518, Mirek's decision of 2026-12-26): not its holder, who put themselves on. From now on it
+    counts. The holder still needs a VRAT security training of the year, as at the entry. An
+    entry for another person counts from when it was made and is confirmed by nobody.
+
+    Lock order: the lab, then the entry. A removal or a deactivation of the holder takes the lab
+    lock too and ends the entry, so an open entry here has an active member as its holder."""
+    reason = _reason(reason)
+    with audited_atomic():
+        lock_lab(entry.lab_id)
+        require_committed(access, entry.lab_id, Perm.MANAGE_MEMBERS)
+        locked = (
+            VratAccess.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=entry.pk, lab_id=entry.lab_id)
+            .first()
+        )
+        if locked is None:
+            raise NotFound
+        if locked.ended_at is not None:
+            raise VratAccessEnded
+        if not locked.awaits_confirmation:
+            raise NothingToConfirm
+        if locked.user_id == access.user.pk:
+            raise ConfirmOwnEntry
+        if not is_trained(user=locked.user, lab_id=locked.lab_id, day=_today()):
+            raise TrainingRequired(attr=None)
+        locked.confirmed_by, locked.confirmed_at = access.user, timezone.now()
+        locked.save(update_fields=["confirmed_by", "confirmed_at", "updated_at"])
+        record_event(
+            VRAT_ACCESS_CONFIRMED,
+            Change(
+                VRAT_ACCESS,
+                locked.public_id,
+                {
+                    "user": [_user_id(locked.user), _user_id(locked.user)],
+                    "confirmed_by": [None, _user_id(access.user)],
+                },
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
+        )
+    return locked
 
 
 def vrat_access_end(*, access: Access, entry: VratAccess, reason: str) -> VratAccess:
@@ -767,7 +841,8 @@ def _checked_training(data: NewTraining) -> NewTraining:
 
 def training_record(*, access: Access, lab: Lab, user: User, data: NewTraining) -> Training:
     """A manager records a training a member of the lab took, with its day, topic and trainer.
-    The record names the person and who recorded it (#351): both need a recorded name."""
+    The record names the person and who recorded it (#351): both need a recorded name. A
+    manager's own record counts once a second manager confirmed it (training_confirm, #518)."""
     data = _checked_training(data)
     with audited_atomic():
         _lock_active_user(user)
@@ -786,20 +861,66 @@ def training_record(*, access: Access, lab: Lab, user: User, data: NewTraining) 
             person_name=signing_name(user, "username"),
             recorded_by_name=signing_name(access.user),
         )
+        changes: dict[str, list[object]] = {
+            "user": [None, _user_id(user)],
+            "kind": [None, data.kind],
+            "trained_on": [None, data.trained_on.isoformat()],
+        }
+        if training.awaits_confirmation:
+            changes["awaits_confirmation"] = [None, True]
         record_event(
-            TRAINING_RECORDED,
-            Change(
-                TRAINING,
-                training.public_id,
-                {
-                    "user": [None, _user_id(user)],
-                    "kind": [None, data.kind],
-                    "trained_on": [None, data.trained_on.isoformat()],
-                },
-                lab_id=lab.pk,
-            ),
+            TRAINING_RECORDED, Change(TRAINING, training.public_id, changes, lab_id=lab.pk)
         )
     return training
+
+
+def training_confirm(*, access: Access, training: Training, reason: str) -> Training:
+    """A second manager confirms a training a manager recorded of themselves, with a reason
+    (#518, Mirek's decision of 2026-12-26): not the person trained. From now on it counts. A
+    record of another person counts from when it was made and is confirmed by nobody.
+
+    Lock order as training_record: the person's row (a deactivation waits for us, or we see it
+    inactive), then the lab (a removal of the member waits, or we see it gone), then the record."""
+    reason = _reason(reason)
+    with audited_atomic():
+        active = _locked_active(training.user_id)
+        lock_lab(training.lab_id)
+        require_committed(access, training.lab_id, Perm.MANAGE_MEMBERS)
+        locked = (
+            Training.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=training.pk, lab_id=training.lab_id)
+            .first()
+        )
+        if locked is None:
+            raise NotFound
+        if locked.withdrawn_at is not None:
+            raise TrainingWithdrawn
+        if not locked.awaits_confirmation:
+            raise NothingToConfirm
+        if locked.user_id == access.user.pk:
+            raise ConfirmOwnTraining
+        if (
+            not active
+            or not Membership.objects.filter(lab_id=locked.lab_id, user_id=locked.user_id).exists()
+        ):
+            raise NotAMember(LEFT_OR_INACTIVE, attr=None)
+        locked.confirmed_by, locked.confirmed_at = access.user, timezone.now()
+        locked.save(update_fields=["confirmed_by", "confirmed_at", "updated_at"])
+        record_event(
+            TRAINING_CONFIRMED,
+            Change(
+                TRAINING,
+                locked.public_id,
+                {
+                    "user": [_user_id(locked.user), _user_id(locked.user)],
+                    "confirmed_by": [None, _user_id(access.user)],
+                },
+                lab_id=locked.lab_id,
+            ),
+            reason=reason,
+        )
+    return locked
 
 
 def training_withdraw(*, access: Access, training: Training, reason: str) -> Training:

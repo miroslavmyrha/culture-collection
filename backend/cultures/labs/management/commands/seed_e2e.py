@@ -15,7 +15,8 @@ Brings the database to this state, whatever it was before:
   same password: the strain tests create strains as the curator and check what a viewer may
   not do, the box grid tests move vials as the technician;
 - e2e-manager, active, with the same password and in no lab: made a manager of the lab only
-  for the moment it confirms the e2e user's location grant (#267) and approves a regulated
+  for the moment it confirms the e2e user's location grant (#267) and the e2e user's own GMO and
+  RAT security trainings (#518), and approves a regulated
   request (here for the one below, in distribution.spec.ts for the one that test enters), then
   removed again, so the e2e user, who did not approve it,
   may confirm its shipment (#89), and stays the lab's only manager (labs.spec.ts refuses to
@@ -388,6 +389,8 @@ class Command(BaseCommand):
             # #354: who moves the lab's GMO or writes its diary holds a GMO training of the year;
             # a training keeps the person's name, so the curator gets the name gmo_diary gives.
             seed_lineage.named(User.objects.get(username=CURATOR), "Klára", "Příkladná")
+            # #518: the e2e user's own records wait for a second manager: e2e-manager confirms
+            # them as a manager of the lab for that moment, as it confirms the location grant.
             for handler in (user.username, CURATOR, TECHNICIAN):
                 seed_labs.gmo_training(
                     lab,
@@ -395,6 +398,7 @@ class Command(BaseCommand):
                     by=user,
                     topic=E2E_GMO_TRAINING_TOPIC,
                     trainer="E2E expert adviser (invented example)",
+                    confirmed_by=approver,
                 )
                 # #397: who handles the lab's RAT holds a RAT security training of the year.
                 seed_labs.rat_training(
@@ -403,6 +407,7 @@ class Command(BaseCommand):
                     by=user,
                     topic=E2E_RAT_TRAINING_TOPIC,
                     trainer="E2E safety officer (invented example)",
+                    confirmed_by=approver,
                 )
             seed_lineage.gmo_diary(
                 notification,

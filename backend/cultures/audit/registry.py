@@ -422,6 +422,14 @@ VRAT_ACCESS_GRANTED = register(
         reason_required=True,
     )
 )
+# #518: a manager's own entry counts once a second manager of the lab confirmed it.
+VRAT_ACCESS_CONFIRMED = register(
+    EventType(
+        "vrat_access_confirmed",
+        "{actor} confirmed {user} on the VRAT access list",
+        reason_required=True,
+    )
+)
 VRAT_ACCESS_ENDED = register(
     EventType(
         "vrat_access_ended",
@@ -452,6 +460,14 @@ RECORD_ANONYMISED = register(
 # day, topic and trainer; withdrawn once, with a reason, when recorded in error.
 TRAINING_RECORDED = register(
     EventType("training_recorded", "{actor} recorded a training of {user}")
+)
+# #518: a manager's own record counts once a second manager of the lab confirmed it.
+TRAINING_CONFIRMED = register(
+    EventType(
+        "training_confirmed",
+        "{actor} confirmed a training of {user}",
+        reason_required=True,
+    )
 )
 TRAINING_WITHDRAWN = register(
     EventType(
@@ -1648,6 +1664,8 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "ended_at",
             "ended_by_id",
             "end_reason",
+            "confirmed_at",
+            "confirmed_by_id",
         ),
         personal=(
             "person_name",
@@ -1672,6 +1690,8 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "withdrawn_at",
             "withdrawn_by_id",
             "withdraw_reason",
+            "confirmed_at",
+            "confirmed_by_id",
         ),
         personal=("person_name", "trainer", "recorded_by_name", "withdrawn_by_name"),
     ),

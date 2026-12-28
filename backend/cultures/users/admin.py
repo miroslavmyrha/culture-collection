@@ -10,6 +10,10 @@ model directly and lets staff delete users; this one does neither.
   a lab cannot be deactivated: the form says which lab, and the service
   refuses again under the locks.
 - Passwords (the "Reset password" form) go through user_set_password.
+- A change of staff or superuser status, groups, per-user permissions or a password needs a
+  second factor of the last MFA_STEP_UP_SECONDS (signin.fresh, #518), as removing a factor
+  does in the API: without one the save is refused with a link to the Security page of the
+  account, where the person confirms it, and nothing is recorded.
 - "Failed logins" shows the account's login counter, and "Clear login limits"
   (with a reason) deletes the account's counters through user_login_limits_clear.
 - Users are deactivated, never deleted: audit rows point at them.
@@ -44,8 +48,8 @@ from cultures.audit.models import Channel
 from cultures.core.exceptions import DomainError
 from cultures.labs.services import labs_left_without_manager
 
-from . import factors, login_limits, services
-from .admin_site import staff_actor
+from . import factors, login_limits, services, signin
+from .admin_site import staff_actor, step_up_message, step_up_refused
 from .models import ERASED_PREFIX, FactorReset, User
 
 # django-stubs makes these generic for mypy only; at run time Django's classes take no
@@ -68,6 +72,10 @@ REASON_REQUIRED = (
     " or the login limits are cleared."
 )
 LAST_MANAGER = "This user is the last active manager of {lab}. Make another member a manager first."
+# A change of these needs a second factor of the last MFA_STEP_UP_SECONDS (#518). Groups and
+# per-user permissions are not offered (see above); they are named so that offering them keeps
+# the rule.
+STEP_UP_FIELDS = ("is_staff", "is_superuser", "groups", "user_permissions")
 # Reasons are free text kept for good in append-only audit rows (ADR 0005, 2026-10-18).
 NO_NAMES = "Do not name a person: the reason stays in the audit trail for good."
 ERASE_CONFIRM = "Type the username exactly as shown to confirm."
@@ -86,6 +94,10 @@ class UserCreationForm(UserCreationFormBase):
 
 
 class UserChangeForm(UserChangeFormBase):
+    # Whether the session holds a second factor of the last MFA_STEP_UP_SECONDS: UserAdmin.get_form
+    # sets it per request. Refused by default.
+    fresh = False
+
     clear_login_limits = forms.BooleanField(
         required=False,
         label="Clear login limits",
@@ -114,6 +126,8 @@ class UserChangeForm(UserChangeFormBase):
         )
         if needs_reason and not cleaned.get("reason", "").strip():
             self.add_error("reason", REASON_REQUIRED)
+        if set(STEP_UP_FIELDS) & set(self.changed_data) and not self.fresh:
+            self.add_error(None, step_up_message())
         self._check_who_is_left(cleaned)
         return cleaned
 
@@ -272,6 +286,13 @@ class UserAdmin(UserAdminBase):
             url,
         )
 
+    def get_form(
+        self, request: HttpRequest, obj: User | None = None, change: bool = False, **kwargs: Any
+    ) -> Any:
+        """The form of this request, told whether its session holds a fresh second factor."""
+        form = super().get_form(request, obj, change=change, **kwargs)
+        return type(form.__name__, (form,), {"fresh": signin.fresh(request)})
+
     def get_fieldsets(self, request: HttpRequest, obj: User | None = None) -> Any:
         fieldsets = super().get_fieldsets(request, obj)
         if obj is not None and getattr(request.user, "is_superuser", False):
@@ -391,6 +412,10 @@ class UserAdmin(UserAdminBase):
     def user_change_password(
         self, request: HttpRequest, id: str, form_url: str = ""
     ) -> HttpResponse:
+        """A new password needs a second factor of the last MFA_STEP_UP_SECONDS (#518): without
+        one the answer is the link to confirm it, and nothing is saved."""
+        if request.method == "POST" and not signin.fresh(request):
+            return step_up_refused(request, self.admin_site.each_context(request))
         with audit_context(channel=Channel.WEB, actor=staff_actor(request)):
             return super().user_change_password(request, id, form_url)
 

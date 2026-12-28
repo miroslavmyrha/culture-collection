@@ -73,7 +73,7 @@ def vrat_access_list(
     rows = (
         VratAccess.objects.for_access(access, Perm.MANAGE_MEMBERS)
         .filter(lab=lab)
-        .select_related("user", "granted_by", "ended_by", "workplace")
+        .select_related("user", "granted_by", "ended_by", "confirmed_by", "workplace")
     )
     if workplace_id is not None:
         rows = rows.filter(workplace_id=workplace_id)
@@ -87,7 +87,7 @@ def training_list(*, access: Access, lab: Lab) -> QuerySet[Training]:
     return (
         Training.objects.for_access(access, Perm.MANAGE_MEMBERS)
         .filter(lab=lab)
-        .select_related("user", "recorded_by")
+        .select_related("user", "recorded_by", "confirmed_by")
         .order_by("-trained_on", "-pk")
     )
 
@@ -108,13 +108,31 @@ def czech_day(at: datetime) -> date:
     return at.astimezone(PERMIT_TIME_ZONE).date()
 
 
+# A training record counts when it is not withdrawn and, for a manager's own record, once a
+# second manager confirmed it (#518). A withdrawn record never counted.
+COUNTED_TRAINING = Q(withdrawn_at__isnull=True) & (
+    ~Q(user=F("recorded_by")) | Q(confirmed_at__isnull=False)
+)
+
+
+def entry_counts_at(at: datetime) -> Q:
+    """An entry of the VRAT access list counts at `at` from the moment it was made, a manager's
+    own entry from its confirmation by a second manager (#518), until it ends."""
+    return (
+        Q(created_at__lte=at)
+        & (~Q(user=F("granted_by")) | Q(confirmed_at__lte=at))
+        & (Q(ended_at__isnull=True) | Q(ended_at__gt=at))
+    )
+
+
 def valid_trainings(*, lab_id: int | OuterRef, kind: str, day: date) -> QuerySet[Training]:
     """The trainings of `kind` in the lab that count on `day`: taken on or before it, within a
-    year (training_valid_until), not withdrawn. A withdrawn record never counted."""
+    year (training_valid_until), not withdrawn, and confirmed when a manager recorded their own
+    (COUNTED_TRAINING)."""
     return Training.objects.filter(
+        COUNTED_TRAINING,
         lab_id=lab_id,
         kind=kind,
-        withdrawn_at__isnull=True,
         trained_on__lte=day,
         trained_on__gte=_year_before(day),
     )
@@ -139,14 +157,16 @@ def is_trained(
 def has_vrat_access(*, user: User, lab: Lab, at: datetime, workplace_id: int | None = None) -> bool:
     """Whether the user's access to the lab's VRAT counted at the moment `at` (#329, #330): an
     entry on the list of `workplace_id` (of any workplace of the lab when None: a use without a
-    place) put on at or before `at` and not ended by then, AND a VRAT security training of the
-    lab that counts on the Czech day of `at` (training_valid_until). An entry made before #329
-    without a workplace never counts. The list's own history, so it answers for a past moment
-    too. An entry ends when its holder leaves the lab or is deactivated or erased; a service that
-    decides on the present holds the lab lock, so an ending at the same moment is seen in full."""
+    place) that counted at `at` (entry_counts_at: put on, and confirmed when a manager put
+    themselves on, #518, at or before `at`, and not ended by then), AND a VRAT security training
+    of the lab that counts on the Czech day of `at` (training_valid_until). An entry made before
+    #329 without a workplace never counts. The list's own history, so it answers for a past
+    moment too. An entry ends when its holder leaves the lab or is deactivated or erased; a
+    service that decides on the present holds the lab lock, so an ending at the same moment is
+    seen in full."""
     entries = VratAccess.objects.filter(
-        lab=lab, user=user, created_at__lte=at, workplace__isnull=False
-    ).filter(Q(ended_at__isnull=True) | Q(ended_at__gt=at))
+        entry_counts_at(at), lab=lab, user=user, workplace__isnull=False
+    )
     if workplace_id is not None:
         entries = entries.filter(workplace_id=workplace_id)
     return entries.exists() and is_trained(user=user, lab_id=lab.pk, day=czech_day(at))

@@ -29,9 +29,11 @@ from .serializers import (
     MemberCreateInputSerializer,
     MemberOutputSerializer,
     MemberRoleInputSerializer,
+    TrainingConfirmInputSerializer,
     TrainingInputSerializer,
     TrainingOutputSerializer,
     TrainingWithdrawInputSerializer,
+    VratAccessConfirmInputSerializer,
     VratAccessEndInputSerializer,
     VratAccessInputSerializer,
     VratAccessOutputSerializer,
@@ -293,19 +295,44 @@ TRAINING_INVALID = OpenApiResponse(
 )
 TRAINING_WITHDRAWN = OpenApiResponse(ProblemSerializer, "training_withdrawn: withdrawn already")
 VRAT_ENDED = OpenApiResponse(ProblemSerializer, "vrat_access_ended: ended already")
+VRAT_CONFIRM_REFUSED = OpenApiResponse(
+    ProblemSerializer,
+    "vrat_access_ended: ended already, or nothing_to_confirm: an entry for another person or one"
+    " confirmed already",
+)
+VRAT_CONFIRM_RULES = OpenApiResponse(
+    ProblemSerializer,
+    "A reason is required (reason_required), the entry is the caller's own (confirm_own_entry),"
+    " or its holder has no VRAT security training from the last year (training_required)",
+)
+TRAINING_CONFIRM_REFUSED = OpenApiResponse(
+    ProblemSerializer,
+    "training_withdrawn: withdrawn already, or nothing_to_confirm: a record of another person or"
+    " one confirmed already",
+)
+TRAINING_CONFIRM_RULES = OpenApiResponse(
+    ProblemSerializer,
+    "A reason is required (reason_required), or the record is the caller's own"
+    " (confirm_own_training)",
+)
+TRAINING_CONFIRM_INVALID = OpenApiResponse(
+    ProblemSerializer, "The person is no active member of the lab any more (invalid_user)"
+)
 
 
 # The lab's list of the people with access to its highly risky agents (act 281/2002 Sb.,
 # § 14a(4), ADR 0009 amendment of 2026-11-03), with its history. Part of no role: a manager puts
-# a member on it and takes them off, each with a reason. Only managers read it
-# (labs.manage_members), like the location grants. Every entry, open and ended, not paged: the
-# printed list for SÚJB holds all of them.
+# a member on it and takes them off, each with a reason; a manager's own entry counts once
+# another manager confirmed it (#518). Only managers read it (labs.manage_members), like the
+# location grants. Every entry, open and ended, not paged: the printed list for SÚJB holds all of
+# them.
 @extend_schema(parameters=[LAB_PARAMETER])
 class VratAccessViewSet(ScopedReadOnlyViewSet):
     action_perms = {
         "list": Perm.MANAGE_MEMBERS,
         "retrieve": Perm.MANAGE_MEMBERS,
         "create": Perm.MANAGE_MEMBERS,
+        "confirm": Perm.MANAGE_MEMBERS,
         "end": Perm.MANAGE_MEMBERS,
     }
     serializer_class = VratAccessOutputSerializer
@@ -360,7 +387,31 @@ class VratAccessViewSet(ScopedReadOnlyViewSet):
             workplace=data.validated_data["workplace"],
         )
         fresh = self.scoped_queryset().get(pk=entry.pk)
-        return Response(VratAccessOutputSerializer(fresh).data, status=status.HTTP_201_CREATED)
+        return Response(
+            VratAccessOutputSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=VratAccessConfirmInputSerializer,
+        responses={
+            200: VratAccessOutputSerializer,
+            (409, PROBLEM): VRAT_CONFIRM_REFUSED,
+            (422, PROBLEM): VRAT_CONFIRM_RULES,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="confirm")
+    def confirm(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        entry: VratAccess = self.get_object()
+        data = VratAccessConfirmInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.vrat_access_confirm(
+            access=access_of(request), entry=entry, reason=data.validated_data["reason"]
+        )
+        fresh = self.scoped_queryset().get(pk=entry.pk)
+        return Response(
+            VratAccessOutputSerializer(fresh, context=self.get_serializer_context()).data
+        )
 
     @extend_schema(
         request=VratAccessEndInputSerializer,
@@ -385,13 +436,15 @@ def _uuid_or_none(text: str) -> UUID | None:
 
 
 # The trainings of the lab's people (#330): act 281/2002 Sb., § 14a(6) for VRAT, act 78/2004 Sb.,
-# § 19 g) for GMO. Recorded and withdrawn by the lab's managers, read by them; not paged.
+# § 19 g) for GMO. Recorded and withdrawn by the lab's managers, read by them; not paged. A
+# manager's own record counts once another manager confirmed it (#518).
 @extend_schema(parameters=[LAB_PARAMETER])
 class TrainingViewSet(ScopedReadOnlyViewSet):
     action_perms = {
         "list": Perm.MANAGE_MEMBERS,
         "retrieve": Perm.MANAGE_MEMBERS,
         "create": Perm.MANAGE_MEMBERS,
+        "confirm": Perm.MANAGE_MEMBERS,
         "withdraw": Perm.MANAGE_MEMBERS,
     }
     serializer_class = TrainingOutputSerializer
@@ -435,7 +488,30 @@ class TrainingViewSet(ScopedReadOnlyViewSet):
             ),
         )
         fresh = self.scoped_queryset().get(pk=training.pk)
-        return Response(TrainingOutputSerializer(fresh).data, status=status.HTTP_201_CREATED)
+        return Response(
+            TrainingOutputSerializer(fresh, context=self.get_serializer_context()).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=TrainingConfirmInputSerializer,
+        responses={
+            200: TrainingOutputSerializer,
+            (400, PROBLEM): TRAINING_CONFIRM_INVALID,
+            (409, PROBLEM): TRAINING_CONFIRM_REFUSED,
+            (422, PROBLEM): TRAINING_CONFIRM_RULES,
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="confirm")
+    def confirm(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        training: Training = self.get_object()
+        data = TrainingConfirmInputSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        services.training_confirm(
+            access=access_of(request), training=training, reason=data.validated_data["reason"]
+        )
+        fresh = self.scoped_queryset().get(pk=training.pk)
+        return Response(TrainingOutputSerializer(fresh, context=self.get_serializer_context()).data)
 
     @extend_schema(
         request=TrainingWithdrawInputSerializer,

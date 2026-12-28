@@ -375,7 +375,10 @@ export function makeLocationGrant(overrides: Partial<LocationGrant> = {}): Locat
 
 export type VratAccess = Schemas['VratAccessOutput']
 
-/** An open entry of the VRAT access list; pass ended_at, ended_by and end_reason for an ended one. */
+/**
+ * An open entry of the VRAT access list for another person; pass ended_at, ended_by and end_reason
+ * for an ended one, awaits_confirmation and may_confirm for a manager's own entry (#518).
+ */
 export function makeVratAccess(overrides: Partial<VratAccess> = {}): VratAccess {
   const n = next()
   return {
@@ -394,13 +397,20 @@ export function makeVratAccess(overrides: Partial<VratAccess> = {}): VratAccess 
     person_name: '',
     granted_by_name: '',
     ended_by_name: '',
+    awaits_confirmation: false,
+    confirmed_by: null,
+    confirmed_at: null,
+    may_confirm: false,
     ...overrides,
   }
 }
 
 export type Training = Schemas['TrainingOutput']
 
-/** A VRAT security training of today a year ago and counting; pass withdrawn_at to withdraw it. */
+/**
+ * A VRAT security training of today a year ago and counting; pass withdrawn_at to withdraw it,
+ * awaits_confirmation and may_confirm for a manager's own record (#518).
+ */
 export function makeTraining(overrides: Partial<Training> = {}): Training {
   const n = next()
   return {
@@ -418,6 +428,10 @@ export function makeTraining(overrides: Partial<Training> = {}): Training {
     withdrawn_at: null,
     withdrawn_by_name: '',
     withdraw_reason: '',
+    awaits_confirmation: false,
+    confirmed_by: null,
+    confirmed_at: null,
+    may_confirm: false,
     ...overrides,
   }
 }

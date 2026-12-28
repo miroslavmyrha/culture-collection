@@ -12,7 +12,8 @@ manager of a lab the user belongs to proposes, another manager of that lab confi
 superusers for a user in no lab, for a superuser and for a manager of another lab, #508),
 neither of them the user. The confirmation removes every factor and ends the user's sessions,
 and the user enrols again at the next sign-in. The database holds the same rules (users 0008,
-0009 and 0013).
+0009 and 0015). An enrolment code has the same deciders, and for a superuser or a manager of
+another lab it is issued by superusers too (#518, users 0016).
 
 Lock order as everywhere: the user row first, then the lab, then the rows of that lab.
 """
@@ -130,6 +131,14 @@ class ResetBySuperusers(RuleViolation):
     default_detail = (
         "Two superusers reset the second factor of a superuser or of a manager of another lab."
         " Ask a superuser."
+    )
+
+
+class CodeBySuperusers(RuleViolation):
+    default_code = "code_by_superusers"
+    default_detail = (
+        "A superuser issues the enrolment code of a superuser or of a manager of another lab,"
+        " through the second factor reset. Ask a superuser."
     )
 
 
@@ -510,13 +519,17 @@ def remove_all(user: User) -> tuple[int, int, int]:
 
 def enrolment_code_issue(*, actor: User, user: User, lab: Lab | None, reason: str) -> str:
     """A one-time code for the first enrolment of a factor, from a manager of a lab the user
-    belongs to (a superuser when no lab is named), with a reason. The plain code leaves here
-    once, to be handed over; only its hash is stored."""
+    belongs to (a superuser when no lab is named), with a reason. A code for a superuser or for a
+    manager of another lab than the code's is for superusers, as their reset is (#518,
+    _needs_superusers). The plain code leaves here once, to be handed over; only its hash is
+    stored."""
     reason = _reason(reason)
     code = _new_code()
     hashed = _hash(code)
     with audited_atomic():
         locked = _locked_decision(actor, user, lab)
+        if _needs_superusers(locked, lab):
+            raise CodeBySuperusers
         _issue(actor, locked, lab, reason, hashed)
     return code
 
@@ -590,7 +603,8 @@ def _may_decide(actor: User, user: User, lab: Lab | None) -> bool:
 
 def _needs_superusers(user: User, lab: Lab | None) -> bool:
     """A reset in a lab of a superuser, or of a manager of another lab, is proposed and confirmed
-    by two superusers instead (#508). Read under the locks of the caller."""
+    by two superusers instead (#508), and their enrolment code is issued by superusers (#518).
+    Read under the locks of the caller."""
     if lab is None:
         return False
     return (

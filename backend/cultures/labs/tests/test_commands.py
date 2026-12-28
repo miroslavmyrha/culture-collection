@@ -293,7 +293,10 @@ def test_its_writes_are_audited_as_the_command() -> None:
         "user_changed",
         "training_recorded",
         "user_changed",
-        *["training_recorded"] * 6,
+        # #518: the manager's own GMO and RAT trainings, each confirmed by e2e-manager as a
+        # manager of the lab for that moment.
+        *["training_recorded", "member_added", "training_confirmed", "member_removed"] * 2,
+        *["training_recorded"] * 4,
         "gmo_diary_opened",
         "gmo_diary_described",
         "gmo_diary_entry_written",
