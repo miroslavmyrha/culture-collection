@@ -1834,15 +1834,22 @@ listed here so that the test can tell them from a regulated gate without a rule.
 
 - Kind: own control
 - Source: decisions of 2026-11-30 and Mirek's of 2026-12-01 (#171): the register's unit is the permit's (R-PERMIT-09)
-- Code: `backend/cultures/lineage/services/register.py::_unit_for`, `backend/cultures/lineage/services/register.py::_sheet`, `backend/cultures/lineage/services/register.py::_close`, `backend/cultures/lineage/services/register.py::_measured`, `backend/cultures/lineage/services/register.py::_given`
-- Tests: `backend/cultures/lineage/tests/test_register.py::test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit`, `backend/cultures/lineage/tests/test_register.py::test_the_service_refuses_a_signature_without_a_fresh_second_factor`
+- Code: `backend/cultures/lineage/services/register.py::_unit_for`, `backend/cultures/lineage/services/register.py::_sheet`, `backend/cultures/lineage/services/register.py::_close`, `backend/cultures/lineage/services/register.py::_measured`, `backend/cultures/lineage/services/register.py::_corrected`, `backend/cultures/lineage/services/register.py::_given`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_correction_on_a_measured_sheet_signs_in_its_turn_and_the_book_closes`, `backend/cultures/lineage/tests/test_register.py::test_a_correction_that_would_take_the_stock_below_zero_is_refused_at_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit`, `backend/cultures/lineage/tests/test_register.py::test_the_service_refuses_a_signature_without_a_fresh_second_factor`
 - How: a sheet takes the unit of the permit that covers its agent (a counted one first), and for
   RAT, which no permit covers, ampule counted as vials. In a counted unit the app writes
   received, issued and stock from the vials; in a mass, a volume or CFU they stay empty until the
   keeper signs the line and gives its quantity from the paper book, and the stock follows.
+  A correction states its quantity when written, so it is signed in its turn with none (a
+  quantity given is refused); it keeps the stock it was written with, or, written while the
+  line before it was unsigned, takes the stock that follows from that line, and the next line
+  builds on it (#464).
   Mirek's decision of 2026-12-01: when the permit's unit for the agent changes, the next
   movement closes the agent's sheet (readable, no new line, no correction) and opens a new one
   in the new unit with its own opening stock for a keeper to confirm.
+- Limits: a correction that would take the stock below zero when it is signed is refused and
+  stays unsigned, and so do the lines after it. An issue above the stock waits the same way:
+  its correction comes after it, and the lines are signed in order.
 
 #### R-REG-05 A line never changes; a mistake is corrected by a new line that names it
 

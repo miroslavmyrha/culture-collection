@@ -357,9 +357,131 @@ def test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing(
             note="Weighed again.",
         )
     assert fixed.stock == Decimal("1.350")
+    # A correction states its quantity when written (#464): signing it takes none, and keeps its
+    # stock.
     with pytest.raises(services.InvalidRegisterLine) as stated:
         sign(register_keeper, fixed, Decimal(1))
-    assert stated.value.detail == "A correction states its quantity when written."
+    assert stated.value.detail == "A correction states its quantity when written: give no quantity."
+    assert stated.value.attr == "quantity"
+    sign(register_keeper, fixed)
+    assert lines(sheet)[-1] == (
+        4,
+        RegisterLineKind.CORRECTION,
+        Decimal("0.100"),
+        None,
+        Decimal("1.350"),
+        0,
+    )
+
+
+def measured_vrat(lab: Lab, make_deposit: MakeDeposit, mockia: Taxon, curator: User) -> Strain:
+    """A VRAT strain whose permit states its agent in mg: a unit the app does not measure."""
+    permit = make_permit(lab, AuthorisationKind.CZ_VRAT, covers=[])
+    cover(permit, ["annex-1 I.II 2"], Decimal(50), QuantityUnit.MG)
+    deposit = make_deposit("checking", name_as_received="Mockia vulgaris V2")
+    with as_actor(curator):
+        accepted = deposits.deposit_accept(
+            access=access_for(curator), deposit=deposit, facts=facts(mockia, restrictions=[VRAT])
+        )
+    assert accepted.strain is not None
+    return accepted.strain
+
+
+def correct(
+    user: User, line: RegisterLine, *, received: str | None = None, issued: str | None = None
+) -> RegisterLine:
+    with audit_context(channel=Channel.API, actor=user, request_id="req-fix"):
+        return services.register_line_correct(
+            access=access_for(user),
+            line=line,
+            received=None if received is None else Decimal(received),
+            issued=None if issued is None else Decimal(issued),
+            note="Weighed again.",
+        )
+
+
+@pytest.mark.rule("R-REG-04")
+def test_a_correction_on_a_measured_sheet_signs_in_its_turn_and_the_book_closes(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    workplace: Workplace,
+    technician: User,
+    register_keeper: User,
+    as_technician: AuditContext,
+) -> None:
+    strain = measured_vrat(lab, make_deposit, mockia, curator)
+    preserve(technician, passage0(strain), vial_count=2, within_permit=True)
+    sheet = sheet_of(strain)
+    opening, receipt = sheet.lines.order_by("number")
+    # Written before the lines above it are signed, the correction has no stock yet: it takes
+    # the stock that follows from the line before it when it is signed.
+    fixed = correct(register_keeper, receipt, received="0.1")
+    assert fixed.stock is None
+    vial = Vial.objects.filter(batch__strain=strain).order_by("pk").first()
+    assert vial is not None
+    services.vial_revive(access=access_for(technician), vial=vial)
+    issue = sheet.lines.get(number=4)
+    with pytest.raises(services.EarlierLineUnsigned):
+        sign(register_keeper, issue, Decimal("0.5"))
+    sign(register_keeper, opening, Decimal("1.5"))
+    sign(register_keeper, receipt, Decimal("0.250"))
+    sign(register_keeper, fixed)
+    # The next line builds on the correction's stock.
+    sign(register_keeper, issue, Decimal("0.5"))
+    assert lines(sheet) == [
+        (1, RegisterLineKind.OPENING, None, None, Decimal("1.500"), 0),
+        (2, RegisterLineKind.RECEIPT, Decimal("0.250"), None, Decimal("1.750"), 2),
+        (3, RegisterLineKind.CORRECTION, Decimal("0.100"), None, Decimal("1.850"), 0),
+        (4, RegisterLineKind.ISSUE, None, Decimal("0.500"), Decimal("1.350"), 1),
+    ]
+    signed = AuditEvent.objects.filter(
+        event_type="register_line_signed", subject_id=fixed.public_id
+    ).get()
+    assert signed.changes["stock"] == [None, "1.850"]
+    # Written after every line above it is signed, it keeps the stock it was written with.
+    later = correct(register_keeper, issue, issued="0.35")
+    assert later.stock == Decimal("1.000")
+    sign(register_keeper, later)
+    assert RegisterLine.objects.get(pk=later.pk).stock == Decimal("1.000")
+    book = sheet.register_book
+    with audit_context(channel=Channel.API, actor=register_keeper, request_id="req-book"):
+        closed = services.register_book_close(
+            access=access_for(register_keeper),
+            book=book,
+            closed_on=permit_today(),
+            reason="The workplace stops handling VRAT.",
+            factor_at=clock.time(),
+        )
+    assert closed.closed_on == permit_today()
+
+
+@pytest.mark.rule("R-REG-04")
+def test_a_correction_that_would_take_the_stock_below_zero_is_refused_at_signing(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    workplace: Workplace,
+    technician: User,
+    register_keeper: User,
+    as_technician: AuditContext,
+) -> None:
+    strain = measured_vrat(lab, make_deposit, mockia, curator)
+    preserve(technician, passage0(strain), vial_count=1, within_permit=True)
+    sheet = sheet_of(strain)
+    opening, receipt = sheet.lines.order_by("number")
+    fixed = correct(register_keeper, receipt, issued="2")
+    sign(register_keeper, opening, Decimal(1))
+    sign(register_keeper, receipt, Decimal("0.5"))
+    with pytest.raises(services.InvalidRegisterLine) as below:
+        sign(register_keeper, fixed)
+    assert below.value.detail == "The stock would fall below zero."
+    assert below.value.attr == "quantity"
+    assert RegisterLine.objects.get(pk=fixed.pk).signed_by_id is None
 
 
 @pytest.mark.rule("R-REG-05")
