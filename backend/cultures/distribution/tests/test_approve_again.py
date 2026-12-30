@@ -15,18 +15,21 @@ from cultures.biosafety.policy import permit_today
 from cultures.core.exceptions import RuleViolation
 from cultures.distribution import services
 from cultures.distribution.models import (
+    ClassificationBasis,
     DistributionRequest,
     FindingDecision,
+    PackingInstruction,
     PermitKind,
     Requester,
     RequestStatus,
+    TransportClass,
 )
 from cultures.labs.access import access_for
 from cultures.labs.models import Lab
 from cultures.labs.permissions import Role
 from cultures.labs.tests.conftest import member_of
 from cultures.strains import services as strains
-from cultures.strains.tests.conftest import DUAL_USE
+from cultures.strains.tests.conftest import DUAL_USE, GMO
 from cultures.taxonomy.models import Taxon
 from cultures.users.models import User
 
@@ -168,6 +171,35 @@ def test_a_finding_on_another_line_is_another_finding(
     refused(services.ApproveAgain, "approve_again", lambda: prepare(others[0], request))
 
 
+@pytest.mark.rule("R-DIST-03")
+def test_a_restriction_of_another_kind_is_another_finding(
+    *, curator: User, approver: User, manager: User, lab: Lab, requester: Requester,
+    supply: Supply, mockia: Taxon, others: tuple[User, User],
+) -> None:  # fmt: skip
+    """A manager decided the dual-use finding of a line; a GMO restriction added to its strain
+    later was not decided with it (#468), and only that one is decided again."""
+    add_permit(curator, requester, PermitKind.GMO_CONTAINED_USE)
+    strain = supply(mockia, restrictions=[DUAL_USE], vials=6)
+    request = submit(curator, lab, requester, [(strain, 1)])
+    accept_mtas(curator, request)
+    approve(approver, request, "Dual-use inside the EU needs no licence.")
+    with as_actor(curator):
+        strains.strain_restriction_add(
+            access=access_for(curator), strain=strain, restriction=GMO, reason="Read."
+        )
+    error = refused(services.ApproveAgain, "approve_again", lambda: prepare(others[0], request))
+    assert "is regulated (gmo)" in error.detail
+    assert "dual_use" not in error.detail
+    approve_again(manager, request)
+    prepare(
+        others[0],
+        request,
+        transport_class=TransportClass.UN3245,
+        classification_basis=ClassificationBasis.GMO_NOT_INFECTIOUS,
+        packing_instruction=PackingInstruction.P904,
+    )
+
+
 # The second approval.
 
 
@@ -253,7 +285,7 @@ def test_the_table_keeps_a_decision_as_it_was_written(
     request = regulated()
     decided = FindingDecision.objects.get(request=request)
     assert (decided.key, decided.decided_by) == (
-        f"regulated:{request.lines.get().public_id}",
+        f"regulated:{request.lines.get().public_id}:dual_use",
         approver,
     )
     for statement in (

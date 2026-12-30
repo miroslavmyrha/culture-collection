@@ -382,7 +382,7 @@ def test_a_risk_group_raised_after_the_preparation_makes_the_exemption_refused_a
 
 
 @pytest.mark.rule("R-SHIP-02")
-def test_a_gmo_restriction_added_after_the_preparation_refuses_the_exemption_at_confirmation(
+def test_a_gmo_restriction_added_after_the_preparation_asks_a_manager_and_refuses_the_exemption(
     *,
     curator: User,
     manager: User,
@@ -402,10 +402,17 @@ def test_a_gmo_restriction_added_after_the_preparation_refuses_the_exemption_at_
             ),
             reason="Recorded from the notification of contained use.",
         )
+    # The approval decided the dual-use restriction only (#468): the prepared shipment stops.
+    refused(services.ApproveAgain, "approve_again", lambda: confirm(manager, request))
+    withdraw(curator, request, "The strain is a GMO.")
+    with as_actor(manager):
+        services.request_approve_again(
+            access=access_for(manager), request=request, reason="The notification covers it."
+        )
     error = refused(
         services.InvalidDistribution,
         "gmo_not_exempt",
-        lambda: confirm(manager, request),
+        lambda: prepare(curator, request),
         attr="transport_class",
     )
     assert "a genetically modified organism is not exempt" in error.detail

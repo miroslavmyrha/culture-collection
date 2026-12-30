@@ -302,6 +302,31 @@ def test_an_entry_for_a_part_of_a_species_leaves_a_manager_to_decide(
 
 
 @pytest.mark.rule("R-DIST-12")
+def test_every_entry_for_a_part_of_the_species_is_asked_and_decided(
+    *, ask: Any, supply: Supply, requester: Requester, curator: User, manager: User
+) -> None:
+    """A strain reached by two such entries (#524): Shigella dysenteriae recorded as a synonym of
+    Escherichia coli. The manager is asked about both, and one approval decides both."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=2)
+    coli = adr_taxon("Escherichia coli")
+    make_synonym("Shigella dysenteriae", Rank.SPECIES, coli)
+    strain = supply(coli, risk_group=2)
+    request = ask(strain, containment_level=2)
+    name = strain.accession_number
+    assert [f.sentence for f in evaluate(request, permit_today()).findings] == [
+        f"{name}: {adr_said(code)}, for {part} only. This collection does not ship Category A:"
+        f" a manager approves only when this strain is not {part}."
+        for code, part in (("UN2814-14", "verotoxigenická"), ("UN2814-43", "typ 1"))
+    ]
+    approve(manager, request, reason="Neither: typed by the depositor (invented example).")
+    line = request.lines.get().public_id
+    assert set(request.finding_decisions.values_list("key", flat=True)) == {
+        f"category_a_part_listed:{line}:UN2814-14",
+        f"category_a_part_listed:{line}:UN2814-43",
+    }
+
+
+@pytest.mark.rule("R-DIST-12")
 def test_a_strain_off_the_table_at_risk_group_3_is_still_warned(
     ask: Any, supply: Supply, requester: Requester, curator: User, mockia: Taxon
 ) -> None:
@@ -992,13 +1017,16 @@ def test_a_strains_restrictions_are_met_in_the_order_of_their_kinds(
     found = evaluate(ask(strain), permit_today()).findings
     assert [f.code for f in found] == [
         "regulated",
+        "regulated",
         "rat_notice_missing",
         "isolation_facility_missing",
         "loa_missing",
     ]
-    assert found[0].sentence == (
-        f"{strain.accession_number} is regulated (cz_rat, quarantine_pest): a manager approves it."
-    )
+    name = strain.accession_number
+    assert [f.sentence for f in found[:2]] == [
+        f"{name} is regulated (cz_rat): a manager approves it.",
+        f"{name} is regulated (quarantine_pest): a manager approves it.",
+    ]
 
 
 @pytest.mark.rule("R-DIST-16")
@@ -1071,6 +1099,8 @@ def test_a_finding_is_decided_by_its_code_and_its_line(ask: Any, supply: Supply)
     assert finding_key(Finding("contact_erased", Severity.BLOCK, "Erased.")) == "contact_erased"
     in_line = Finding("regulated", Severity.MANAGER, "Regulated.", line)
     assert finding_key(in_line) == f"regulated:{line.public_id}"
+    of_a_kind = Finding("regulated", Severity.MANAGER, "Regulated.", line, "gmo")
+    assert finding_key(of_a_kind) == f"regulated:{line.public_id}:gmo"
 
 
 @pytest.mark.parametrize("lines", [1, 3])

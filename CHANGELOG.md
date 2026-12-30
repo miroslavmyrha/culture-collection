@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- A manager decides each restriction kind of a line and each partly listed ADR entry on its own: a restriction of another kind added after the approval asks for a new one, where the first decision used to cover it, and a strain that two entries name in part asks about both (R-DIST-03, R-DIST-12, #468, #524). A request approved before the upgrade with a regulated line is approved again before it ships.
 - develop and main require the CI jobs of a pull request to be green before a merge, for the maintainer too; CONTRIBUTING.md names them (#495).
 - The scale job and the escape summary run under bash with pipefail, so they fail with their command and not with tee; check.sh fails on a workflow step that pipes into tee without it. The scale job could not fail before (#496).
 - A correction on a register sheet in a measured unit is signed without a quantity, the stock follows from what it corrects, so the lines after it can be signed and the book can close; before, its signature was always refused (R-REG-04, #464).

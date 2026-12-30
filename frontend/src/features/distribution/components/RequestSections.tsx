@@ -183,7 +183,7 @@ function Lines({ lines, shipped }: { lines: Line[]; shipped: boolean }) {
 
 function findingItem(f: Finding) {
   return (
-    <Typography component="li" key={`${f.code}-${f.line ?? 'request'}`} data-code={f.code} sx={{ overflowWrap: 'anywhere' }}>
+    <Typography component="li" key={`${f.code}-${f.line ?? 'request'}-${f.sentence}`} data-code={f.code} sx={{ overflowWrap: 'anywhere' }}>
       {f.sentence}
     </Typography>
   )
