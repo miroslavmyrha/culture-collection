@@ -864,8 +864,8 @@ class RevealLogEntrySerializer(serializers.Serializer[Any]):
 
 class RegisterSheetOutputSerializer(serializers.ModelSerializer[RegisterSheet]):
     """A sheet of the register with its head (decree 474/2002 Sb., Annex 3): workplace, agent and
-    its ordinal, unit; its last number, the stock its last line states (empty while a keeper has
-    not given a measured quantity), and the lines waiting for a signature."""
+    its ordinal, unit; its last number, its stock (empty while a keeper has not given a measured
+    quantity), and the lines waiting for a signature."""
 
     book = serializers.ChoiceField(choices=RestrictionKind.choices, read_only=True)
     unit = serializers.ChoiceField(choices=QuantityUnit.choices, read_only=True)
