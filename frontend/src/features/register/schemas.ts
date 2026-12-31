@@ -35,7 +35,7 @@ export const REGISTER_ERRORS: ErrorTable = {
   '403:step_up_required': 'Signing the register asks your second factor again. Confirm it on the Security page of your account, then sign.',
   '422:earlier_line_unsigned': 'Sign the earlier lines of this sheet first.',
   '422:line_signed': 'This line was signed meanwhile. Reload to see it.',
-  '409:register_sheet_closed': "This sheet is closed: the permit's unit for the agent changed. Write the correction on the agent's new sheet.",
+  '409:register_sheet_closed': "This sheet is closed: the permit's unit for the agent changed. It takes no correction now: write it on the agent's new sheet.",
   '409:register_book_closed': 'This book is closed: it takes no further record. Reload to see it.',
   '422:register_book_signed': "You signed this book's opening page already.",
   '422:register_book_handed_over': "This book's handover to SÚJB is recorded already. Reload to see it.",
@@ -68,4 +68,49 @@ export function bookState(book: RegisterBook): string {
   if (book.handed_over_on !== null) return `Handed over to SÚJB on ${book.handed_over_on}`
   if (book.closed_on !== null) return `Closed on ${book.closed_on}, kept until ${book.keep_until ?? ''}`
   return book.opening_complete ? 'Open' : 'Open, its opening page to complete'
+}
+
+/** A correction written with its stock and not signed yet: it is signed next (#521). */
+function waitingCorrection(lines: RegisterLine[]): RegisterLine | undefined {
+  return lines.find((l) => l.kind === 'correction' && l.signed_by === null && l.stock !== null)
+}
+
+/**
+ * The line a keeper signs next: the first unsigned one, or on a measured sheet the correction
+ * written past it when that is an issue (#521).
+ */
+export function nextToSign(sheet: RegisterSheet, lines: RegisterLine[]): RegisterLine | undefined {
+  const first = lines.find((l) => l.signed_by === null)
+  if (sheet.counted || first?.kind !== 'issue') return first
+  return waitingCorrection(lines) ?? first
+}
+
+export type CorrectionState = { offered: boolean; receivesOnly: boolean; lines: RegisterLine[]; reason: string | undefined }
+
+/**
+ * Whether a keeper may write a correction now, of which lines, and why not (#521): on a counted
+ * sheet or below signed lines always; on a measured sheet whose first unsigned line is an issue
+ * only a receipt, of a signed line, and one at a time. A closed sheet takes only the last kind
+ * (#526), and its head says it is closed.
+ */
+export function correctionState(sheet: RegisterSheet, lines: RegisterLine[]): CorrectionState {
+  const first = lines.find((l) => l.signed_by === null)
+  const pastIssue = !sheet.counted && first?.kind === 'issue'
+  if (sheet.closed_at !== null && !pastIssue) return { offered: false, receivesOnly: false, lines, reason: undefined }
+  if (sheet.counted || first === undefined) return { offered: true, receivesOnly: false, lines, reason: undefined }
+  const refused = { offered: false, receivesOnly: false, lines }
+  if (first.kind !== 'issue') {
+    return {
+      ...refused,
+      reason: 'A correction is written once every line of this sheet is signed: in a measured unit it builds on the stock of the line above it.',
+    }
+  }
+  const waiting = waitingCorrection(lines)
+  if (waiting !== undefined) return { ...refused, reason: `Sign the correction on line ${waiting.number} first: another one builds on its stock.` }
+  return {
+    offered: true,
+    receivesOnly: true,
+    lines: lines.filter((l) => l.signed_by !== null),
+    reason: `If the sheet holds less than line ${first.number} issues, a line above it was given too little: a correction of that line, with what more was received, may come first and is signed before the issue.`,
+  }
 }

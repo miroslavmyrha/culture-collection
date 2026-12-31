@@ -1,6 +1,6 @@
 # Rules written twice
 
-This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found. #420 closes the witness's workplace and the permit of a destruction. #509 adds the rules a destruction's confirmation asks again, read from develop `55c74d4`. On 2026-12-26 he decided two access rules for both sides, and #508 adds them: a location grant ends with the deactivation, and a reset of a superuser or of a manager of another lab is for superusers. On 2026-12-26 and 2026-12-27 he decided three more access rules, and #518 adds the two the database holds: a second manager confirms a manager's own VRAT entry or training, which the witness of a VRAT destruction counts the same way, and the enrolment code of a superuser or of a manager of another lab is for superusers.
+This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found. #420 closes the witness's workplace and the permit of a destruction. #509 adds the rules a destruction's confirmation asks again, read from develop `55c74d4`. On 2026-12-26 he decided two access rules for both sides, and #508 adds them: a location grant ends with the deactivation, and a reset of a superuser or of a manager of another lab is for superusers. On 2026-12-26 and 2026-12-27 he decided three more access rules, and #518 adds the two the database holds: a second manager confirms a manager's own VRAT entry or training, which the witness of a VRAT destruction counts the same way, and the enrolment code of a superuser or of a manager of another lab is for superusers. On 2026-12-27 he decided that a correction on a measured register sheet waits for the lines above it, and on 2026-12-28 and 2026-12-30 the one exception, and #521 adds both to both sides.
 
 The rows come from four sources:
 
@@ -87,6 +87,14 @@ With #509, #508 and #518 together:
 - Examples or one side only: 40, of which 34 regulated.
 - Drift: 3 places, as before.
 
+With #521 (a correction on a measured register sheet, one migration):
+
+- Twins: 77.
+- Regulated: 61.
+- Every-pair parity: 32, of which 24 regulated.
+- Examples or one side only: 40, of which 34 regulated.
+- Drift: 3 places, as before. The rule is new, and both sides get it in the same change.
+
 ## Twins
 
 Regulated rules come first, ordered by risk: shipment, distribution, lineage and destruction, strains, permits, access. The rest follow.
@@ -115,7 +123,8 @@ Regulated rules come first, ordered by risk: shipment, distribution, lineage and
 | R-ESC-01 | An escape notice is owed for VRAT or quarantine pest | `lineage/models.py:591 ESCAPE_NOTIFIED_KINDS` | lineage 0020 `lineage_vialescapenotice_guard` | yes | every-pair: `lineage/tests/test_escape_notices.py::test_the_trigger_agrees_with_escape_due` |
 | R-REG-08 | A closed book changes only by its handover | `lineage/services/register_book.py:147`, `:412` | lineage 0025 `lineage_registerbook_guard` | yes | examples: `lineage/tests/test_register_book.py::test_a_book_closes_with_every_line_signed_and_takes_no_record_after` |
 | R-REG-07 | Statutory and keeper signatures are written once | `lineage/services/register_book.py:215`, `:315` | lineage 0025 `lineage_registerbookkeeper_guard`, `lineage_statutoryrepresentative_guard` | yes | examples: `lineage/tests/test_register_book.py::test_the_statutory_representative_signs_once_and_home_asks_until_then` |
-| R-REG-05 | A line is signed once, a closed sheet takes no line | `lineage/services/register.py:581`, `:699` | lineage 0025 `lineage_registerline_guard` | yes | examples: `lineage/tests/test_register.py::test_the_database_keeps_lines_as_written` |
+| R-REG-04 | On a measured sheet a correction is written below signed lines only, or as a receipt when the first unsigned line is an issue, one at a time, with the stock that follows from the signed lines. On a closed sheet only that receipt | `lineage/services/register.py register_line_correct` | lineage 0033 and 0034 `lineage_registerline_guard` | yes | every-pair: `lineage/tests/test_register_correction_parity.py::test_the_table_takes_a_correction_exactly_when_the_service_does` |
+| R-REG-05 | A line is signed once, a closed sheet takes no line but the correction of R-REG-04 (lineage 0034, #526) | `lineage/services/register.py:581`, `:699` | lineage 0025 `lineage_registerline_guard` | yes | examples: `lineage/tests/test_register.py::test_the_database_keeps_lines_as_written` |
 | R-REG-02 | A unit's workplace is of its lab and set once | `storage/services.py:573 unit_set_workplace` | storage 0005 `storage_unit_workplace_guard` | yes | examples: `lineage/tests/test_register.py::test_a_workplace_and_a_units_workplace_are_set_once` |
 | R-RET-01/02 | Anonymise only the name columns, after the keeping period | `lineage/services/retention.py:53 BOOK_FIELDS`, `:228 _expired_row` | lineage 0026 `lineage_anonymisation_only` | yes | examples: `lineage/tests/test_retention.py::test_the_guards_let_through_only_the_marker_on_a_record_past_its_period` |
 | R-QEND-03 | An end notice names a quarantine permit and a strain of its lab | `lineage/services/quarantine_end.py:85` | lineage 0028 `lineage_quarantineendnotice_guard` | yes | none |

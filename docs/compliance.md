@@ -1887,23 +1887,41 @@ listed here so that the test can tell them from a regulated gate without a rule.
 #### R-REG-04 In a unit the app does not measure, the keeper gives the quantity when signing
 
 - Kind: own control
-- Source: decisions of 2026-11-30 and Mirek's of 2026-12-01 (#171): the register's unit is the permit's (R-PERMIT-09)
-- Code: `backend/cultures/lineage/services/register.py::_unit_for`, `backend/cultures/lineage/services/register.py::_sheet`, `backend/cultures/lineage/services/register.py::_close`, `backend/cultures/lineage/services/register.py::_measured`, `backend/cultures/lineage/services/register.py::_corrected`, `backend/cultures/lineage/services/register.py::_given`
-- Tests: `backend/cultures/lineage/tests/test_register.py::test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_correction_on_a_measured_sheet_signs_in_its_turn_and_the_book_closes`, `backend/cultures/lineage/tests/test_register.py::test_a_correction_that_would_take_the_stock_below_zero_is_refused_at_signing`, `backend/cultures/lineage/tests/test_register.py::test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit`, `backend/cultures/lineage/tests/test_register.py::test_the_service_refuses_a_signature_without_a_fresh_second_factor`
+- Source: decisions of 2026-11-30 and Mirek's of 2026-12-01 (#171): the register's unit is the permit's (R-PERMIT-09); Mirek's of 2026-12-27, 2026-12-28 and 2026-12-30 (#521): a correction below signed lines only, or when the first unsigned line is an issue, then on a closed sheet too (2026-12-30, #526)
+- Code: `backend/cultures/lineage/services/register.py::_unit_for`, `backend/cultures/lineage/services/register.py::_sheet`, `backend/cultures/lineage/services/register.py::_close`, `backend/cultures/lineage/services/register.py::_measured`, `backend/cultures/lineage/services/register.py::_corrected`, `backend/cultures/lineage/services/register.py::_given`, `backend/cultures/lineage/services/register.py::register_line_correct`, `backend/cultures/lineage/services/register.py::_may_correct_measured`, `backend/cultures/lineage/services/register.py::_in_order`, `backend/cultures/lineage/services/register.py::_correction_waits`, `backend/cultures/lineage/services/register.py::_measured_stock`, `backend/cultures/lineage/selectors.py::register_sheets`, `backend/cultures/lineage/migrations/0033_register_correction_below_signed_lines.py::add_block`, `backend/cultures/lineage/services/register.py::_past_an_issue`, `backend/cultures/lineage/migrations/0034_closed_sheet_correction.py::allow_past_an_issue`
+- Tests: `backend/cultures/lineage/tests/test_register.py::test_in_a_measured_unit_the_keeper_gives_each_quantity_when_signing`, `backend/cultures/lineage/tests/test_register.py::test_on_a_measured_sheet_a_correction_waits_for_the_lines_above_it_and_the_book_closes`, `backend/cultures/lineage/tests/test_register.py::test_a_correction_that_would_take_the_stock_below_zero_is_refused_when_written`, `backend/cultures/lineage/tests/test_register.py::test_a_measured_sheet_reaches_its_close_whenever_a_correction_is_tried`, `backend/cultures/lineage/tests/test_register.py::test_an_issue_above_the_stock_takes_a_correction_first_and_the_book_closes`, `backend/cultures/lineage/tests/test_register.py::test_a_refused_issue_with_more_lines_after_it_still_reaches_the_close`, `backend/cultures/lineage/tests/test_register.py::test_a_closed_sheet_with_an_issue_above_its_stock_still_reaches_the_handover`, `backend/cultures/lineage/tests/test_register.py::test_a_closed_sheet_with_no_unsigned_issue_first_takes_no_correction`, `backend/cultures/lineage/tests/test_register.py::test_on_a_counted_sheet_a_correction_is_written_below_unsigned_lines`, `backend/cultures/lineage/tests/test_register_correction_parity.py::test_the_table_takes_a_correction_exactly_when_the_service_does`, `backend/cultures/lineage/tests/test_register_correction_parity.py::test_both_sides_build_on_one_stock_when_the_signatures_share_a_time`, `backend/cultures/lineage/tests/test_register_correction_parity.py::test_the_table_wants_a_measured_correction_with_the_stock_that_follows`, `backend/cultures/lineage/tests/test_register_correction_parity.py::test_a_closed_sheet_takes_no_line_of_a_movement_even_past_an_issue`, `backend/cultures/lineage/tests/test_register_correction_migration.py::test_older_corrections_sign_as_before_and_the_same_write_is_refused`, `backend/cultures/lineage/tests/test_register_correction_migration.py::test_a_closed_sheet_takes_a_correction_past_an_issue_since_lineage_0034`, `backend/cultures/lineage/tests/test_register.py::test_a_new_permit_in_another_unit_closes_the_sheet_and_opens_one_in_its_unit`, `backend/cultures/lineage/tests/test_register.py::test_the_service_refuses_a_signature_without_a_fresh_second_factor`
 - How: a sheet takes the unit of the permit that covers its agent (a counted one first), and for
   RAT, which no permit covers, ampule counted as vials. In a counted unit the app writes
   received, issued and stock from the vials; in a mass, a volume or CFU they stay empty until the
-  keeper signs the line and gives its quantity from the paper book, and the stock follows.
-  A correction states its quantity when written, so it is signed in its turn with none (a
-  quantity given is refused); it keeps the stock it was written with, or, written while the
-  line before it was unsigned, takes the stock that follows from that line, and the next line
-  builds on it (#464).
+  keeper signs the line and gives its quantity from the paper book, and the stock follows. An
+  issue above the stock is refused on its quantity, with the stock the sheet holds.
+  Mirek's decision of 2026-12-27 (#521): in a measured unit a correction is written only when
+  every line of the sheet is signed, else it is refused on its quantity with the reason, and the
+  sheet says so in place of the action. So it is written with its stock, one below zero is
+  refused then, and it is signed in its turn with no quantity (a quantity given is refused,
+  #464). His decisions of 2026-12-28 and 2026-12-30 make one exception: when the first unsigned
+  line is an issue, a correction of a wrong line above it may come first, whatever lines follow
+  the issue. It only receives, and is signed before the issue, which then takes from its stock.
+  The next such correction is written once the last one is signed, because both would build on
+  one stock. Everything else signs in number order. The stock of a measured sheet is its opening
+  with what its signed lines received and issued, so neither the numbers nor the time of a
+  signature decide it. The database refuses the same corrections (lineage 0033). A counted sheet
+  takes a correction below unsigned lines as before.
   Mirek's decision of 2026-12-01: when the permit's unit for the agent changes, the next
-  movement closes the agent's sheet (readable, no new line, no correction) and opens a new one
-  in the new unit with its own opening stock for a keeper to confirm.
-- Limits: a correction that would take the stock below zero when it is signed is refused and
-  stays unsigned, and so do the lines after it. An issue above the stock waits the same way:
-  its correction comes after it, and the lines are signed in order.
+  movement closes the agent's sheet (readable, no new line) and opens a new one in the new unit
+  with its own opening stock for a keeper to confirm. The lines of the closed sheet are still
+  signed. His decision of 2026-12-30 (#526): a closed measured sheet whose first unsigned line is
+  an issue takes a correction past it, under the rules of an open one, and no other line. A
+  closed counted sheet takes none. The database refuses the same (lineage 0034).
+- Limits: on a sheet with corrections written since lineage 0033, open or closed, every line can
+  be signed: an issue above the stock waits for corrections written past it, and a correction no
+  longer falls below zero at its signature. A closed sheet takes no correction of a mistake found
+  once no issue waits first. A correction written before lineage 0033 while a line above it was
+  unsigned has no stock: it takes the stock of the lines signed before it (#464), and one that
+  would fall below zero then is refused and stays unsigned, and so do the lines after it. The app does not know
+  whether the sheet holds too little for an issue before its quantity is given, so the exception
+  holds for any issue that is the first unsigned line. The order of the signatures is held by the
+  service only, not by the database.
 
 #### R-REG-05 A line never changes; a mistake is corrected by a new line that names it
 

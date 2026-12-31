@@ -70,6 +70,25 @@ describe('CorrectLine', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true')
   })
 
+  it('puts a refusal while a line above is unsigned on the quantity field', async () => {
+    allowConsole(/422/)
+    const detail = 'Sign every line of this sheet first: in a measured unit a correction builds on the stock of the line above it.'
+    mockApiError('post', CORRECT, 422, {
+      type: 'about:blank',
+      title: 'Unprocessable Entity',
+      status: 422,
+      code: 'earlier_line_unsigned',
+      detail,
+      errors: [{ attr: 'received', code: 'earlier_line_unsigned', detail }],
+    })
+    const dialog = await openDialog()
+    const input = within(dialog).getByRole('textbox', { name: 'Quantity in ampule' })
+    await userEvent.type(input, '1')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Write the correction' }))
+    await vi.waitFor(() => expect(input).toHaveAccessibleDescription(detail))
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('says why a keeper may not write it when the server refuses the whole correction', async () => {
     allowConsole(/403/)
     mockApiError('post', CORRECT, 403, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'not_a_register_keeper', detail: 'x' })

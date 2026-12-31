@@ -6,7 +6,21 @@ import { rememberFocus, type FocusReturn } from '@/lib/focus'
 import { safeHref } from '@/lib/safe'
 import { CorrectLine } from './CorrectLine'
 import { useRegisterLines, useRegisterSheets, useSignLine } from '../api/queries'
-import { LINE_KIND_LABELS, quantity, type RegisterLine, type RegisterSheet, registerError, sheetTitle } from '../schemas'
+import {
+  correctionState,
+  fieldError,
+  formError,
+  LINE_KIND_LABELS,
+  nextToSign,
+  quantity,
+  type RegisterLine,
+  type RegisterSheet,
+  registerError,
+  sheetTitle,
+} from '../schemas'
+
+// The field a measured quantity's refusal belongs to (an issue above the stock, #521).
+const QUANTITY = ['quantity'] as const
 
 /**
  * One sheet of the register with its head and its lines, the columns of decree 474/2002 Sb.,
@@ -50,7 +64,7 @@ function SheetHead({ sheet }: { sheet: RegisterSheet }) {
         {sheet.closed_at !== null && (
           <>
             <dt>Closed</dt>
-            <dd>{`${sheet.closed_at.slice(0, 10)}: the permit's unit for the agent changed, and its lines go on the agent's new sheet`}</dd>
+            <dd>{`${sheet.closed_at.slice(0, 10)}: the permit's unit for the agent changed, and new movements go on the agent's new sheet`}</dd>
           </>
         )}
       </Box>
@@ -92,14 +106,25 @@ function LinesTable({ lines }: { lines: RegisterLine[] }) {
 }
 
 function SheetActions({ labId, sheet, lines }: { labId: string; sheet: RegisterSheet; lines: RegisterLine[] }) {
-  const next = lines.find((l) => l.signed_by === null)
+  const next = nextToSign(sheet, lines)
+  const corrects = sheet.can_sign && lines.length > 0
   return (
     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
       {sheet.can_sign && next !== undefined && <SignNext labId={labId} sheet={sheet} line={next} />}
-      {sheet.can_sign && sheet.closed_at === null && lines.length > 0 && <CorrectLine labId={labId} sheet={sheet} lines={lines} />}
+      {corrects && <Correction labId={labId} sheet={sheet} lines={lines} />}
       {next === undefined && <Typography>Every line is signed.</Typography>}
       <a href={safeHref(`/api/v1/labs/${labId}/register-sheets/${sheet.public_id}/export/`)}>Download the sheet as CSV</a>
     </Box>
+  )
+}
+
+function Correction({ labId, sheet, lines }: { labId: string; sheet: RegisterSheet; lines: RegisterLine[] }) {
+  const state = correctionState(sheet, lines)
+  return (
+    <>
+      {state.offered && <CorrectLine labId={labId} sheet={sheet} lines={state.lines} receivesOnly={state.receivesOnly} />}
+      {state.reason !== undefined && <Typography>{state.reason}</Typography>}
+    </>
   )
 }
 
@@ -158,7 +183,7 @@ function SignNext({ labId, sheet, line }: { labId: string; sheet: RegisterSheet;
         description={signText(sheet, line, asks)}
         confirmLabel="Sign"
         pending={sign.isPending}
-        error={sign.error ? registerError(sign.error) : undefined}
+        error={asks ? formError(sign.error, QUANTITY) : sign.error ? registerError(sign.error) : undefined}
         onClose={close}
         onExited={() => focus?.restore()}
         form={formId}
@@ -178,6 +203,7 @@ function SignNext({ labId, sheet, line }: { labId: string; sheet: RegisterSheet;
               onChange={(event) => setAmount(event.target.value)}
               inputMode="decimal"
               required
+              error={fieldError(sign.error, QUANTITY)}
               sx={{ mt: 2 }}
             />
           )}
