@@ -238,11 +238,12 @@ def test_a_check_is_refused_on_its_field(
     code: str,
     attr: str,
 ) -> None:
-    kind = changes.pop("kind", CheckKind.VIABILITY)
+    fields = dict(changes)  # a copy: parametrize hands the same dict to every run (#391)
+    kind = fields.pop("kind", CheckKind.VIABILITY)
     refused(
         services.InvalidCheck,
         code,
-        lambda: record(technician, batch, kind, **changes),
+        lambda: record(technician, batch, kind, **fields),
         attr=attr,
     )
 

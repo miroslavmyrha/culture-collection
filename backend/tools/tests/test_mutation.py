@@ -164,3 +164,32 @@ def test_no_area_runs_a_transactional_test_the_night_does_not_skip() -> None:
     }
     assert found == {}
     assert "--reuse-db" in mutation.PYTEST_ARGS
+
+
+def test_a_test_that_changes_its_parametrize_value_is_found() -> None:
+    text = (
+        '@pytest.mark.parametrize(("changes", "attr"), [({"a": 1}, "a")])\n'
+        "def test_a(changes: dict, attr: str) -> None:\n"
+        "    fields = dict(changes)\n"
+        "    fields.pop(attr)\n"
+        "    changes.pop(attr)\n"
+        '@pytest.mark.parametrize("items, n", [([1], 1)])\n'
+        "def test_b(items: list, n: int) -> None:\n"
+        "    del items[0]\n"
+        "    items[0] = n\n"
+        "    items.append(n)\n"
+        "def test_c(changes: dict) -> None:\n"
+        "    changes.pop('a')\n"
+    )
+    assert mutation.parametrize_values_changed(text) == [5, 8, 9, 10]
+
+
+def test_no_test_changes_its_parametrize_values() -> None:
+    """mutmut runs an area's tests twice in one process before its first mutant: a test that
+    pops from its parametrize dict sees an empty one the second time and fails the area (#391)."""
+    found = {
+        str(path.relative_to(BACKEND)): lines
+        for path in sorted(BACKEND.glob("cultures/*/tests/**/test_*.py"))
+        if (lines := mutation.parametrize_values_changed(path.read_text("utf-8")))
+    }
+    assert found == {}

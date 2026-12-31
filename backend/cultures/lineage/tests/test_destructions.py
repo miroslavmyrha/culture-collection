@@ -28,7 +28,13 @@ from cultures.labs.access import access_for
 from cultures.labs.models import Lab, Membership, VratAccess, Workplace
 from cultures.labs.permissions import Role
 from cultures.labs.selectors import has_vrat_access
-from cultures.labs.tests.conftest import WORKPLACE, member_of, membership, train
+from cultures.labs.tests.conftest import (
+    WORKPLACE,
+    give_vrat_access,
+    member_of,
+    membership,
+    train,
+)
 from cultures.lineage import services
 from cultures.lineage.api.views import DestructionViewSet
 from cultures.lineage.models import (
@@ -41,7 +47,9 @@ from cultures.lineage.models import (
     VialPlacement,
     VialStatus,
 )
-from cultures.storage.tests.conftest import Tree
+from cultures.storage import services as storage
+from cultures.storage.models import UnitKind
+from cultures.storage.tests.conftest import MakeUnit, Tree
 from cultures.strains import services as strains
 from cultures.strains.models import DeaccessionCause, Strain
 from cultures.strains.services import RestrictionInput
@@ -1504,3 +1512,90 @@ def test_a_regulated_record_is_refused_to_a_recorder_without_a_name(
         record_as(nameless, vials)
     assert refused.value.code == "name_missing"
     assert not DestructionRecord.objects.filter(strain=strain).exists()
+
+
+def stored_witness_name(record: DestructionRecord) -> str:
+    return DestructionRecord.objects.values_list("witness_name", flat=True).get(pk=record.pk)
+
+
+@pytest.mark.rule("R-END-05")
+@pytest.mark.parametrize("kind", ["none", "cz_rat"])
+def test_a_record_keeps_its_witnesss_name_and_none_without_a_witness(
+    *,
+    kind: str,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    technician: User,
+    lab: Lab,
+) -> None:
+    """Any record may name a witness, and keeps their first and last name as they are then
+    (#351): a regulated one because the law keeps it, any other as the user holds them now."""
+    restrict(strain, curator, kind)
+    person = member_of(
+        lab, Role.TECHNICIAN, "named-witness", first_name="Wanda", last_name="Svědková"
+    )
+    witnessed = record_as(technician, marked(make_batch, passage0, technician), witness=person)
+    alone = record_as(technician, marked(make_batch, passage0, technician))
+    assert (stored_witness_name(witnessed), stored_witness_name(alone)) == ("Wanda Svědková", "")
+
+
+@pytest.mark.rule("R-END-05")
+def test_a_regulated_record_is_refused_to_a_witness_without_a_name(
+    *,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    technician: User,
+    lab: Lab,
+) -> None:
+    """The refusal names the witness's field, not the recorder's own name."""
+    nameless = member_of(lab, Role.TECHNICIAN, "nameless-witness", first_name="", last_name="")
+    restrict(strain, curator, "cz_rat")
+    vials = marked(make_batch, passage0, technician)
+    with pytest.raises(NameMissing) as refused:
+        record_as(technician, vials, witness=nameless)
+    assert (refused.value.code, refused.value.attr, refused.value.detail) == (
+        "name_missing",
+        "witness",
+        "This member's first and last name are not recorded: an administrator records them first.",
+    )
+    assert not DestructionRecord.objects.filter(strain=strain).exists()
+
+
+@pytest.mark.rule("R-END-07")
+def test_a_vrat_witness_is_on_the_list_of_the_workplace_the_vials_are_in(
+    *,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    make_unit: MakeUnit,
+    lab: Lab,
+    curator: User,
+    technician: User,
+    manager: User,
+) -> None:
+    """#420: a witness on the list of another workplace of the lab does not count for vials in a
+    box of the second workplace; on that workplace's list they do."""
+    with as_actor(curator):
+        second = labs.workplace_create(lab=lab, name="Suite B", location="Building B")
+    freezer = make_unit(UnitKind.FREEZER, "Freezer B")
+    with as_actor(curator):
+        storage.unit_set_workplace(access=access_for(curator), unit=freezer, workplace=second)
+    rack = make_unit(UnitKind.RACK, "Rack B", freezer, slot=1)
+    box = make_unit(UnitKind.BOX, "Box B", rack, slot=1)
+    vials = marked(make_batch, passage0, technician, count=1, box=box)
+    restrict(strain, curator, "cz_vrat")
+    give_vrat_access(lab, technician, second)  # the recorder's own hands there (R-END-10)
+    person = member_of(lab, Role.TECHNICIAN, "main-list-only", vrat_access=False)
+    with_vrat_access(person, lab, manager)  # the lab's first workplace only
+    refused(
+        services.InvalidDestruction,
+        "witness_without_vrat_access",
+        lambda: record_as(technician, vials, witness=person),
+        "witness",
+    )
+    give_vrat_access(lab, person, second)
+    assert record_as(technician, vials, witness=person).witness == person

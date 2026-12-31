@@ -5,10 +5,11 @@ A manager records the notice once per loss and authority, the vial list and Home
 owed, and the trigger (lineage 0020, 0029 for RAT) agrees with selectors.escape_due for every
 restriction kind."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 import pytest
+import time_machine
 from django.db import IntegrityError, InternalError, connection, transaction
 
 from cultures.audit.context import audit_context
@@ -96,10 +97,11 @@ def test_a_lost_vrat_vial_is_notified_to_sujb_once_with_its_event(
     made = notify(lost_vrat, manager, "sujb")
     assert (made.authority, made.recorded_by_id) == ("sujb", manager.pk)
     event = AuditEvent.objects.get(event_type="vial_escape_notified")
-    assert (event.subject_type, event.subject_id, event.lab_id) == (
+    assert (event.subject_type, event.subject_id, event.lab_id, event.strain_id) == (
         "vial",
         lost_vrat.public_id,
         lost_vrat.lab_id,
+        lost_vrat.batch.strain.public_id,
     )
     assert event.reason == "Notified by the data box."
     assert event.changes == {
@@ -153,19 +155,24 @@ def test_a_lost_rat_vial_is_notified_to_sujb_not_ukzuz(
 
 
 @pytest.mark.parametrize(
-    ("changes", "attr", "detail"),
+    ("changes", "attr", "code", "detail"),
     [
-        ({"reference": " "}, "reference", "Give the reference SÚJB gave the notice."),
-        ({"reference": "x" * 101}, "reference", "At most 100 characters."),
-        ({"authority": "police"}, "authority", "Choose SÚJB or ÚKZÚZ."),
+        ({"reference": " "}, "reference", "invalid", "Give the reference SÚJB gave the notice."),
+        ({"reference": "x" * 101}, "reference", "max_length", "At most 100 characters."),
+        ({"authority": "police"}, "authority", "invalid", "Choose SÚJB or ÚKZÚZ."),
     ],
 )
 def test_a_wrong_notice_is_refused_on_its_field(
-    lost_vrat: Vial, manager: User, changes: dict[str, Any], attr: str, detail: str
+    *, lost_vrat: Vial, manager: User, changes: dict[str, Any], attr: str, code: str, detail: str
 ) -> None:
+    fields = dict(changes)  # a copy: parametrize hands the same dict to every run (#391)
     with pytest.raises(services.InvalidVial) as refused:
-        notify(lost_vrat, manager, changes.pop("authority", "sujb"), **changes)
-    assert (refused.value.attr, refused.value.detail) == (attr, detail)
+        notify(lost_vrat, manager, fields.pop("authority", "sujb"), **fields)
+    assert (refused.value.attr, refused.value.code, refused.value.detail) == (attr, code, detail)
+
+
+def test_a_reference_of_100_characters_is_taken(lost_vrat: Vial, manager: User) -> None:
+    assert notify(lost_vrat, manager, "sujb", reference="x" * 100).reference == "x" * 100
 
 
 def test_a_notice_is_not_dated_in_the_future_or_before_the_loss(
@@ -173,13 +180,43 @@ def test_a_notice_is_not_dated_in_the_future_or_before_the_loss(
 ) -> None:
     with pytest.raises(services.InvalidVial) as future:
         notify(lost_vrat, manager, "sujb", notified_on=permit_today() + timedelta(days=1))
-    assert future.value.detail == "This date is in the future."
+    assert (future.value.attr, future.value.detail) == (
+        "notified_on",
+        "This date is in the future.",
+    )
     with pytest.raises(services.InvalidVial) as early:
         notify(lost_vrat, manager, "sujb", notified_on=permit_today() - timedelta(days=1))
     assert (early.value.attr, early.value.detail) == (
         "notified_on",
         "The notice is not dated before the loss.",
     )
+
+
+@pytest.mark.rule("R-ESC-01")
+def test_the_day_of_the_loss_a_notice_follows_is_the_czech_day(
+    *,
+    strain: Strain,
+    passage0: Passage,
+    make_batch: MakeBatch,
+    curator: User,
+    technician: User,
+    manager: User,
+) -> None:
+    """Lost at 23:30 UTC, which is already the next day in Prague: a notice dated the UTC day is
+    dated before the loss, the Prague day is not."""
+    restrict(strain, curator, VRAT)
+    vial = vials_of(make_batch(passage0, vial_count=1))[0]
+    utc_day = (datetime.now(UTC) + timedelta(days=30)).date()
+    with time_machine.travel(datetime.combine(utc_day, time(23, 30), UTC), tick=False):
+        move(vial, VialStatus.LOST, technician)
+        with pytest.raises(services.InvalidVial) as refused:
+            notify(vial, manager, "sujb", notified_on=utc_day)
+        assert (refused.value.attr, refused.value.detail) == (
+            "notified_on",
+            "The notice is not dated before the loss.",
+        )
+        next_day = utc_day + timedelta(days=1)
+        assert notify(vial, manager, "sujb", notified_on=next_day).notified_on == next_day
 
 
 def test_a_technician_records_no_notice(lost_vrat: Vial, technician: User) -> None:

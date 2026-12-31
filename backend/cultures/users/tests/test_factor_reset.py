@@ -466,3 +466,15 @@ def test_an_open_reset_of_someone_who_now_needs_superusers_is_withdrawn_not_conf
     assert TotpDevice.objects.filter(user=person).exists()
     withdrawn = post(logged_in(second), f"{url}withdraw/", {"reason": "For the superusers."})
     assert withdrawn.status_code == 200, withdrawn.content
+
+
+@pytest.mark.rule("R-ACCESS-04")
+def test_a_manager_of_another_lab_who_is_someone_else_asks_for_no_superusers(
+    lab: Lab, first: User, second: User, person: User
+) -> None:
+    """Only the person's own standing in another lab sends the reset to superusers (#508)."""
+    member_of(make_lab(name="Virology", code="VIR"), Role.MANAGER, "elsewhere")
+    reset = open_reset(lab, first, person)
+    with as_user(second):
+        factors.factor_reset_confirm(actor=second, reset=reset, reason="Checked.")
+    assert not TotpDevice.objects.filter(user=person).exists()

@@ -31,7 +31,9 @@ Considered (facts as of 2026-10-17, PyPI and GitHub):
 - Own code: about 900 lines of Python and SQL including comments, every
   path tested and proven by mutations. Since #239 the proof runs every night
   (`.github/workflows/mutation.yml`, `backend/tools/mutation.py`): a survivor outside
-  `backend/tools/mutation_baseline.toml` fails the run.
+  `backend/tools/mutation_baseline.toml` fails its area. A night proves only its green areas: a
+  red one is unproven until triaged, and an area whose tests fail before the first mutant
+  checks nothing (lineage-losses from 2026-12-07, #391).
 
 ## Decision
 

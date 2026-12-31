@@ -21,10 +21,11 @@ from pytest_django.fixtures import Settings
 from cultures.audit.context import audit_context
 from cultures.audit.models import AuditEvent, Channel, RowChange
 from cultures.core.exceptions import NotFound
-from cultures.core.testing import assert_problem
+from cultures.core.testing import assert_problem, run_before
 from cultures.users import factors, signin
 from cultures.users.login_limits import Surface
 from cultures.users.models import (
+    EnrolmentCode,
     LoginFailures,
     RecoveryCode,
     SecurityKey,
@@ -835,6 +836,44 @@ def test_a_password_changed_after_the_first_step_ends_it(
         )
 
 
+@pytest.mark.rule("R-ACCESS-03")
+@pytest.mark.parametrize("change", ["deactivated", "new password"])
+def test_the_last_step_asks_the_account_again(
+    user: User, with_totp: tuple[str, list[str]], change: str
+) -> None:
+    """The account is read at the start of the request and again under its row lock before
+    login(): a change in between refuses the sign-in."""
+    secret, _ = with_totp
+    client = Client()
+    password_step(client)
+
+    def changed() -> None:
+        if change == "deactivated":
+            User.objects.filter(pk=user.pk).update(is_active=False)
+        else:
+            user.set_password("another horse battery")
+            user.save()
+
+    code = next_code(secret)
+    with (
+        time_machine.travel(timezone.now() + timedelta(seconds=30)),
+        run_before(signin, "finish", changed),
+    ):
+        refused = post(client, CODE, {"method": "totp", "code": code})
+    assert_problem(refused, 401, "not_authenticated")
+    assert_problem(client.get(ME), 401, "not_authenticated")
+
+
+@pytest.mark.rule("R-ACCESS-03")
+def test_a_deactivated_account_uses_no_enrolment_code(user: User) -> None:
+    code = issue_code(user)
+    client = Client()
+    password_step(client)
+    User.objects.filter(pk=user.pk).update(is_active=False)
+    assert_problem(post(client, ENROLMENT_CODE, {"code": code}), 401, "not_authenticated")
+    assert EnrolmentCode.objects.get(user=user).used_at is None
+
+
 def test_the_password_step_starts_from_nothing_and_keeps_its_surface(user: User) -> None:
     request = bare_request()
     request.session[VERIFIED_AT] = 1.0
@@ -929,3 +968,88 @@ def test_a_key_sign_in_leaves_no_row_change_without_an_event(user: User) -> None
     assert stored.sign_count == 7
     after = RowChange.objects.filter(table_label="users.securitykey", op="UPDATE").count()
     assert after == before
+
+
+@pytest.mark.rule("R-ACCESS-03")
+@pytest.mark.parametrize("anonymous", [True, False], ids=["anonymous user", "no user at all"])
+def test_with_nobody_signed_in_a_sign_out_only_clears_the_session(*, anonymous: bool) -> None:
+    """The app ending the session finds none and leaves the browser's own; a sign-out clears it.
+    Neither is an event: nobody was signed in. `user` is absent before the authentication
+    middleware ran."""
+    request = bare_request()
+    if not anonymous:
+        del request.user
+    request.session["before"] = "kept"
+    signin.end_session(request, Channel.API, signin.NEW_SIGN_IN)
+    assert request.session["before"] == "kept"
+    signin.sign_out(request, Channel.API)
+    assert request.session.is_empty()
+    assert not AuditEvent.objects.filter(
+        event_type__in=["user_signed_out", "user_session_ended"]
+    ).exists()
+
+
+# --- a use that came first, between the check and the transaction ------------------------------
+
+
+def test_a_recovery_code_used_while_it_was_compared_is_refused(
+    user: User, with_totp: tuple[str, list[str]]
+) -> None:
+    _, codes = with_totp
+    taken: list[bool] = []
+    with (
+        as_user(user),
+        run_before(
+            factors,
+            "audited_atomic",
+            lambda: taken.append(factors.recovery_code_use(user=user, code=codes[0])),
+        ),
+    ):
+        late = factors.recovery_code_use(user=user, code=codes[0])
+    assert (taken, late) == ([True], False)
+    assert AuditEvent.objects.filter(event_type="recovery_code_used").count() == 1
+
+
+def test_an_enrolment_code_used_while_it_was_compared_is_refused(user: User) -> None:
+    code = issue_code(user)
+    taken: list[bool] = []
+    with (
+        as_user(user),
+        run_before(
+            factors,
+            "audited_atomic",
+            lambda: taken.append(factors.enrolment_code_use(user=user, code=code)),
+        ),
+    ):
+        late = factors.enrolment_code_use(user=user, code=code)
+    assert (taken, late) == ([True], False)
+    assert AuditEvent.objects.filter(event_type="enrolment_code_used").count() == 1
+
+
+def test_a_key_answer_overtaken_while_it_was_verified_is_refused(user: User) -> None:
+    """Both answers carry a sign count above the stored one. The later one, verified first,
+    finds the row moved on and is refused; the count stays where the earlier one left it."""
+    key = SoftKey()
+    key_of(user, key)
+    ceremony, other = factors.key_authentication(user, RP), factors.key_authentication(user, RP)
+    answer = key.sign(ceremony.options)
+    sooner = key.sign(other.options)
+    taken: list[bool] = []
+
+    def first() -> None:
+        taken.append(
+            factors.key_verify(
+                user=user,
+                credential=sooner,
+                challenge=other.challenge,
+                rp_id=RP,
+                origins=ORIGINS,
+            )
+        )
+
+    with as_user(user), run_before(factors, "audited_atomic", first):
+        late = factors.key_verify(
+            user=user, credential=answer, challenge=ceremony.challenge, rp_id=RP, origins=ORIGINS
+        )
+    assert (taken, late) == ([True], False)
+    assert SecurityKey.objects.get(user=user).sign_count == key.count

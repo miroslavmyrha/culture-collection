@@ -17,12 +17,14 @@ are rewritten from the next run's list, each with its reason.
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeGuard
 
 BACKEND = Path(__file__).resolve().parent.parent
 BASELINE = BACKEND / "tools" / "mutation_baseline.toml"
@@ -117,7 +119,11 @@ EXTRA: dict[str, Area] = {
             "cultures/distribution/tests/test_services.py::test_every_service_has_a_scenario_here",
         ),
     ),
-    "cultures/users/signin.py": Area((), _tests("users", "test_webauthn_site.py")),
+    # The events of a sign-in and a sign-out, and a sign-in beside a factor reset (#461, #435).
+    "cultures/users/signin.py": Area(
+        (),
+        _tests("users", "test_webauthn_site.py", "test_signin_events.py", "test_signin_reset.py"),
+    ),
     "cultures/users/login_limits.py": Area((), _tests("users", "test_login_limits_clear.py")),
     # The box caps a raise must fit live with the vials (20 s), the dual-use entries that hold a
     # decree's restriction with the lists (19 s).
@@ -127,8 +133,18 @@ EXTRA: dict[str, Area] = {
     "cultures/strains/services/restrictions.py": Area(
         (), _tests("strains", "test_list_entries.py")
     ),
+    # Who records a destruction needs the hands a RAT asks (R-RAT-05), tested beside the other
+    # steps that handle a RAT vial (#391).
+    "cultures/lineage/services/destructions.py": Area((), _tests("lineage", "test_rat_hands.py")),
     # The escape notice of a lost vial lives beside the police report (#184).
     "cultures/lineage/services/losses.py": Area((), _tests("lineage", "test_escape_notices.py")),
+    # The carrier of a VRAT and the GMO notice are prepared and confirmed there (#172, #391).
+    "cultures/distribution/services/two_person.py": Area(
+        (), _tests("distribution", "test_border_notices.py")
+    ),
+    "cultures/distribution/services/shipment.py": Area(
+        (), _tests("distribution", "test_border_notices.py")
+    ),
 }
 
 
@@ -191,6 +207,64 @@ def transactional_but_not_slow(text: str) -> list[int]:
         if not any("mark.slow" in decorator for decorator in lines[start:end]):
             found.append(number)
     return found
+
+
+# mutmut runs an area's tests twice in one process before the first mutant (a clean run, then
+# the run that maps tests to functions). A test that changes a parametrize value, a dict it pops
+# from, finds it changed on the second run: lineage-losses failed so before any mutant from
+# 2026-12-07 (#391). Plain pytest runs each case once and never shows it.
+_IN_PLACE = frozenset(
+    {"pop", "popitem", "clear", "update", "setdefault", "append", "extend", "insert", "remove"}
+    | {"sort", "reverse", "add", "discard"}
+)
+
+
+def _is_parametrize(decorator: ast.expr) -> TypeGuard[ast.Call]:
+    return (
+        isinstance(decorator, ast.Call)
+        and isinstance(decorator.func, ast.Attribute)
+        and decorator.func.attr == "parametrize"
+        and bool(decorator.args)
+    )
+
+
+def _argument_names(first: ast.expr) -> set[str]:
+    """parametrize's first argument: "a, b" in one string, or a tuple or list of names."""
+    parts = first.elts if isinstance(first, ast.Tuple | ast.List) else [first]
+    texts = [p.value for p in parts if isinstance(p, ast.Constant) and isinstance(p.value, str)]
+    return {name.strip() for text in texts for name in text.split(",")}
+
+
+def _parametrized_names(function: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    names: set[str] = set()
+    for decorator in function.decorator_list:
+        if _is_parametrize(decorator):
+            names |= _argument_names(decorator.args[0])
+    return names
+
+
+def _changes_in_place(node: ast.AST, names: set[str]) -> bool:
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        target = node.func.value
+        return node.func.attr in _IN_PLACE and isinstance(target, ast.Name) and target.id in names
+    if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store | ast.Del):
+        return isinstance(node.value, ast.Name) and node.value.id in names
+    return False
+
+
+def parametrize_values_changed(text: str) -> list[int]:
+    """Line numbers where a test changes one of its own parametrize values in place."""
+    found = []
+    for function in ast.walk(ast.parse(text)):
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        if names := _parametrized_names(function):
+            found += [
+                node.lineno
+                for node in ast.walk(function)
+                if _changes_in_place(node, names) and hasattr(node, "lineno")
+            ]
+    return sorted(found)
 
 
 def _deselect(area: Area) -> tuple[str, ...]:
