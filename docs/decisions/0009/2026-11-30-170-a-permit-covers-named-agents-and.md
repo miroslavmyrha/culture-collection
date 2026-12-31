@@ -21,7 +21,7 @@ authorisation names the pest and the quantity too (Regulation (EU) 2019/829, Ann
   with the vials of the agent the lab holds, one vial one piece; a mass, a volume or CFU the app
   does not measure, so the person confirms the lab stays within it, and the batch's event keeps
   that confirmation. Receipt is not checked: a deposit holds no restriction until it is
-  accepted.
+  accepted. Changed by the addendum of 2026-12-31 (#455): the receipt is checked too.
 - **Several permits for one agent.** Decided by Mirek on 2026-11-30: their quantities add up,
   because each permit sets the quantity the lab may hold under it; two valid permits of 5 and 3
   ampule allow 8 vials. Only the same unit adds up. Permits that state the agent in different

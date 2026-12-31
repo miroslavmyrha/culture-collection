@@ -1,7 +1,17 @@
 import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@/components/ui'
 import { countryName } from '@/lib/countries'
 import type { useDeposit } from '../api/queries'
-import { ABS_SCOPE_LABELS, CONDITION_LABELS, DECISION_LABELS, type Deposit, depositorLabel, mtaLabel, type Terms, USE_LABELS } from '../schemas'
+import {
+  ABS_SCOPE_LABELS,
+  CONDITION_LABELS,
+  DECISION_LABELS,
+  type Deposit,
+  depositorLabel,
+  mtaLabel,
+  type Terms,
+  STATEMENT_LABELS,
+  USE_LABELS,
+} from '../schemas'
 import { scrollable } from './scroll'
 import { day } from '@/lib/dates'
 import { Facts, Section } from '@/components/DetailParts'
@@ -17,6 +27,13 @@ export function DepositUnavailable({ deposit }: { deposit: ReturnType<typeof use
   return <DetailUnavailable query={deposit} noun="deposit" notFound="The deposit does not exist, or it is not in this lab." />
 }
 
+/** #455: what the depositor states of the material, each agent by its list entry; not recorded on a deposit from before the question. */
+function statementText(stated: Deposit['stated_restrictions']): string {
+  if (stated === null) return 'Not recorded'
+  if (stated.length === 0) return STATEMENT_LABELS.none
+  return stated.map((s) => `${STATEMENT_LABELS[s.kind]}: ${s.reference} ${s.name}`).join('; ')
+}
+
 /** The receipt: who deposited, when, in what condition. */
 export function ReceiptFacts({ deposit: d }: { deposit: Deposit }) {
   const passages = d.depositor_passages === null ? 'Not stated' : String(d.depositor_passages)
@@ -26,6 +43,7 @@ export function ReceiptFacts({ deposit: d }: { deposit: Deposit }) {
         ['Depositor', depositorLabel(d.depositor)],
         ['Received on', d.received_on],
         ['Sent from', d.sent_from ? countryName(d.sent_from) : 'Not recorded'],
+        ['Stated by the depositor', statementText(d.stated_restrictions)],
         ['Condition on arrival', CONDITION_LABELS[d.condition]],
         ['Note on the condition', orElse(d.condition_note, 'None')],
         ['Passages stated by the depositor', passages],

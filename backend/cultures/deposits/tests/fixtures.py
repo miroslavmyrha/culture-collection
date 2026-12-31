@@ -60,6 +60,7 @@ def make_deposit(lab: Lab, curator: User, depositor: Depositor) -> MakeDeposit:
             "condition": Condition.INTACT,
             "name_as_received": "Testella exempli D1",
             "sent_from": "CZ",
+            "stated_restrictions": (),
             "terms": terms(),
             **changes,
         }

@@ -9,7 +9,8 @@ its access object is refused.
 Contacts (D11) hold the personal data. Events record their fields as
 "changed", never the value (audit.registry.PERSONAL_FIELDS).
 
-Intake (D8): deposit_receive records the receipt with terms version 1,
+Intake (D8): deposit_receive records the receipt with terms version 1 and what the
+depositor states about a VRAT or a quarantine pest, which the lab's permit covers (#455),
 deposit_start_check moves it to checking, and deposit_accept or deposit_reject
 decides it. Acceptance creates the strain through strains.services.strain_create
 (numbered, with the biosafety gates of #11) and its passage 0 from the deposit
@@ -43,8 +44,13 @@ from cultures.audit.registry import (
     PASSAGE_CREATED,
     PERSONAL_CHANGED,
 )
-from cultures.biosafety.models import RegulatoryListEntry
-from cultures.biosafety.policy import permit_today
+from cultures.biosafety.models import AuthorisationKind, RegulatoryListEntry
+from cultures.biosafety.policy import (
+    NEEDS_PERMIT,
+    permit_today,
+    require_agents,
+    require_authorisation,
+)
 from cultures.core.constraints import save_arbitrated
 from cultures.core.exceptions import Conflict, DomainError, NotFound, RuleViolation
 from cultures.distribution.services import border
@@ -86,6 +92,8 @@ DEPOSITOR, CONTACT, DEPOSIT, MTA, PASSAGE = (
     "passage",
 )
 MAX_MTA_TEXT = 100_000
+# The input field of what the depositor states at the receipt (#455).
+STATED = "stated_restrictions"
 
 
 class InvalidDeposit(DomainError):
@@ -149,7 +157,11 @@ class NewDeposit:
     depositor_passages: int | None = None
     # #172: the country it was sent from (ISO 3166-1 alpha-2), empty when not recorded.
     sent_from: str = ""  # required (ISO 3166-1): an empty one is refused, except below
-    # A row of the former catalogue (#70): material that came before #172 may keep no country.
+    # #455: the VRAT and the quarantine pest the depositor states, with the entry of each list;
+    # empty when they state neither. None, nobody asked, is refused, except below.
+    stated_restrictions: Sequence[strains.RestrictionInput] | None = None
+    # A row of the former catalogue (#70): material that came before #172 may keep no country,
+    # and before #455 nobody asked its depositor.
     from_former_catalogue: bool = False
 
 
@@ -252,6 +264,28 @@ def _checked_terms(terms: TermsInput, prefix: str = "terms.") -> TermsInput:
         collection_date=terms.collection_date,
         **values,
     )
+
+
+def _checked_statement(data: NewDeposit) -> tuple[strains.RestrictionInput, ...] | None:
+    """#455: what the depositor states, in the fields of a restriction at accession: a VRAT, a
+    quarantine pest, one of each or neither. A RAT is not asked here (R-RAT-01)."""
+    if data.stated_restrictions is None:
+        if data.from_former_catalogue and not data.sent_from:
+            return None
+        raise InvalidDeposit(
+            "Say whether the depositor states a VRAT or a quarantine pest.", attr=STATED
+        )
+    checked: list[strains.RestrictionInput] = []
+    for i, restriction in enumerate(data.stated_restrictions):
+        prefix = f"{STATED}.{i}."
+        if restriction.kind not in NEEDS_PERMIT:
+            raise InvalidDeposit(
+                "Only a VRAT or a quarantine pest is stated at the receipt.", attr=f"{prefix}kind"
+            )
+        if any(restriction.kind == other.kind for other in checked):
+            raise InvalidDeposit("One entry of each list is stated.", attr=f"{prefix}kind")
+        checked.append(strains.check_restriction(restriction, prefix))
+    return tuple(checked)
 
 
 def _check_reason(reason: str) -> str:
@@ -477,8 +511,29 @@ def _add_terms(deposit: Deposit, terms: TermsInput, version: int, reason: str) -
     return row
 
 
-def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
-    """The material arrived: the deposit is received, with its terms as version 1."""
+def _covered_entries(
+    lab_id: int, stated: Sequence[strains.RestrictionInput]
+) -> dict[str, RegulatoryListEntry]:
+    """The entry of each stated restriction by its kind, each covered by a permit of the lab valid
+    today, as an accession asks it (act 281/2002 Sb., § 13 a); #455). The guard of migration 0008
+    asks the same. Caller holds the lab lock."""
+    require_authorisation(
+        lab_id=lab_id, kinds=[(r.kind, f"{STATED}.{i}.kind") for i, r in enumerate(stated)]
+    )
+    entries = [strains.restriction_entry(r, f"{STATED}.{i}.") for i, r in enumerate(stated)]
+    require_agents(
+        lab_id=lab_id,
+        agents=[
+            (r.kind, entry, f"{STATED}.{i}.reference")
+            for i, (r, entry) in enumerate(zip(stated, entries, strict=True))
+        ],
+    )
+    return {r.kind: entry for r, entry in zip(stated, entries, strict=True) if entry is not None}
+
+
+def _checked_receipt(data: NewDeposit) -> tuple[str, str]:
+    """The name as received and the note on the condition, as they are stored, once the receipt's
+    own facts hold."""
     name = normalised(data.name_as_received)
     if not name:
         raise InvalidDeposit("Enter the name as received.", attr="name_as_received")
@@ -496,15 +551,30 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
             " authority a notice.",
             attr="sent_from",
         )
+    return name, note
+
+
+def _depositor_of(lab_id: int, pk: int) -> Depositor:
+    """The depositor locked, of this lab, with a contact that was not erased. Caller holds the lab
+    lock."""
+    depositor = _locked(Depositor, pk)
+    if depositor.lab_id != lab_id:
+        raise InvalidDeposit("Invalid depositor.", attr="depositor")
+    if Contact.objects.filter(pk=depositor.contact_id, erased_at__isnull=False).exists():
+        raise InvalidDeposit("This depositor's contact was erased.", attr="depositor")
+    return depositor
+
+
+def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
+    """The material arrived: the deposit is received, with its terms as version 1."""
+    name, note = _checked_receipt(data)
+    stated = _checked_statement(data)
     terms = _checked_terms(data.terms)
     with audited_atomic():
         locked_lab = lock_lab(lab.pk)
         require_committed(access, locked_lab.pk, Perm.MANAGE_DEPOSITS)
-        depositor = _locked(Depositor, data.depositor.pk)
-        if depositor.lab_id != locked_lab.pk:
-            raise InvalidDeposit("Invalid depositor.", attr="depositor")
-        if Contact.objects.filter(pk=depositor.contact_id, erased_at__isnull=False).exists():
-            raise InvalidDeposit("This depositor's contact was erased.", attr="depositor")
+        depositor = _depositor_of(locked_lab.pk, data.depositor.pk)
+        entries = _covered_entries(locked_lab.pk, stated or ())
         deposit = Deposit.objects.create(
             lab=locked_lab,
             depositor=depositor,
@@ -515,6 +585,9 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
             name_as_received=name,
             depositor_passages=data.depositor_passages,
             sent_from=data.sent_from,
+            restrictions_stated=stated is not None,
+            stated_vrat=entries.get(AuthorisationKind.CZ_VRAT),
+            stated_quarantine_pest=entries.get(AuthorisationKind.QUARANTINE_PEST),
         )
         added = _add_terms(deposit, terms, version=1, reason="")
         record_event(
@@ -531,6 +604,12 @@ def deposit_receive(*, access: Access, lab: Lab, data: NewDeposit) -> Deposit:
                     "name_as_received": [None, name],
                     "depositor_passages": [None, data.depositor_passages],
                     "sent_from": [None, data.sent_from],
+                    STATED: [
+                        None,
+                        None
+                        if stated is None
+                        else [{"kind": r.kind, "reference": r.reference} for r in stated],
+                    ],
                     "terms": [
                         None,
                         {"version": 1, "public_id": str(added.public_id), **_terms_values(terms)},

@@ -210,6 +210,7 @@ export function makeDeposit(overrides: Partial<Deposit> = {}): Deposit {
     decided_at: null,
     rejection_reason: '',
     sent_from: '',
+    stated_restrictions: [],
     terms,
     terms_history: [terms],
     border_notices: [],

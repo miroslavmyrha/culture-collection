@@ -47,6 +47,7 @@ def intake(
                 condition=Condition.INTACT,
                 name_as_received=name,
                 sent_from="CZ",
+                stated_restrictions=(),
                 terms=terms(),
             ),
         )

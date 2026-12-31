@@ -309,7 +309,15 @@ export async function receivedDeposit(page: Page, lab: string, name: string) {
     country_of_origin: 'CZ',
     uses: USES.map((use) => ({ use, decision: use === 'research_commercial' ? 'on_request' : 'permit' })),
   }
-  const body = { depositor: field(depositor, 'public_id'), received_on: today(), condition: 'intact', name_as_received: name, sent_from: 'CZ', terms }
+  const body = {
+    depositor: field(depositor, 'public_id'),
+    received_on: today(),
+    condition: 'intact',
+    name_as_received: name,
+    sent_from: 'CZ',
+    stated_restrictions: [],
+    terms,
+  }
   return field(await api(page, lab, 'deposits/', body), 'public_id')
 }
 
@@ -519,6 +527,7 @@ export async function supplyStrain(page: Page, lab: string, name: string, taxon:
       condition: 'intact',
       name_as_received: name,
       sent_from: 'CZ',
+      stated_restrictions: [],
       terms,
     }),
     'public_id',

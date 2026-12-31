@@ -103,6 +103,7 @@ def body(call: Call, w: World) -> dict[str, Any]:
             "condition": "intact",
             "name_as_received": "Testella exempli D2",
             "sent_from": "CZ",
+            "stated_restrictions": [],
             "terms": terms_body(),
         },
         "deposit_terms": {"terms": terms_body(abs_scope="unknown"), "reason": "corrected"},

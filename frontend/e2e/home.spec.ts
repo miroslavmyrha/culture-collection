@@ -68,6 +68,7 @@ async function receive(page: Page, name: string) {
     condition: 'intact',
     name_as_received: name,
     sent_from: 'CZ',
+    stated_restrictions: [],
     terms,
   }
   const deposit = await call(page, `/api/v1/labs/${lab}/deposits/`, body)

@@ -48,6 +48,7 @@ function AcceptStep({ labId, deposit }: { labId: string; deposit: Deposit }) {
       nameAsReceived={deposit.name_as_received}
       country={isCountry(country) ? country : ''}
       labId={labId}
+      stated={deposit.stated_restrictions ?? undefined}
       // The mutation also refreshes the lab's strain lists, which show the new strain.
       submit={accept}
     />

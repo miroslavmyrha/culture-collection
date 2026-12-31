@@ -71,6 +71,7 @@ def deposit_receive(f: Fixtures) -> Callable[[], object]:
             condition=Condition.INTACT,
             name_as_received="n",
             sent_from="CZ",
+            stated_restrictions=(),
             terms=terms(),
         ),
     )

@@ -53,6 +53,7 @@ test('a manager finds the notice to SÚJB a RAT from abroad owes on Home and rec
         depositor: depositors.results[0]?.public_id,
         received_on: today,
         sent_from: 'AT',
+        stated_restrictions: [],
         condition: 'intact',
         name_as_received: name,
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },

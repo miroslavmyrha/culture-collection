@@ -1149,6 +1149,9 @@ ROW_AUDITED_TABLES: dict[str, RowAudit] = {
             "decided_at",
             "rejection_reason",
             "sent_from",
+            "restrictions_stated",
+            "stated_vrat_id",
+            "stated_quarantine_pest_id",
         ),
     ),
     "deposits_depositterms": RowAudit(

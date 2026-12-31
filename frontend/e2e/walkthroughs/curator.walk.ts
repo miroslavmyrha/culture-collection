@@ -39,6 +39,8 @@ test('C1 receive a deposit and record its terms', async ({ browser }, info) => {
   // #172: where it was sent from, required.
   await w.choose(form.getByRole('combobox', { name: 'Sent from' }), 'Czechia')
   await w.type(form.getByRole('textbox', { name: 'Name as received' }), name)
+  // #455: what the depositor states, required.
+  await w.choose(form.getByRole('combobox', { name: 'VRAT or quarantine pest' }), 'Neither a VRAT nor a quarantine pest')
   await w.type(form.getByRole('textbox', { name: 'Passages stated by the depositor' }), '2')
   const uses = form.getByRole('group', { name: 'Uses' }).getByRole('combobox')
   for (let i = 0; i < 8; i++) await w.choose(uses.nth(i), i === 1 ? 'On request to the depositor' : 'Permitted')

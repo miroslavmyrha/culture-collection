@@ -13,11 +13,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
+from cultures.biosafety.policy import NEEDS_PERMIT
 from cultures.labs.access import Access
 from cultures.labs.models import Lab
 from cultures.strains import seeding as seed_strains
 from cultures.strains.models import Strain
 from cultures.strains.seeding import SeedFacts
+from cultures.strains.services import RestrictionInput
 from cultures.taxonomy import seeding as seed_taxa
 
 from . import services
@@ -72,12 +74,21 @@ def mta_versions(access: Access, lab: Lab, code: str, versions: Sequence[SeedMta
         )
 
 
+def _stated(resolved: seed_strains.Resolved | None) -> list[RestrictionInput]:
+    """The VRAT and the quarantine pest among what the check found."""
+    if resolved is None:
+        return []
+    return [r for r in resolved.restrictions if r.kind in NEEDS_PERMIT]
+
+
 def deposit(access: Access, lab: Lab, data: SeedDeposit) -> tuple[Deposit, bool]:
     """The deposit, received by `access` and moved to its state; True when this run made it."""
     found = Deposit.objects.filter(lab=lab, name_as_received=data.name_as_received).first()
     if found is not None:
         return found, False
     terms = data.terms
+    facts = data.strain
+    resolved = seed_strains.resolve(data.name_as_received, facts) if facts else None
     made = services.deposit_receive(
         access=access,
         lab=lab,
@@ -89,6 +100,8 @@ def deposit(access: Access, lab: Lab, data: SeedDeposit) -> tuple[Deposit, bool]
             name_as_received=data.name_as_received,
             depositor_passages=data.depositor_passages,
             sent_from=data.sent_from,
+            # #455: the depositor of an accepted deposit stated what the check then found.
+            stated_restrictions=_stated(resolved),
             terms=services.TermsInput(
                 abs_scope=terms.abs_scope,
                 uses=list(terms.uses),
@@ -110,9 +123,7 @@ def deposit(access: Access, lab: Lab, data: SeedDeposit) -> tuple[Deposit, bool]
         services.deposit_reject(access=access, deposit=made, reason=data.rejection_reason)
     if data.state != "accepted":
         return made, True
-    facts = data.strain
-    assert facts is not None  # noqa: S101 (an accepted deposit names its strain)
-    resolved = seed_strains.resolve(data.name_as_received, facts)
+    assert facts and resolved  # noqa: S101 (an accepted deposit names its strain)
     made = services.deposit_accept(
         access=access,
         deposit=made,

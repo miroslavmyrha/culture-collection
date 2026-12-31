@@ -6,7 +6,16 @@ import { Alert, Box, Button, Stack } from '@/components/ui'
 import { isApiError } from '@/lib/api'
 import { applyServerErrors } from '@/lib/forms'
 import type { components } from '@/api/schema'
-import { type CountryCode, type LabGmo, type StrainFactsForm as Values, type StrainFactsValues, strainFactsSchema, restrictionBody } from '../schemas'
+import {
+  type CountryCode,
+  emptyRestriction,
+  type LabGmo,
+  type RestrictionKind,
+  type StrainFactsForm as Values,
+  type StrainFactsValues,
+  strainFactsSchema,
+  restrictionBody,
+} from '../schemas'
 import { HEALTH_NOTICE_REQUIRED, permitRefusalText, problemField, RISK_GROUP_4_REFUSED, strainError } from '../strainErrors'
 import { BiosafetyFields, IdentityFields, OriginFields, RestrictionFields } from './StrainFactsFields'
 import { today } from '@/lib/dates'
@@ -32,6 +41,8 @@ type Props = {
   country?: CountryCode | ''
   /** #182: the lab whose list of GMOs a GMO restriction picks from; none, no list. */
   labId?: string
+  /** #455: the VRAT and the quarantine pest the depositor stated: their restrictions are filled in, for the check to keep or remove. */
+  stated?: readonly { kind: RestrictionKind; reference: string }[]
 }
 
 const FIELDS = [
@@ -117,6 +128,7 @@ function placeFailure(error: unknown, restrictions: StrainFactsValues['restricti
  * the field it is about, focused.
  */
 const NO_GMOS: readonly LabGmo[] = []
+const NOTHING_STATED: NonNullable<Props['stated']> = []
 
 /** #182: the lab's list of GMOs, read once a row is a GMO. */
 function useGmosFor(labId: string, kinds: readonly { kind: string }[] | undefined): readonly LabGmo[] {
@@ -124,7 +136,7 @@ function useGmosFor(labId: string, kinds: readonly { kind: string }[] | undefine
   return useLabGmoList(labId, wanted).data ?? NO_GMOS
 }
 
-export function StrainFactsForm({ label, submitLabel, nameAsReceived, submit, onDone, country = '', labId = '' }: Props) {
+export function StrainFactsForm({ label, submitLabel, nameAsReceived, submit, onDone, country = '', labId = '', stated = NOTHING_STATED }: Props) {
   const [failure, setFailure] = useState<string>()
   const addButton = useRef<HTMLButtonElement>(null)
   const { control, register, handleSubmit, formState, setError } = useForm<Values, unknown, StrainFactsValues>({
@@ -140,7 +152,7 @@ export function StrainFactsForm({ label, submitLabel, nameAsReceived, submit, on
       isolation_source: '',
       country_of_origin: country,
       isolation_date: '',
-      restrictions: [],
+      restrictions: stated.map(({ kind, reference }) => ({ ...emptyRestriction, kind, reference })),
     },
   })
   // Before every register() of the JSX below: react-hook-form focuses the first invalid field

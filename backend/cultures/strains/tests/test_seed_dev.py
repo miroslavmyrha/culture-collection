@@ -533,6 +533,13 @@ def test_it_creates_depositors_mta_versions_and_deposits_in_every_state() -> Non
         assert deposit.strain is not None
         assert deposit.strain.name_as_received == deposit.name_as_received
         assert deposit.first_passage.number == 0
+    # #455: every depositor was asked, and the one of the quarantine pest named it.
+    assert not Deposit.objects.filter(restrictions_stated=False).exists()
+    assert list(
+        Deposit.objects.filter(stated_quarantine_pest__isnull=False).values_list(
+            "name_as_received", "stated_quarantine_pest__code"
+        )
+    ) == [("Fusarium circinatum DEP-9", "B.2.2")]
     events = Counter(AuditEvent.objects.values_list("event_type", flat=True))
     assert events["deposit_received"] == len(DEPOSITS)
     assert events["deposit_accepted"] == len(ACCEPTED)

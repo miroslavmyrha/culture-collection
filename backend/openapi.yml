@@ -2262,6 +2262,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Invalid input, named by its field
+        '422':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: 'lab_authorisation_required, agent_not_covered, agent_entry_required,
+            entry_of_another_kind: no valid permit of the lab covers the VRAT or quarantine
+            pest the depositor states'
         '401':
           content:
             application/problem+json:
@@ -15257,6 +15265,14 @@ components:
         * `aerobic` - Aerobic
         * `microaerophilic` - Microaerophilic
         * `anaerobic` - Anaerobic
+    AuthorisationKind:
+      enum:
+      - cz_vrat
+      - quarantine_pest
+      type: string
+      description: |-
+        * `cz_vrat` - Permit to handle highly risky agents (VRAT)
+        * `quarantine_pest` - Permit to hold quarantine pests
     BarcodeInputRequest:
       type: object
       properties:
@@ -16796,6 +16812,12 @@ components:
         sent_from:
           type: string
           readOnly: true
+        stated_restrictions:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatedRestrictionOutput'
+          nullable: true
+          readOnly: true
         terms:
           allOf:
           - $ref: '#/components/schemas/TermsOutput'
@@ -16833,6 +16855,7 @@ components:
       - received_on
       - rejection_reason
       - sent_from
+      - stated_restrictions
       - status
       - strain
       - terms
@@ -16906,6 +16929,10 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CountryCode'
           - $ref: '#/components/schemas/BlankEnum'
+        stated_restrictions:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatedRestrictionInputRequest'
         terms:
           $ref: '#/components/schemas/TermsInputRequest'
       required:
@@ -16913,6 +16940,7 @@ components:
       - depositor
       - name_as_received
       - received_on
+      - stated_restrictions
       - terms
     DepositStatus:
       enum:
@@ -18440,7 +18468,7 @@ components:
           readOnly: true
         kind:
           allOf:
-          - $ref: '#/components/schemas/LabPermitOutputKindEnum'
+          - $ref: '#/components/schemas/AuthorisationKind'
           readOnly: true
         kind_label:
           type: string
@@ -18514,14 +18542,6 @@ components:
       - public_id
       - standing
       - valid_from
-    LabPermitOutputKindEnum:
-      enum:
-      - cz_vrat
-      - quarantine_pest
-      type: string
-      description: |-
-        * `cz_vrat` - Permit to handle highly risky agents (VRAT)
-        * `quarantine_pest` - Permit to hold quarantine pests
     LatestChecks:
       type: object
       description: |-
@@ -22433,6 +22453,37 @@ components:
         * `not_yet_valid` - not_yet_valid
         * `expires_soon` - expires_soon
         * `valid` - valid
+    StatedRestrictionInputRequest:
+      type: object
+      description: A VRAT or a quarantine pest the depositor states, by its entry
+        of the list (#455).
+      properties:
+        kind:
+          $ref: '#/components/schemas/AuthorisationKind'
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - kind
+      - reference
+    StatedRestrictionOutput:
+      type: object
+      description: A VRAT or a quarantine pest the depositor states, by its entry
+        of the list (#455).
+      properties:
+        kind:
+          $ref: '#/components/schemas/AuthorisationKind'
+        reference:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          description: The entry's name, as the list prints it.
+      required:
+      - kind
+      - name
+      - reference
     StepEnum:
       enum:
       - second_factor

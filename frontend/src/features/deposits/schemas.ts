@@ -20,6 +20,8 @@ export type Decision = Schemas['Decision']
 export type CountryCode = Schemas['CountryCode']
 export type Role = Schemas['Role']
 export type TermsBody = Schemas['TermsInputRequest']
+export type StatedRestriction = Schemas['StatedRestrictionInputRequest']
+export type StatedKind = StatedRestriction['kind']
 
 /** Only managers publish an MTA version (deposits.manage_mta). The server decides; this hides. */
 export const canPublishMta = (role: Role | undefined): boolean => role === 'manager'
@@ -37,6 +39,19 @@ export const CONDITION_LABELS: Record<Condition, string> = {
   damaged: 'Container or packaging damaged',
   other: 'Other, see the note',
 }
+/** #455: what the depositor states about the material at the receipt. A native select picks one. */
+export const STATEMENTS = ['none', 'cz_vrat', 'quarantine_pest', 'both'] as const
+export const STATEMENT_LABELS: Record<(typeof STATEMENTS)[number], string> = {
+  none: 'Neither a VRAT nor a quarantine pest',
+  cz_vrat: 'Highly risky agent (VRAT)',
+  quarantine_pest: 'Quarantine pest',
+  both: 'Both a VRAT and a quarantine pest',
+}
+/** The kinds a choice states, in the order they are sent. */
+export const statedKinds = (statement: string): StatedKind[] =>
+  statement === 'both' ? ['cz_vrat', 'quarantine_pest'] : statement === 'cz_vrat' || statement === 'quarantine_pest' ? [statement] : []
+/** The form's field for the list entry of each kind. */
+export const ENTRY_FIELDS = { cz_vrat: 'vrat_entry', quarantine_pest: 'quarantine_entry' } as const satisfies Record<StatedKind, string>
 export { ABS_SCOPE_LABELS, DECISION_LABELS, USE_LABELS, USES } from '@/lib/terms'
 export const ABS_SCOPES = ['not_in_scope', 'in_scope', 'unknown'] as const satisfies readonly AbsScope[]
 export const DECISIONS = ['permit', 'deny', 'on_request'] as const satisfies readonly Decision[]
@@ -176,13 +191,23 @@ export const receiveSchema = z
     // #172: where the material was sent from; a VRAT or RAT from abroad is notified to SÚJB.
     // Required (decision of 2026-12-09): the Czech Republic too.
     sent_from: z.custom<CountryCode | ''>((v) => v !== '' && isCountry(v), 'Choose the country it was sent from'),
+    // #455: the lab's permit is asked for what the depositor states, so somebody asked them.
+    stated: choice(STATEMENTS, 'Choose what the depositor states'),
+    vrat_entry: optionalText(100),
+    quarantine_entry: optionalText(100),
     terms: termsSchema,
   })
   .superRefine((value, ctx) => {
+    for (const kind of statedKinds(value.stated))
+      if (!value[ENTRY_FIELDS[kind]]) ctx.addIssue({ code: 'custom', path: [ENTRY_FIELDS[kind]], message: 'Enter the list entry' })
     if (value.condition !== 'intact' && !value.condition_note) ctx.addIssue({ code: 'custom', path: ['condition_note'], message: 'Say what was wrong with it' })
   })
 export type ReceiveForm = z.input<typeof receiveSchema>
 export type ReceiveValues = z.output<typeof receiveSchema>
+
+/** What the depositor states, as the API takes it: an entry typed for a kind no longer chosen stays in the form. */
+export const statedBody = (values: Pick<ReceiveValues, 'stated' | 'vrat_entry' | 'quarantine_entry'>): StatedRestriction[] =>
+  statedKinds(values.stated).map((kind) => ({ kind, reference: values[ENTRY_FIELDS[kind]] }))
 
 export const reasonSchema = required('Say why').max(2000, 'Use at most 2000 characters')
 export const rejectSchema = z.object({ reason: reasonSchema })

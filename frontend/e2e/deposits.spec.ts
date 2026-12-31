@@ -71,6 +71,13 @@ test('a curator receives, checks and accepts a deposit by keyboard, and finds th
   await page.keyboard.press('Tab')
   await page.keyboard.type(`B. subtilis e2e ${RUN}`)
   await page.keyboard.press('Tab')
+  // #455: what the depositor states, required and preset to nothing.
+  const states = form.getByRole('combobox', { name: 'VRAT or quarantine pest' })
+  await expect(states).toBeFocused()
+  await expect(states).toHaveValue('')
+  await page.keyboard.type('Neither')
+  await expect(states).toHaveValue('none')
+  await page.keyboard.press('Tab')
   await expect(form.getByRole('combobox', { name: 'Condition on arrival' })).toHaveValue('intact')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
@@ -197,6 +204,7 @@ async function receiveAndCheck(page: Page, name: string) {
       condition: 'intact',
       name_as_received: asReceived,
       sent_from: 'CZ',
+      stated_restrictions: [],
       terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
     }
     const created: { public_id: string } = await (await fetch(`/api/v1/labs/${lab}/deposits/`, { method: 'POST', headers, body: JSON.stringify(body) })).json()

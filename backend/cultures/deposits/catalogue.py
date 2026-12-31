@@ -348,7 +348,8 @@ def _inputs(lab: Lab, row: _Row) -> tuple[services.NewDeposit, services.StrainFa
         condition=condition,
         condition_note=note,
         name_as_received=row.values["name_as_received"],
-        # Held before the app (#172): where it was sent from is not in the file.
+        # Held before the app: where it was sent from (#172) and what its depositor stated (#455)
+        # is not in the file. The acceptance asks the permit for the row's restrictions.
         from_former_catalogue=True,
         terms=services.TermsInput(
             abs_scope=_choice(row, "abs_scope", AbsScope, AbsScope.UNKNOWN),

@@ -12,13 +12,16 @@ whose text is frozen with its SHA-256.
 
 Intake (D8): received > checking > accepted or rejected. Acceptance creates
 the strain and its passage 0 (deposits.services). Receipt facts never change,
-and neither does a decision: guard triggers hold both (migration 0003).
+and neither does a decision: guard triggers hold both (migration 0003). What the
+depositor states about a VRAT or a quarantine pest is one of the receipt facts (#455),
+and the lab's permit covers it (migration 0008).
 """
 
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Q
 
+from cultures.biosafety.models import RegulatoryListEntry
 from cultures.core.models import PublicModel
 from cultures.labs.models import Lab
 from cultures.labs.querysets import LabScopedQuerySet
@@ -173,6 +176,28 @@ class Deposit(PublicModel):
     name_as_received = models.CharField(max_length=200)
     # The passage count the depositor states, if any (ADR 0008, D3).
     depositor_passages = models.PositiveSmallIntegerField(null=True, blank=True)
+    # #455: whether the receipt records what the depositor states: a VRAT, a quarantine pest, or
+    # neither. False on a deposit from before #455 and on a row of the former catalogue (#70),
+    # where nobody was asked.
+    restrictions_stated = models.BooleanField(default=False, db_default=False)
+    # The stated entry of annex 1 of decree 474/2002 Sb., and of Annex II of Regulation (EU)
+    # 2019/2072. No index: nothing looks a deposit up by its entry.
+    stated_vrat = models.ForeignKey(
+        RegulatoryListEntry,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
+    stated_quarantine_pest = models.ForeignKey(
+        RegulatoryListEntry,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+        db_index=False,
+    )
     strain = models.OneToOneField(
         Strain, on_delete=models.PROTECT, related_name="deposit", null=True, blank=True
     )
@@ -194,6 +219,11 @@ class Deposit(PublicModel):
             models.CheckConstraint(
                 condition=Q(sent_from="") | Q(sent_from__in=sorted(COUNTRY_CODES)),
                 name="deposits_deposit_sent_from_iso_3166",
+            ),
+            models.CheckConstraint(
+                condition=Q(restrictions_stated=True)
+                | Q(stated_vrat__isnull=True, stated_quarantine_pest__isnull=True),
+                name="deposits_deposit_entry_only_when_stated",
             ),
             models.CheckConstraint(
                 condition=Q(condition=Condition.INTACT)

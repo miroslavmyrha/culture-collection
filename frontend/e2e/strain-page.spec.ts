@@ -44,6 +44,7 @@ async function strainWithManyVials(page: Page, name: string) {
         condition: 'intact',
         name_as_received: received,
         sent_from: 'CZ',
+        stated_restrictions: [],
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: use === 'teaching' ? 'deny' : 'permit' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

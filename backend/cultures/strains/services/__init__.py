@@ -44,6 +44,7 @@ from ._shared import (
     check_restriction,
     normalised,
 )
+from ._shared import _entry_of as restriction_entry  # a deposit's receipt names one too (#455)
 from .accession import (
     AccessionTaken,
     NewStrain,
@@ -136,6 +137,7 @@ __all__ = [
     "check_partial_date",
     "check_restriction",
     "normalised",
+    "restriction_entry",
     "strain_create",
     "strain_deaccession",
     "strain_deaccession_confirm",

@@ -9,6 +9,8 @@ import pytest
 from django.db import IntegrityError, InternalError, connection, transaction
 from django.db.models.functions import Now
 
+from cultures.biosafety.models import AuthorisationKind
+from cultures.biosafety.selectors import list_entry
 from cultures.deposits.models import (
     AbsScope,
     Condition,
@@ -25,7 +27,7 @@ from cultures.deposits.models import (
 from cultures.labs.models import Lab
 from cultures.taxonomy.models import Taxon
 
-from .support import MakeDeposit
+from .support import MakeDeposit, make_permit
 
 pytestmark = pytest.mark.django_db
 
@@ -194,6 +196,23 @@ def test_deposit_constraints(depositor: Depositor, fields: dict[str, Any], const
         raw_deposit(depositor, **fields)
 
 
+@pytest.mark.parametrize(
+    ("kind", "column", "code"),
+    [
+        (AuthorisationKind.CZ_VRAT, "stated_vrat", "annex-1 I.II 2"),
+        (AuthorisationKind.QUARANTINE_PEST, "stated_quarantine_pest", "B.2.2"),
+    ],
+)
+def test_an_entry_is_kept_only_with_a_statement(
+    lab: Lab, depositor: Depositor, kind: AuthorisationKind, column: str, code: str
+) -> None:
+    make_permit(lab, kind, covers=[code])  # so the guard of migration 0008 takes the entry
+    entry = list_entry(kind, code)
+    raw_deposit(depositor, restrictions_stated=True, **{column: entry})
+    with refused("deposits_deposit_entry_only_when_stated"):
+        raw_deposit(depositor, **{column: entry})
+
+
 def test_a_damaged_arrival_with_its_note_is_valid(depositor: Depositor) -> None:
     raw_deposit(depositor, condition=Condition.DAMAGED, condition_note="cracked ampoule")
 
@@ -203,6 +222,8 @@ def test_a_damaged_arrival_with_its_note_is_valid(depositor: Depositor) -> None:
     [
         "received_on = received_on - 1",
         "condition = 'damaged', condition_note = 'x'",
+        "restrictions_stated = false",
+        "stated_vrat_id = (SELECT min(id) FROM biosafety_regulatorylistentry)",
         "name_as_received = 'other'",
         "depositor_passages = 3",
         "lab_id = lab_id + 1",
