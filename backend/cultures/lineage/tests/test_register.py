@@ -25,6 +25,7 @@ from cultures.biosafety import services as biosafety
 from cultures.biosafety.models import (
     AuthorisationKind,
     GmoAuthorisation,
+    LabAuthorisation,
     QuantityUnit,
     RatNotice,
     RestrictionKind,
@@ -741,6 +742,155 @@ def test_a_refused_issue_with_more_lines_after_it_still_reaches_the_close(
     assert later.stock == Decimal(0)
     sign(register_keeper, later)
     close_book(register_keeper, sheet)
+
+
+def permit_in(unit: QuantityUnit, lab: Lab, by: User) -> None:
+    """The lab's VRAT permit ends today and a new one states its agent in the unit: the next
+    movement closes the agent's sheet and opens one in that unit."""
+    with as_actor(by):
+        held = LabAuthorisation.objects.get(
+            lab=lab, kind=AuthorisationKind.CZ_VRAT, ended_on__isnull=True
+        )
+        biosafety.authorisation_end(
+            authorisation=held, ended_on=permit_today(), reason="A permit in another unit."
+        )
+        biosafety.authorisation_create(
+            lab=lab,
+            kind=AuthorisationKind.CZ_VRAT,
+            permit_reference=f"permit in {unit}",
+            valid_from=permit_today(),
+            expires_on=None,
+            agents=[biosafety.NewAgent("annex-1 I.II 2", Decimal(50), unit)],
+        )
+
+
+def refused_on_closed(user: User, line: RegisterLine) -> None:
+    """The closed sheet of the line takes neither a receipt nor an issue."""
+    before = RegisterLine.objects.count()
+    with pytest.raises(services.RegisterSheetClosed):
+        correct(user, line, received="0.1")
+    with pytest.raises(services.RegisterSheetClosed):
+        correct(user, line, issued="0.1")
+    assert RegisterLine.objects.count() == before
+
+
+@pytest.mark.rule("R-REG-04")
+def test_a_closed_sheet_with_an_issue_above_its_stock_still_reaches_the_handover(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    workplace: Workplace,
+    technician: User,
+    manager: User,
+    register_keeper: User,
+    as_technician: AuditContext,
+) -> None:
+    strain = measured_vrat(lab, make_deposit, mockia, curator)
+    preserve(technician, passage0(strain), vial_count=2, within_permit=True)
+    sheet = sheet_of(strain)
+    opening, receipt = sheet.lines.order_by("number")
+    sign(register_keeper, opening, Decimal(1))
+    sign(register_keeper, receipt, Decimal("0.5"))
+    vial_leaves(technician, strain)
+    preserve(technician, passage0(strain), vial_count=1, within_permit=True)
+    issue, received = sheet.lines.filter(number__gt=2).order_by("number")
+    with pytest.raises(services.InvalidRegisterLine):
+        sign(register_keeper, issue, Decimal(2))
+    # The permit's unit changes while the issue waits: the next movement closes the sheet.
+    permit_in(QuantityUnit.AMPOULE, lab, manager)
+    preserve(technician, passage0(strain), vial_count=1)
+    sheet.refresh_from_db()
+    assert sheet.closed_at is not None
+    pieces = RegisterSheet.objects.get(lab=lab, closed_at__isnull=True)
+    with pytest.raises(services.InvalidRegisterLine):
+        sign(register_keeper, issue, Decimal(2))
+    # Mirek's decision of 2026-12-30 (#526): it takes a correction as an open sheet does.
+    refused_correction(register_keeper, receipt, "issued", PAST_AN_ISSUE, issued="0.1")
+    client = logged_in(register_keeper)
+    url = f"/api/v1/labs/{lab.public_id}/register-lines/{receipt.public_id}/correct/"
+    more = {"received": "0.3", "note": "Weighed again."}
+    written = client.post(url, more, content_type="application/json")
+    assert written.status_code == 201
+    assert (written.json()["number"], written.json()["stock"]) == (5, "1.800")
+    refused_correction(register_keeper, receipt, "received", CORRECTION_WAITS, received="0.2")
+    for line in (issue, received):
+        with pytest.raises(services.EarlierLineUnsigned):
+            sign(register_keeper, line, Decimal("0.1"))
+    sign(register_keeper, sheet.lines.get(number=5))
+    second = correct(register_keeper, receipt, received="0.2")
+    assert second.stock == Decimal("2.000")
+    sign(register_keeper, second)
+    assert listed_stock(register_keeper, lab)[0] is None
+    sign(register_keeper, issue, Decimal(2))
+    # No issue waits first any more: closed again to every correction.
+    refused_on_closed(register_keeper, receipt)
+    sign(register_keeper, received, Decimal("0.4"))
+    refused_on_closed(register_keeper, receipt)
+    assert_problem(
+        client.post(url, more, content_type="application/json"), 409, "register_sheet_closed"
+    )
+    # A movement still goes to the agent's new sheet.
+    vial_leaves(technician, strain)
+    assert lines(sheet)[2:] == [
+        (3, RegisterLineKind.ISSUE, None, Decimal("2.000"), Decimal("0.000"), 1),
+        (4, RegisterLineKind.RECEIPT, Decimal("0.400"), None, Decimal("0.400"), 1),
+        (5, RegisterLineKind.CORRECTION, Decimal("0.300"), None, Decimal("1.800"), 0),
+        (6, RegisterLineKind.CORRECTION, Decimal("0.200"), None, Decimal("2.000"), 0),
+    ]
+    assert listed_stock(register_keeper, lab) == ["0.400", "2.000"]
+    for line in pieces.lines.order_by("number"):
+        sign(register_keeper, line)
+    close_book(register_keeper, sheet)
+    with audit_context(channel=Channel.API, actor=register_keeper, request_id="req-handover"):
+        handed = services.register_book_handover(
+            access=access_for(register_keeper),
+            book=sheet.register_book,
+            handed_over_on=permit_today(),
+            reference="SÚJB/1",
+            factor_at=clock.time(),
+        )
+    assert handed.handed_over_on == permit_today()
+
+
+@pytest.mark.rule("R-REG-04")
+def test_a_closed_sheet_with_no_unsigned_issue_first_takes_no_correction(
+    *,
+    lab: Lab,
+    make_deposit: MakeDeposit,
+    mockia: Taxon,
+    curator: User,
+    workplace: Workplace,
+    technician: User,
+    manager: User,
+    register_keeper: User,
+    as_technician: AuditContext,
+) -> None:
+    strain = measured_vrat(lab, make_deposit, mockia, curator)
+    preserve(technician, passage0(strain), vial_count=2, within_permit=True)
+    vial_leaves(technician, strain)
+    sheet = sheet_of(strain)
+    permit_in(QuantityUnit.AMPOULE, lab, manager)
+    preserve(technician, passage0(strain), vial_count=1)
+    opening, receipt, issue = sheet.lines.order_by("number")
+    # An issue waits, but not first: the lines before it are signed as they are.
+    refused_on_closed(register_keeper, opening)
+    sign(register_keeper, opening, Decimal(1))
+    refused_on_closed(register_keeper, opening)
+    sign(register_keeper, receipt, Decimal(1))
+    sign(register_keeper, issue, Decimal(2))
+    refused_on_closed(register_keeper, opening)
+    # A closed counted sheet takes none, whatever waits first.
+    pieces = RegisterSheet.objects.get(lab=lab, closed_at__isnull=True)
+    vial_leaves(technician, strain)
+    for line in pieces.lines.exclude(kind=RegisterLineKind.ISSUE):
+        sign(register_keeper, line)
+    permit_in(QuantityUnit.G, lab, manager)
+    preserve(technician, passage0(strain), vial_count=1, within_permit=True)
+    pieces.refresh_from_db()
+    assert pieces.closed_at is not None
+    refused_on_closed(register_keeper, pieces.lines.get(number=1))
 
 
 @pytest.mark.rule("R-REG-04")

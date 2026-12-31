@@ -64,7 +64,7 @@ function SheetHead({ sheet }: { sheet: RegisterSheet }) {
         {sheet.closed_at !== null && (
           <>
             <dt>Closed</dt>
-            <dd>{`${sheet.closed_at.slice(0, 10)}: the permit's unit for the agent changed, and its lines go on the agent's new sheet`}</dd>
+            <dd>{`${sheet.closed_at.slice(0, 10)}: the permit's unit for the agent changed, and new movements go on the agent's new sheet`}</dd>
           </>
         )}
       </Box>
@@ -107,7 +107,7 @@ function LinesTable({ lines }: { lines: RegisterLine[] }) {
 
 function SheetActions({ labId, sheet, lines }: { labId: string; sheet: RegisterSheet; lines: RegisterLine[] }) {
   const next = nextToSign(sheet, lines)
-  const corrects = sheet.can_sign && sheet.closed_at === null && lines.length > 0
+  const corrects = sheet.can_sign && lines.length > 0
   return (
     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
       {sheet.can_sign && next !== undefined && <SignNext labId={labId} sheet={sheet} line={next} />}

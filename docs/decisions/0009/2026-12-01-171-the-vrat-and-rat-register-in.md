@@ -28,7 +28,7 @@ continuously and never changed but by a correction that keeps the original reada
   permit: its sheets count ampule, one vial one piece (kept by Mirek on 2026-12-01, asked as
   Q-SUJB-2). Decided by Mirek on 2026-12-01: when the permit's unit for the agent changes, the
   next movement closes the agent's sheet (it stays readable and takes no new line, the trigger
-  of lineage 0016) and opens a new sheet in the new unit with its own opening stock.
+  of lineage 0016, but since #526 a correction past an unsigned issue, R-REG-04) and opens a new sheet in the new unit with its own opening stock.
 - **Signature.** Decided on 2026-11-30: `labs.RegisterKeeper`, persons designated per lab by
   staff (any role, like the location grant a person and not a role), sign each line once,
   after a second factor within the step-up window. Decided by Mirek on 2026-12-01: lines in a

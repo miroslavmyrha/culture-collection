@@ -1,12 +1,14 @@
 """A correction of the register is decided twice (ADR 0010, #521): register_line_correct refuses one
 on a measured sheet while its first unsigned line is no issue, one that issues past an issue, one
 while another waits for its signature, and one that would take the stock below zero. Lineage 0033
-asks the same of lineage_registerline_guard at its INSERT. Every unit of QuantityUnit in every
-state of STATES, against a receipt, an issue of the whole stock and one above it, through the
-runtime role. Both sides write it, or both refuse."""
+asks the same of lineage_registerline_guard at its INSERT, and lineage 0034 what a closed sheet
+still takes (#526). Every unit of QuantityUnit in every state of STATES, open and closed, against
+a receipt, an issue of the whole stock and one above it, through the runtime role. Both sides
+write it, or both refuse."""
 
 import time as clock
 from decimal import Decimal
+from itertools import product
 
 import pytest
 from django.db import IntegrityError, InternalError, transaction
@@ -138,10 +140,10 @@ def _sign(line: RegisterLine, keeper: User) -> None:
     )
 
 
-def _sheet(lab: Lab, keeper: User, unit: str, name: str) -> RegisterLine:
-    """The last line of a new sheet of the unit in the state of that name."""
+def _sheet(lab: Lab, keeper: User, unit: str, name: str, *, closed: bool = False) -> RegisterLine:
+    """The last line of a new sheet of the unit in the state of that name, closed after it."""
     with audit_context(channel=Channel.API, actor=keeper, request_id="req-sheet"):
-        opening = _opening(lab, unit, name)
+        opening = _opening(lab, unit, f"{name}:{closed}")
         sheet = opening.sheet
         for step in STATES[name][0]:
             if step == "correct":
@@ -156,6 +158,8 @@ def _sheet(lab: Lab, keeper: User, unit: str, name: str) -> RegisterLine:
                 _sign(sheet.lines.get(number=int(step.removeprefix("sign "))), keeper)
             else:
                 _line(sheet, step)
+    if closed:
+        RegisterSheet.objects.filter(pk=sheet.pk).update(closed_at=timezone.now())
     last = sheet.lines.order_by("-number").first()
     assert last is not None
     return last
@@ -178,7 +182,11 @@ def _written_by_the_service(
                 note="Weighed again.",
             )
             transaction.set_rollback(True)
-    except (services.InvalidRegisterLine, services.EarlierLineUnsigned):
+    except (
+        services.InvalidRegisterLine,
+        services.EarlierLineUnsigned,
+        services.RegisterSheetClosed,
+    ):
         return False
     return True
 
@@ -246,26 +254,43 @@ def _stock(now: Decimal | None, received: Decimal | None, issued: Decimal | None
 def test_the_table_takes_a_correction_exactly_when_the_service_does(
     *, lab: Lab, register_keeper: User, runtime_role: CursorWrapper
 ) -> None:
-    answers: dict[tuple[str, str, str], bool] = {}
+    answers: dict[tuple[str, str, bool, str], bool] = {}
     for unit in QuantityUnit.values:
-        for state in STATES:
-            above = _sheet(lab, register_keeper, unit, state)
+        for state, closed in product(STATES, (False, True)):
+            above = _sheet(lab, register_keeper, unit, state, closed=closed)
             now = _stock_now(above)
             for name in CORRECTIONS:
                 received, issued = _amounts(name, now)
                 service = _written_by_the_service(above, register_keeper, received, issued)
                 stock = _stock(now, received, issued)
                 table = _written_by_the_table(above, register_keeper, received, issued, stock)
-                assert table == service, (unit, state, name, "service", service, "table", table)
-                answers[unit, state, name] = service
-    for (unit, state, name), written in answers.items():
+                case = (unit, state, closed, name)
+                assert table == service, (*case, "service", service, "table", table)
+                answers[case] = service
+    for (unit, state, closed, name), written in answers.items():
         takes = "any" if unit in COUNTED_UNITS else STATES[state][1]
+        if closed and takes == "any":
+            takes = "none"
         expected = {
             "any": name != "an issue above the stock",
             "receipts": name == "a receipt",
             "none": False,
         }[takes]
-        assert written == expected, (unit, state, name)
+        assert written == expected, (unit, state, closed, name)
+
+
+@pytest.mark.rule("R-REG-04")
+def test_a_closed_sheet_takes_no_line_of_a_movement_even_past_an_issue(
+    *, lab: Lab, register_keeper: User, runtime_role: CursorWrapper
+) -> None:
+    for unit in (QuantityUnit.MG, QuantityUnit.AMPOULE):
+        above = _sheet(lab, register_keeper, unit, "an issue unsigned", closed=True)
+        for kind in (RegisterLineKind.RECEIPT, RegisterLineKind.ISSUE):
+            with (
+                pytest.raises(DB_ERRORS, match="a closed register sheet takes no new line"),
+                transaction.atomic(),
+            ):
+                _line(above.sheet, kind)
 
 
 @pytest.mark.rule("R-REG-04")

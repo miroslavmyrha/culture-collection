@@ -235,6 +235,23 @@ describe('RegisterSheetView', () => {
     expect(screen.queryByRole('button', { name: 'Write a correction' })).toBeNull()
   })
 
+  it('offers a closed sheet the correction past an unsigned issue, and none without one', async () => {
+    const closed = makeRegisterSheet({ can_sign: true, counted: false, unit: 'mg', unit_label: 'mg', stock: null, closed_at: '2026-12-30T10:00:00Z' })
+    const signedOpening = makeRegisterLine({ stock: '1.000', signed_by: 'keeper', signed_at: '2026-11-30T10:00:00Z' })
+    const issue = makeRegisterLine({ number: 2, kind: 'issue', stock: null, vials: 1 })
+    mockApi('get', SHEETS, page([closed]))
+    mockApi('get', LINES, page([signedOpening, issue]))
+    const { unmount } = await renderWithProviders(<RegisterSheetView labId={LAB} sheetId={closed.public_id} />)
+    expect(await screen.findByRole('button', { name: 'Write a correction' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign line 2' })).toBeInTheDocument()
+    expect(screen.getByText(/^2026-12-30: .* new movements go on the agent's new sheet$/)).toBeInTheDocument()
+    unmount()
+    mockApi('get', LINES, page([signedOpening]))
+    await renderWithProviders(<RegisterSheetView labId={LAB} sheetId={closed.public_id} />)
+    expect(await screen.findByText('Every line is signed.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Write a correction' })).toBeNull()
+  })
+
   it('offers a correction on a counted sheet with lines unsigned', async () => {
     const counted = makeRegisterSheet({ can_sign: true })
     mockApi('get', SHEETS, page([counted]))

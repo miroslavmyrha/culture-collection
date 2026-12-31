@@ -58,3 +58,21 @@ it('offers any correction below signed lines, and on a counted sheet always', ()
   expect(correctionState(counted, afterIssue)).toEqual({ offered: true, receivesOnly: false, lines: afterIssue, reason: undefined })
   expect(nextToSign(counted, [...afterIssue, correction])).toBe(issue)
 })
+
+describe('a closed sheet (#526)', () => {
+  const closed = { ...measured, closed_at: '2026-12-30T10:00:00Z' }
+
+  it('offers a receipt past an unsigned issue, one at a time, as an open one does', () => {
+    for (const lines of [afterIssue, [...afterIssue, correction], [...afterIssue, sign(correction)]]) {
+      expect(correctionState(closed, lines)).toEqual(correctionState(measured, lines))
+    }
+    expect(correctionState(closed, afterIssue)).toMatchObject({ offered: true, receivesOnly: true })
+  })
+
+  it('offers no other correction', () => {
+    const none = { offered: false, reason: undefined }
+    expect(correctionState(closed, [opening])).toMatchObject(none)
+    expect(correctionState(closed, [opening, sign(issue), receipt, secondIssue])).toMatchObject(none)
+    expect(correctionState({ ...counted, closed_at: closed.closed_at }, afterIssue)).toMatchObject(none)
+  })
+})
