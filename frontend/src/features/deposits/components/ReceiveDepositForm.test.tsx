@@ -38,6 +38,7 @@ async function fillRequired(user: UserEvent, decision = 'permit') {
   await pickDepositor(user)
   await user.selectOptions(select('Sent from'), 'CZ')
   await user.type(field('Name as received'), 'Testella exempli K3')
+  await user.selectOptions(select('VRAT or quarantine pest'), 'none')
   for (const use of uses()) await user.selectOptions(use, decision)
   await user.selectOptions(select('ABS scope'), 'not_in_scope')
 }
@@ -93,6 +94,7 @@ describe('ReceiveDepositForm', () => {
       name_as_received: 'Testella exempli K3',
       depositor_passages: 3,
       sent_from: 'CZ',
+      stated_restrictions: [],
       terms: {
         mta: std.public_id,
         abs_scope: 'in_scope',

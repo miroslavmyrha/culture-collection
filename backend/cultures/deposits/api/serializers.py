@@ -14,6 +14,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.request import Request
 
+from cultures.biosafety.models import AuthorisationKind
 from cultures.core.api import ScopedRelatedField
 from cultures.deposits import selectors
 from cultures.deposits.models import (
@@ -184,10 +185,22 @@ class DepositListOutputSerializer(serializers.ModelSerializer[Deposit]):
         read_only_fields: tuple[str, ...] = fields
 
 
+class StatedRestrictionInputSerializer(serializers.Serializer[None]):
+    """A VRAT or a quarantine pest the depositor states, by its entry of the list (#455)."""
+
+    kind = serializers.ChoiceField(choices=AuthorisationKind.choices)
+    reference = serializers.CharField(max_length=100)
+
+
+class StatedRestrictionOutputSerializer(StatedRestrictionInputSerializer):
+    name = serializers.CharField(help_text="The entry's name, as the list prints it.")
+
+
 class DepositDetailOutputSerializer(DepositListOutputSerializer):
     condition = serializers.ChoiceField(choices=Condition.choices, read_only=True)
     terms = serializers.SerializerMethodField()
     terms_history = TermsOutputSerializer(many=True, read_only=True)
+    stated_restrictions = serializers.SerializerMethodField()
     border_notices = serializers.SerializerMethodField()
     border_due = serializers.SerializerMethodField()
     gmo_import_open = serializers.SerializerMethodField()
@@ -201,6 +214,7 @@ class DepositDetailOutputSerializer(DepositListOutputSerializer):
             "decided_at",
             "rejection_reason",
             "sent_from",
+            "stated_restrictions",
             "terms",
             "terms_history",
             "border_notices",
@@ -208,6 +222,21 @@ class DepositDetailOutputSerializer(DepositListOutputSerializer):
             "gmo_import_open",
         )
         read_only_fields = fields
+
+    @extend_schema_field(StatedRestrictionOutputSerializer(many=True, allow_null=True))
+    def get_stated_restrictions(self, deposit: Deposit) -> list[dict[str, str]] | None:
+        """The VRAT and the quarantine pest the depositor stated (#455), empty when they stated
+        neither; null on a deposit from before #455, where nobody was asked."""
+        if not deposit.restrictions_stated:
+            return None
+        return [
+            {"kind": kind, "reference": entry.code, "name": entry.name}
+            for kind, entry in (
+                (AuthorisationKind.CZ_VRAT, deposit.stated_vrat),
+                (AuthorisationKind.QUARANTINE_PEST, deposit.stated_quarantine_pest),
+            )
+            if entry is not None
+        ]
 
     @extend_schema_field(BorderNoticeOutputSerializer(many=True))
     def get_border_notices(self, deposit: Deposit) -> list[dict[str, Any]]:
@@ -281,6 +310,8 @@ class DepositReceiveInputSerializer(serializers.Serializer[None]):
     sent_from = serializers.ChoiceField(
         choices=COUNTRY_CHOICES, required=False, allow_blank=True, default=""
     )
+    # #455: required, and empty when the depositor states neither. At most one of each kind.
+    stated_restrictions = StatedRestrictionInputSerializer(many=True)
     terms = TermsInputSerializer()
 
 

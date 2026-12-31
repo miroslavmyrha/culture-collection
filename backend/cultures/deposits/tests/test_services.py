@@ -91,6 +91,7 @@ def receive(access: Access, lab: Lab, depositor: Depositor, **changes: Any) -> D
         "condition": Condition.INTACT,
         "name_as_received": "Testella exempli D1",
         "sent_from": "CZ",
+        "stated_restrictions": (),
         "terms": terms(),
         **changes,
     }

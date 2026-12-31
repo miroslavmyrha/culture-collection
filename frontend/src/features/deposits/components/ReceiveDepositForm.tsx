@@ -17,8 +17,13 @@ import {
   type ReceiveForm,
   type ReceiveValues,
   receiveSchema,
+  STATEMENT_LABELS,
+  STATEMENTS,
+  statedBody,
+  statedKinds,
   termsBody,
 } from '../schemas'
+import { statementRefusal } from '../receiptErrors'
 import { DepositorDialog } from './DepositorDialog'
 import { DepositorField } from './DepositorField'
 import { TERMS_FIELDS, TermsFields } from './TermsFields'
@@ -27,7 +32,19 @@ import { today } from '@/lib/dates'
 
 type Props = { labId: string; onReceived: (deposit: Deposit) => void }
 
-const FIELDS = ['depositor', 'received_on', 'sent_from', 'condition', 'condition_note', 'name_as_received', 'depositor_passages', ...TERMS_FIELDS] as const
+const FIELDS = [
+  'depositor',
+  'received_on',
+  'sent_from',
+  'name_as_received',
+  'stated',
+  'vrat_entry',
+  'quarantine_entry',
+  'condition',
+  'condition_note',
+  'depositor_passages',
+  ...TERMS_FIELDS,
+] as const
 
 const defaults = (): ReceiveForm => ({
   depositor: null,
@@ -37,6 +54,9 @@ const defaults = (): ReceiveForm => ({
   name_as_received: '',
   depositor_passages: '',
   sent_from: '',
+  stated: '',
+  vrat_entry: '',
+  quarantine_entry: '',
   terms: emptyTerms(),
 })
 
@@ -50,6 +70,7 @@ function receiptBody(values: ReceiveValues, depositor: Depositor) {
     name_as_received: values.name_as_received,
     depositor_passages: values.depositor_passages === '' ? null : Number(values.depositor_passages),
     sent_from: values.sent_from,
+    stated_restrictions: statedBody(values),
     terms: termsBody(values.terms),
   }
 }
@@ -57,10 +78,47 @@ function receiptBody(values: ReceiveValues, depositor: Depositor) {
 /** What the note on the condition asks for: about the material when it is intact, what was wrong otherwise. */
 const NOTE_HINTS = { intact: 'Optional. About the material: name no person.', other: 'Say what was wrong with it. Name no person.' }
 
-type ReceiptProps = { register: UseFormRegister<ReceiveForm>; errors: FieldErrors<ReceiveForm>; condition: ReceiveForm['condition'] }
+type FieldProps = { register: UseFormRegister<ReceiveForm>; errors: FieldErrors<ReceiveForm> }
+type ReceiptProps = FieldProps & { condition: ReceiveForm['condition']; stated: ReceiveForm['stated'] }
 
-/** What came and in what state: the date, the name as received, the condition and its note, the passages. */
-function ReceiptFields({ register, errors, condition }: ReceiptProps) {
+const STATEMENT_OPTIONS = [{ value: '', label: 'Choose what the depositor states' }, ...options(STATEMENT_LABELS, STATEMENTS)]
+
+/** #455: what the depositor states, and the entry of each list it names. */
+function StatementFields({ register, errors, stated }: FieldProps & { stated: ReceiveForm['stated'] }) {
+  const kinds = statedKinds(stated)
+  return (
+    <>
+      <SelectField
+        label="VRAT or quarantine pest"
+        hint="Required. What the depositor states: either is received only under a permit of the lab that covers it."
+        options={STATEMENT_OPTIONS}
+        error={errors.stated?.message}
+        {...register('stated')}
+      />
+      {kinds.includes('cz_vrat') && (
+        <TextField
+          label="VRAT list entry"
+          hint="The entry in Annex 1 of decree 474/2002 Sb., for example annex-1 I.II 2"
+          autoComplete="off"
+          error={errors.vrat_entry?.message}
+          {...register('vrat_entry')}
+        />
+      )}
+      {kinds.includes('quarantine_pest') && (
+        <TextField
+          label="Quarantine pest list entry"
+          hint="The entry in Annex II of Implementing Regulation (EU) 2019/2072, for example B.2.2"
+          autoComplete="off"
+          error={errors.quarantine_entry?.message}
+          {...register('quarantine_entry')}
+        />
+      )}
+    </>
+  )
+}
+
+/** What came and in what state: the date, the name as received, what the depositor states of it, the condition and its note, the passages. */
+function ReceiptFields({ register, errors, condition, stated }: ReceiptProps) {
   // Required: the empty first choice asks for one instead of saying "Unknown".
   const countries = useMemo(() => [{ value: '', label: 'Choose a country' }, ...countryOptions().filter((o) => o.value !== '')], [])
   return (
@@ -80,6 +138,7 @@ function ReceiptFields({ register, errors, condition }: ReceiptProps) {
         error={errors.name_as_received?.message}
         {...register('name_as_received')}
       />
+      <StatementFields register={register} errors={errors} stated={stated} />
       <SelectField label="Condition on arrival" options={options(CONDITION_LABELS, CONDITIONS)} error={errors.condition?.message} {...register('condition')} />
       <TextField
         label="Note on the condition"
@@ -122,7 +181,7 @@ export function ReceiveDepositForm({ labId, onReceived }: Props) {
   // Before every register() below: the first invalid field focused is the first on the form.
   const { field: depositorController } = useController({ control, name: 'depositor' })
   const { value: depositor, onChange: onDepositorChange, onBlur: onDepositorBlur, name: depositorName, ref: depositorRef } = depositorController
-  const condition = useWatch({ control, name: 'condition' })
+  const [condition, stated] = useWatch({ control, name: ['condition', 'stated'] })
   const errors = formState.errors
   const guard = useUnsavedGuard(formState.isDirty)
 
@@ -130,12 +189,17 @@ export function ReceiveDepositForm({ labId, onReceived }: Props) {
     if (receive.isPending) return // aria-disabled keeps focus on the button, so guard here
     if (!values.depositor) return // the schema refused it already
     setFailure(undefined)
-    receive.mutate(receiptBody(values, values.depositor), {
+    const body = receiptBody(values, values.depositor)
+    receive.mutate(body, {
       onSuccess: (deposit) => {
         guard.allowLeaving() // the move to the saved deposit is not a way out of the form
         onReceived(deposit)
       },
-      onError: (error) => setFailure(applyServerErrors(error, FIELDS, setError) ? undefined : errorMessage(error)),
+      onError: (error) => {
+        const refusal = statementRefusal(error, body.stated_restrictions)
+        if (refusal) setError(refusal.field, { type: 'server', message: refusal.message }, { shouldFocus: true })
+        else setFailure(applyServerErrors(error, FIELDS, setError) ? undefined : errorMessage(error))
+      },
     })
   })
 
@@ -169,7 +233,7 @@ export function ReceiveDepositForm({ labId, onReceived }: Props) {
           <Typography component="h2" variant="h6">
             Receipt
           </Typography>
-          <ReceiptFields register={register} errors={errors} condition={condition} />
+          <ReceiptFields register={register} errors={errors} condition={condition} stated={stated} />
 
           <Typography component="h2" variant="h6">
             Terms

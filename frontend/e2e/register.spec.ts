@@ -56,6 +56,7 @@ test('a movement writes its line on the agent sheet, and the register keeper sig
         condition: 'intact',
         name_as_received: name,
         sent_from: 'CZ',
+        stated_restrictions: [],
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

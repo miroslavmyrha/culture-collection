@@ -57,6 +57,7 @@ test('a curator records the destruction of a RAT vial and a manager confirms it'
         condition: 'intact',
         name_as_received: name,
         sent_from: 'CZ',
+        stated_restrictions: [],
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

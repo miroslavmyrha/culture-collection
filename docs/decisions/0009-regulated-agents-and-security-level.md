@@ -284,3 +284,4 @@ line points to no file.
 - [Addendum 2026-12-26: the database sets the values of every audit row, anchors that count, sign-in events (#461)](0009/2026-12-26-461-the-database-sets-the-values-of.md)
 - [Addendum 2026-12-26: a location grant ends with the account, and superusers reset a superuser (#508)](0009/2026-12-26-508-a-location-grant-ends-with-the.md)
 - [Addendum 2026-12-27: a manager's own entry and training take a second manager, the admin asks a fresh second factor, superusers issue some enrolment codes (#518)](0009/2026-12-27-518-a-managers-own-entry-and.md)
+- [Addendum 2026-12-31: the lab's permit is asked at the receipt of a deposit (#455)](0009/2026-12-31-455-the-permit-is-asked-at-the-receipt.md)

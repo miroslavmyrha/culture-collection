@@ -3305,6 +3305,12 @@ export interface components {
          * @enum {string}
          */
         AtmosphereEnum: "aerobic" | "microaerophilic" | "anaerobic";
+        /**
+         * @description * `cz_vrat` - Permit to handle highly risky agents (VRAT)
+         *     * `quarantine_pest` - Permit to hold quarantine pests
+         * @enum {string}
+         */
+        AuthorisationKind: "cz_vrat" | "quarantine_pest";
         BarcodeInputRequest: {
             barcode: string;
         };
@@ -4020,6 +4026,7 @@ export interface components {
             readonly decided_at: string | null;
             readonly rejection_reason: string;
             readonly sent_from: string;
+            readonly stated_restrictions: components["schemas"]["StatedRestrictionOutput"][] | null;
             readonly terms: components["schemas"]["TermsOutput"];
             readonly terms_history: components["schemas"]["TermsOutput"][];
             readonly border_notices: components["schemas"]["BorderNoticeOutput"][];
@@ -4054,6 +4061,7 @@ export interface components {
             depositor_passages?: number | null;
             /** @default  */
             sent_from: components["schemas"]["CountryCode"] | components["schemas"]["BlankEnum"];
+            stated_restrictions: components["schemas"]["StatedRestrictionInputRequest"][];
             terms: components["schemas"]["TermsInputRequest"];
         };
         /**
@@ -4695,7 +4703,7 @@ export interface components {
         LabPermitOutput: {
             /** Format: uuid */
             readonly public_id: string;
-            readonly kind: components["schemas"]["LabPermitOutputKindEnum"];
+            readonly kind: components["schemas"]["AuthorisationKind"];
             readonly kind_label: string;
             readonly issuer: components["schemas"]["Issuer"];
             readonly issuer_label: string;
@@ -4718,12 +4726,6 @@ export interface components {
             readonly days_left: number | null;
             readonly agents: components["schemas"]["PermitAgentOutput"][];
         };
-        /**
-         * @description * `cz_vrat` - Permit to handle highly risky agents (VRAT)
-         *     * `quarantine_pest` - Permit to hold quarantine pests
-         * @enum {string}
-         */
-        LabPermitOutputKindEnum: "cz_vrat" | "quarantine_pest";
         /**
          * @description The result of the batch's latest valid check of each kind, null when there is none
          *     (selectors.batch_list).
@@ -6401,6 +6403,18 @@ export interface components {
          * @enum {string}
          */
         Standing: "ended" | "expired" | "not_yet_valid" | "expires_soon" | "valid";
+        /** @description A VRAT or a quarantine pest the depositor states, by its entry of the list (#455). */
+        StatedRestrictionInputRequest: {
+            kind: components["schemas"]["AuthorisationKind"];
+            reference: string;
+        };
+        /** @description A VRAT or a quarantine pest the depositor states, by its entry of the list (#455). */
+        StatedRestrictionOutput: {
+            kind: components["schemas"]["AuthorisationKind"];
+            reference: string;
+            /** @description The entry's name, as the list prints it. */
+            name: string;
+        };
         /**
          * @description * `second_factor` - second_factor
          *     * `enrol` - enrol
@@ -9656,6 +9670,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description lab_authorisation_required, agent_not_covered, agent_entry_required, entry_of_another_kind: no valid permit of the lab covers the VRAT or quarantine pest the depositor states */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -355,6 +355,8 @@ SPECTACULAR_SETTINGS = {
         "Role": "cultures.labs.permissions.Role",
         "Pathogenicity": "cultures.strains.models.Pathogenicity",
         "RestrictionKind": "cultures.biosafety.models.RestrictionKind",
+        # A lab permit's kind, and what a depositor states at the receipt (#455).
+        "AuthorisationKind": "cultures.biosafety.models.AuthorisationKind",
         # Who issues a permit and who is told of an escape (#184): SÚJB or ÚKZÚZ.
         "Issuer": "cultures.biosafety.models.Issuer",
         # The permits' standing keeps its name beside the RAT notices' own (#181).

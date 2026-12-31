@@ -60,8 +60,12 @@ def deposit_list(*, access: Access, lab: Lab) -> QuerySet[Deposit]:
 
 def deposit_detail(*, access: Access, lab: Lab) -> QuerySet[Deposit]:
     """The same rows with every terms version, the active one first."""
-    return deposit_list(access=access, lab=lab).prefetch_related(
-        Prefetch("terms", queryset=_terms().order_by("-version"), to_attr="terms_history")
+    return (
+        deposit_list(access=access, lab=lab)
+        .select_related("stated_vrat", "stated_quarantine_pest")
+        .prefetch_related(
+            Prefetch("terms", queryset=_terms().order_by("-version"), to_attr="terms_history")
+        )
     )
 
 

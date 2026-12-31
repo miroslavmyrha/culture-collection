@@ -64,6 +64,7 @@ async function commercialRequest(page: Page, name: string): Promise<string> {
         condition: 'intact',
         name_as_received: strainName,
         sent_from: 'CZ',
+        stated_restrictions: [],
         terms: {
           mta: mta?.public_id,
           abs_scope: 'not_in_scope',

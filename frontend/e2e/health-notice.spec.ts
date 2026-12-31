@@ -67,6 +67,7 @@ test('a strain of a risk group the lab has not notified is refused at acceptance
       condition: 'intact',
       name_as_received: asReceived,
       sent_from: 'CZ',
+      stated_restrictions: [],
       terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
     }
     const created: { public_id: string } = await (await fetch(`/api/v1/labs/${lab}/deposits/`, { method: 'POST', headers, body: JSON.stringify(body) })).json()

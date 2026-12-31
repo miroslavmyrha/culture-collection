@@ -61,6 +61,11 @@ RULE = OpenApiResponse(
     "lab_authorisation_required: the lab holds no valid permit for a restriction's kind;"
     " reason_required",
 )
+RECEIPT_RULE = OpenApiResponse(
+    ProblemSerializer,
+    "lab_authorisation_required, agent_not_covered, agent_entry_required, entry_of_another_kind:"
+    " no valid permit of the lab covers the VRAT or quarantine pest the depositor states",
+)
 ACCEPT_INVALID = OpenApiResponse(
     ProblemSerializer, "Invalid input, an unknown taxon, or a risk group 4 agent (on risk_group)"
 )
@@ -256,7 +261,11 @@ class DepositViewSet(LabNested):
 
     @extend_schema(
         request=DepositReceiveInputSerializer,
-        responses={201: DepositDetailOutputSerializer, (400, PROBLEM): INVALID},
+        responses={
+            201: DepositDetailOutputSerializer,
+            (400, PROBLEM): INVALID,
+            (422, PROBLEM): RECEIPT_RULE,
+        },
     )
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         lab = self.lab
@@ -272,6 +281,10 @@ class DepositViewSet(LabNested):
                 name_as_received=values["name_as_received"],
                 depositor_passages=values["depositor_passages"],
                 sent_from=values["sent_from"],
+                stated_restrictions=[
+                    strains.RestrictionInput(RestrictionKind(item["kind"]), item["reference"])
+                    for item in values["stated_restrictions"]
+                ],
                 terms=_terms(values["terms"]),
             ),
         )

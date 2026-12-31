@@ -57,6 +57,7 @@ test('a manager is told to report a lost RAT vial to the police and to notify SÃ
         condition: 'intact',
         name_as_received: name,
         sent_from: 'CZ',
+        stated_restrictions: [],
         terms: { mta: null, abs_scope: 'unknown', uses: uses.map((use) => ({ use, decision: 'on_request' })) },
       })
       await send(`deposits/${deposit.public_id}/start-check/`, {})

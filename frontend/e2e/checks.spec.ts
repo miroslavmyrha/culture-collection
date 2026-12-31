@@ -78,6 +78,7 @@ async function strainWithBatch(browser: Browser, tag: string) {
       condition: 'intact',
       name_as_received: name,
       sent_from: 'CZ',
+      stated_restrictions: [],
       terms: { mta: null, abs_scope: 'not_in_scope', country_of_origin: 'CZ', uses: uses.map((use) => ({ use, decision: 'permit' })) },
     }),
     'public_id',

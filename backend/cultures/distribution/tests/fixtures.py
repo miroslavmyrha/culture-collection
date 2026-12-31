@@ -87,6 +87,7 @@ def supply(
                     condition=Condition.INTACT,
                     name_as_received=f"{taxon.name} D1",
                     sent_from=sent_from,
+                    stated_restrictions=(),
                     terms=terms(**{"mta": mta, **terms_changes}),
                 ),
             )

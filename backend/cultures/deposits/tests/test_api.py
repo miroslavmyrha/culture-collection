@@ -51,6 +51,7 @@ def receipt(depositor: Depositor, **changes: Any) -> dict[str, Any]:
         "name_as_received": "Testella exempli K3",
         "depositor_passages": 4,
         "sent_from": "CZ",
+        "stated_restrictions": [],
         "terms": terms_body(),
         **changes,
     }
@@ -100,6 +101,8 @@ def test_a_curator_takes_a_deposit_from_receipt_to_a_strain(
         "rejection_reason": "",
         # #172: sent from the Czech Republic, so no notice is owed.
         "sent_from": "CZ",
+        # #455: the depositor states neither a VRAT nor a quarantine pest.
+        "stated_restrictions": [],
         "border_notices": [],
         "border_due": None,
         "gmo_import_open": False,

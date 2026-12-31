@@ -1,6 +1,6 @@
 # Rules written twice
 
-This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found. #420 closes the witness's workplace and the permit of a destruction. #509 adds the rules a destruction's confirmation asks again, read from develop `55c74d4`. On 2026-12-26 he decided two access rules for both sides, and #508 adds them: a location grant ends with the deactivation, and a reset of a superuser or of a manager of another lab is for superusers. On 2026-12-26 and 2026-12-27 he decided three more access rules, and #518 adds the two the database holds: a second manager confirms a manager's own VRAT entry or training, which the witness of a VRAT destruction counts the same way, and the enrolment code of a superuser or of a manager of another lab is for superusers. On 2026-12-27 he decided that a correction on a measured register sheet waits for the lines above it, and on 2026-12-28 and 2026-12-30 the one exception, and #521 adds both to both sides.
+This file lists the rules that are decided twice: once in Python, by a service, policy or selector, and once in the database, by a trigger, a constraint or a guard function. It is the inventory behind ADR 0010. It was read from develop `3bd58fb` on 2026-12-12, by reading code only. No tests were run. On 2026-12-14 the maintainer decided two of the drifts: the database refuses what Python refuses. #125 closes both, so the rows say what changes with it. On 2026-12-15 he decided the same for who confirms a shipment, and #417 closes it. #401 adds a twin, the packing of UN 3245, read from develop `70e1413`. #418 proves the shipment documents, with no difference found. #420 closes the witness's workplace and the permit of a destruction. #509 adds the rules a destruction's confirmation asks again, read from develop `55c74d4`. On 2026-12-26 he decided two access rules for both sides, and #508 adds them: a location grant ends with the deactivation, and a reset of a superuser or of a manager of another lab is for superusers. On 2026-12-26 and 2026-12-27 he decided three more access rules, and #518 adds the two the database holds: a second manager confirms a manager's own VRAT entry or training, which the witness of a VRAT destruction counts the same way, and the enrolment code of a superuser or of a manager of another lab is for superusers. On 2026-12-27 he decided that a correction on a measured register sheet waits for the lines above it, and on 2026-12-28 and 2026-12-30 the one exception, and #521 adds both to both sides. On 2026-12-25 he decided that the lab's permit is asked at the receipt of a deposit, and #455 adds it to both sides.
 
 The rows come from four sources:
 
@@ -95,6 +95,14 @@ With #521 (a correction on a measured register sheet, one migration):
 - Examples or one side only: 40, of which 34 regulated.
 - Drift: 3 places, as before. The rule is new, and both sides get it in the same change.
 
+With #455 (what the depositor states at the receipt, one migration of the guard):
+
+- Twins: 78.
+- Regulated: 62.
+- Every-pair parity: 33, of which 25 regulated.
+- Examples or one side only: 40, of which 34 regulated.
+- Drift: 3 places, as before. The rule is new, and both sides get it in the same change.
+
 ## Twins
 
 Regulated rules come first, ordered by risk: shipment, distribution, lineage and destruction, strains, permits, access. The rest follow.
@@ -144,6 +152,7 @@ Regulated rules come first, ordered by risk: shipment, distribution, lineage and
 | R-KIND-04 | A GMO has category I to IV, no other kind has one | `strains/services/_shared.py:201` | strains `strains_restriction_category_iff_gmo` | yes | examples: same test |
 | R-LIST-03 | A list entry gives only its own list's restriction | `biosafety/lists.py:219 _entry_values` | biosafety 0005 `biosafety_regulatorylistentry_guard` | yes | examples: `biosafety/tests/test_regulatory_lists.py::test_the_database_refuses_an_entry_that_does_not_fit_its_own_list` |
 | R-PERMIT-08 | A permit covers only entries of its kind's list | `biosafety/services.py:192` | biosafety 0008 `biosafety_permitagent_guard` | yes | examples: `biosafety/tests/test_models.py::test_a_permit_covers_only_entries_of_the_list_of_its_kind_in_the_database` |
+| R-PERMIT-08 | A receipt records what the depositor states, and a valid permit of the lab covers it (#455) | `deposits/services.py _checked_statement`, `_covered_entries` | deposits 0008 `deposits_deposit_statement`, `deposits_permit_covers` | yes | every-pair: `deposits/tests/test_statement_parity.py::test_the_table_reads_a_permit_exactly_as_the_service_does`, `::test_the_table_takes_an_entry_of_every_list_exactly_when_the_service_does`, `::test_the_table_wants_a_statement_exactly_when_the_service_does` |
 | R-PERMIT-09 | A counted unit holds a whole quantity | `biosafety/services.py:216` | biosafety `biosafety_permitagent_counted_whole` | yes | constant: `biosafety/tests/test_models.py::test_the_database_refuses_a_quantity_that_cannot_be` |
 | R-PERMIT-04 | Kind and issuer go together | `biosafety/models.py:82 ISSUER_OF` | biosafety `biosafety_labauthorisation_kind_issuer` | yes | examples: `biosafety/tests/test_models.py::test_each_kind_has_its_issuer_and_no_other_kind_is_a_permit` |
 | `permit-destruction-method` | Only a quarantine permit declares a destruction method | `biosafety/services.py:267` | biosafety `biosafety_labauthorisation_destruction_method_of_kind` | yes | examples: `biosafety/tests/test_models.py::test_only_a_quarantine_permit_declares_a_destruction_method` |
