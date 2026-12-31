@@ -1134,6 +1134,16 @@ def test_a_finding_is_decided_by_its_code_and_its_line(ask: Any, supply: Supply)
     assert finding_key(of_a_kind) == f"regulated:{line.public_id}:gmo"
 
 
+@pytest.mark.rule("R-DIST-03")
+def test_a_finding_with_nothing_more_to_name_is_decided_by_its_code_and_line_alone(
+    ask: Any, supply: Supply, manager: User
+) -> None:
+    request = ask(supply(risk_group=2), containment_level=2)
+    approve(manager, request, reason="The destination asks for no permit (invented example).")
+    line = request.lines.get().public_id
+    assert request.finding_decisions.get().key == f"work_permit_missing:{line}"
+
+
 @pytest.mark.parametrize("lines", [1, 3])
 def test_the_gates_read_in_a_fixed_number_of_queries(
     *,
