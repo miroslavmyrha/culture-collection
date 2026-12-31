@@ -69,3 +69,45 @@ export function bookState(book: RegisterBook): string {
   if (book.closed_on !== null) return `Closed on ${book.closed_on}, kept until ${book.keep_until ?? ''}`
   return book.opening_complete ? 'Open' : 'Open, its opening page to complete'
 }
+
+/** A correction written with its stock and not signed yet: it is signed next (#521). */
+function waitingCorrection(lines: RegisterLine[]): RegisterLine | undefined {
+  return lines.find((l) => l.kind === 'correction' && l.signed_by === null && l.stock !== null)
+}
+
+/**
+ * The line a keeper signs next: the first unsigned one, or on a measured sheet the correction
+ * written past it when that is an issue (#521).
+ */
+export function nextToSign(sheet: RegisterSheet, lines: RegisterLine[]): RegisterLine | undefined {
+  const first = lines.find((l) => l.signed_by === null)
+  if (sheet.counted || first?.kind !== 'issue') return first
+  return waitingCorrection(lines) ?? first
+}
+
+export type CorrectionState = { offered: boolean; receivesOnly: boolean; lines: RegisterLine[]; reason: string | undefined }
+
+/**
+ * Whether a keeper may write a correction now, of which lines, and why not (#521): on a counted
+ * sheet or below signed lines always; on a measured sheet whose first unsigned line is an issue
+ * only a receipt, of a signed line, and one at a time.
+ */
+export function correctionState(sheet: RegisterSheet, lines: RegisterLine[]): CorrectionState {
+  const first = lines.find((l) => l.signed_by === null)
+  if (sheet.counted || first === undefined) return { offered: true, receivesOnly: false, lines, reason: undefined }
+  const refused = { offered: false, receivesOnly: false, lines }
+  if (first.kind !== 'issue') {
+    return {
+      ...refused,
+      reason: 'A correction is written once every line of this sheet is signed: in a measured unit it builds on the stock of the line above it.',
+    }
+  }
+  const waiting = waitingCorrection(lines)
+  if (waiting !== undefined) return { ...refused, reason: `Sign the correction on line ${waiting.number} first: another one builds on its stock.` }
+  return {
+    offered: true,
+    receivesOnly: true,
+    lines: lines.filter((l) => l.signed_by !== null),
+    reason: `If the sheet holds less than line ${first.number} issues, a line above it was given too little: a correction of that line, with what more was received, may come first and is signed before the issue.`,
+  }
+}

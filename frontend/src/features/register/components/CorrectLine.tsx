@@ -11,7 +11,18 @@ const FIELDS = [...QUANTITY, 'note'] as const
  * A register keeper corrects a line by a new one that names it (decree 474/2002 Sb., § 5 odst. 4):
  * what more the lab received or issued, and why. The corrected line stays as it was written.
  */
-export function CorrectLine({ labId, sheet, lines }: { labId: string; sheet: RegisterSheet; lines: RegisterLine[] }) {
+export function CorrectLine({
+  labId,
+  sheet,
+  lines,
+  receivesOnly = false,
+}: {
+  labId: string
+  sheet: RegisterSheet
+  lines: RegisterLine[]
+  /** Past an unsigned issue a correction only receives (#521). */
+  receivesOnly?: boolean
+}) {
   const correct = useCorrectLine(labId)
   const [open, setOpen] = useState(false)
   const [focus, setFocus] = useState<FocusReturn | null>(null)
@@ -72,10 +83,7 @@ export function CorrectLine({ labId, sheet, lines }: { labId: string; sheet: Reg
             label="The lab"
             value={direction}
             onChange={(event) => setDirection(event.target.value === 'issued' ? 'issued' : 'received')}
-            options={[
-              { value: 'received', label: 'received more' },
-              { value: 'issued', label: 'issued more' },
-            ]}
+            options={[{ value: 'received', label: 'received more' }, ...(receivesOnly ? [] : [{ value: 'issued', label: 'issued more' }])]}
             sx={{ mt: 2 }}
             fullWidth
           />

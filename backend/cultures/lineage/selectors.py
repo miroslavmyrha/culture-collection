@@ -10,14 +10,29 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Case, Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery, When
+from django.db.models import (
+    Case,
+    Count,
+    DecimalField,
+    Exists,
+    F,
+    OuterRef,
+    Prefetch,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+    When,
+)
+from django.db.models.functions import Coalesce
 
 from cultures.audit.models import AuditEvent
 from cultures.audit.registry import VIAL_LOCATION_REVEALED
-from cultures.biosafety.models import AuthorisationKind, LabAuthorisation
+from cultures.biosafety.models import COUNTED_UNITS, AuthorisationKind, LabAuthorisation
 from cultures.biosafety.policy import PERMIT_TIME_ZONE, valid_on
 from cultures.labs.access import Access
 from cultures.labs.models import Lab, Membership, RegisterKeeper
@@ -42,6 +57,7 @@ from .models import (
     RegisterBook,
     RegisterBookKeeper,
     RegisterLine,
+    RegisterLineKind,
     RegisterSheet,
     StatutoryRepresentative,
     Vial,
@@ -471,17 +487,30 @@ def may_read_register(access: Access, lab: Lab) -> bool:
 
 def register_sheets(*, access: Access, lab: Lab) -> QuerySet[RegisterSheet]:
     """The register's sheets of one lab, per workplace, book and ordinal, each with its last
-    number, its stock as the last line states it and how many lines wait for a signature."""
+    number, its stock and how many lines wait for a signature. A counted sheet states the stock
+    of its last line. A measured one states its opening with what its lines received and issued,
+    none while a line waits for its quantity: past an issue the last line by number is a
+    correction signed before it (#521), and its stock is not the sheet's any more."""
     if not may_read_register(access, lab):
         return RegisterSheet.objects.none()
     last = RegisterLine.objects.filter(sheet=OuterRef("pk")).order_by("-number")
+    lines = RegisterLine.objects.filter(sheet=OuterRef("pk"))
+    moved = Case(
+        When(kind=RegisterLineKind.OPENING, then=F("stock")),
+        default=Coalesce(F("received"), Decimal(0)) - Coalesce(F("issued"), Decimal(0)),
+    )
     return (
         RegisterSheet.objects.filter(lab=lab)
         .select_related("workplace")
         .annotate(
             unsigned=Count("lines", filter=Q(lines__signed_by__isnull=True)),
             last_number=Subquery(last.values("number")[:1]),
-            stock=Subquery(last.values("stock")[:1]),
+            stock=Case(
+                When(unit__in=sorted(COUNTED_UNITS), then=Subquery(last.values("stock")[:1])),
+                When(Exists(lines.filter(stock__isnull=True)), then=None),
+                default=Subquery(lines.values("sheet").annotate(total=Sum(moved)).values("total")),
+                output_field=DecimalField(max_digits=14, decimal_places=3),
+            ),
             opening_signed=Exists(
                 RegisterLine.objects.filter(sheet=OuterRef("pk"), number=1, signed_by__isnull=False)
             ),
