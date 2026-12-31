@@ -78,6 +78,9 @@ class Finding:
     severity: Severity
     sentence: str
     line: RequestLine | None = None
+    # What the code is about when one line may have it more than once: a restriction's kind, an
+    # entry of a list. Decided one by one (finding_key).
+    about: str = ""
 
 
 @dataclass(frozen=True)
@@ -101,8 +104,11 @@ class Evaluation:
 
 def finding_key(finding: Finding) -> str:
     """How a decided finding is recorded (FindingDecision.key): its code, with its line's public
-    id when it is of one line, so the same code on another line is another finding (#263)."""
-    return finding.code if finding.line is None else f"{finding.code}:{finding.line.public_id}"
+    id when it is of one line, so the same code on another line is another finding (#263), and
+    with what it is about, so a restriction of another kind or another entry of a list is another
+    finding too (#468, #524)."""
+    line = "" if finding.line is None else str(finding.line.public_id)
+    return ":".join(part for part in (finding.code, line, finding.about) if part)
 
 
 def undecided(evaluation: Evaluation, request: DistributionRequest) -> list[Finding]:
@@ -361,8 +367,8 @@ class _LineCheck:
     def block(self, code: str, sentence: str) -> None:
         self.found.append(Finding(code, Severity.BLOCK, sentence, self.line))
 
-    def manager(self, code: str, sentence: str) -> None:
-        self.found.append(Finding(code, Severity.MANAGER, sentence, self.line))
+    def manager(self, code: str, sentence: str, about: str = "") -> None:
+        self.found.append(Finding(code, Severity.MANAGER, sentence, self.line, about))
 
     def run(self) -> None:
         self.stock()
@@ -370,9 +376,10 @@ class _LineCheck:
         self.mta()
         self.biosafety()
         restrictions = self.facts.restrictions.get(self.strain.pk, [])
-        if restrictions:
-            kinds = ", ".join(sorted({r.kind for r in restrictions}))
-            self.manager("regulated", f"{self.name} is regulated ({kinds}): a manager approves it.")
+        for kind in sorted({r.kind for r in restrictions}):
+            self.manager(
+                "regulated", f"{self.name} is regulated ({kind}): a manager approves it.", kind
+            )
         for restriction in restrictions:
             self.restriction(restriction)
 
@@ -486,11 +493,12 @@ class _LineCheck:
         or UN 2900 whatever its risk group, and this collection does not ship Category A (ADR
         0009). Every culture this collection sends is a culture, so "(cultures only)" applies.
         An entry that names a part of the species only (a pathotype, a serotype, the avian
-        strains) leaves a manager to decide whether this strain is that part. Whether a finding
-        came: the risk group 3 warning is for a strain the table does not name (note 2)."""
+        strains) leaves a manager to decide whether this strain is that part, once for each such
+        entry (Mirek's decision of 2026-12-30, #524). Whether a finding came: the risk group 3
+        warning is for a strain the table does not name (note 2)."""
         entries = self.facts.category_a.get(self.strain.taxon_id, [])
         whole = [e for e in entries if not e.category_a.part_of_taxon]
-        for entry in whole[:1] or entries[:1]:
+        for entry in whole[:1] or entries:
             said = entry.category_a
             listed = (
                 f'ADR 2.2.62.1.4.1 ({entry.list.act}, {entry.list.version}) lists "{entry.name}"'
@@ -508,6 +516,7 @@ class _LineCheck:
                     f"{self.name}: {listed}, for {said.part_of_taxon} only. This collection does"
                     " not ship Category A: a manager approves only when this strain is not"
                     f" {said.part_of_taxon}.",
+                    entry.code,
                 )
         return bool(entries)
 

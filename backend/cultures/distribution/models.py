@@ -522,7 +522,8 @@ class FindingDecision(models.Model):
     """A finding that asks for a manager, decided for a request: at its approval, or at a second
     approval when the finding arose after the first (#263, R-DIST-03). Never changed; the
     shipment refuses while a manager finding stands that no row decided. `key` is the finding's
-    code, with its line's public id when the finding is of one line."""
+    code, with its line's public id when the finding is of one line, and with the restriction kind
+    or the list entry it is about."""
 
     # No index of its own: the unique (request, key) leads with it.
     request = models.ForeignKey(
