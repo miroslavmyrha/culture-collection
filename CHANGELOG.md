@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- js-yaml 4.3.3 (CVE-2026-162278), which the nightly audit reported on 2026-12-31, through @redocly/openapi-core 1.34.25; development only (#530).
 - A register sheet in a measured unit that closed because the permit's unit changed takes a correction when its first unsigned line is an issue, as an open one does, so an issue above its stock no longer keeps the book from closing. It takes no other line (R-REG-04, #526).
 - The receipt of a deposit asks what the depositor states: a VRAT or a quarantine pest, by its entry of the list, or neither. One that no valid permit of the lab covers is refused there, with the acceptance's codes on its fields, and the database refuses the same. The acceptance starts from the stated restrictions and asks the permit again for what the check found. `POST deposits/` requires `stated_restrictions`. Deposits received before read as not recorded, and a query in ADR 0009 lists the undecided ones (R-PERMIT-08, #455).
 - A manager decides each restriction kind of a line and each partly listed ADR entry on its own: a restriction of another kind added after the approval asks for a new one, where the first decision used to cover it, and a strain that two entries name in part asks about both (R-DIST-03, R-DIST-12, #468, #524). A request approved before the upgrade with a regulated line is approved again before it ships.
