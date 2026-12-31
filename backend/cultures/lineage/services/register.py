@@ -359,7 +359,8 @@ def _sheet(  # noqa: PLR0917 (the movement's parts, read once each)
 
 
 def _close(sheet: RegisterSheet, strain: Strain) -> None:
-    """The sheet stays readable and takes no new line (the trigger)."""
+    """The sheet stays readable, its lines are still signed, and it takes no new line (the
+    trigger) but a correction past an issue (_past_an_issue)."""
     sheet.closed_at = timezone.now()
     sheet.save(update_fields=["closed_at", "updated_at"])
     record_event(
@@ -769,7 +770,8 @@ def register_line_correct(
     "aby bylo možno zjistit obsah původního záznamu"): what more the lab received or issued, and
     why. The stock follows; the line is signed like any other. In a measured unit it is written
     when _may_correct_measured allows it (#521), so its stock is known then and one below zero is
-    refused then, never later at its signature."""
+    refused then, never later at its signature. A closed sheet takes one only past an issue
+    (#526)."""
     note = note.strip()
     amount = _correction(received, issued, note)
     with audited_atomic():
@@ -778,7 +780,7 @@ def register_line_correct(
         signing_name(access.user)  # § 5(4): a correction names who made it (#351)
         locked = _locked_line(line)
         sheet = locked.sheet
-        if sheet.closed_at is not None:
+        if sheet.closed_at is not None and not _past_an_issue(sheet):
             raise RegisterSheetClosed
         if sheet.unit in COUNTED_UNITS:
             if amount != amount.to_integral_value():
@@ -808,18 +810,30 @@ def register_line_correct(
         )
 
 
+def _first_unsigned(sheet: RegisterSheet) -> str | None:
+    """The kind of the first line of the sheet no keeper signed yet."""
+    return (
+        sheet.lines.filter(signed_by__isnull=True)
+        .order_by("number")
+        .values_list("kind", flat=True)
+        .first()
+    )
+
+
+def _past_an_issue(sheet: RegisterSheet) -> bool:
+    """Whether a closed sheet still takes a correction (Mirek's decision of 2026-12-30, #526): a
+    measured one whose first unsigned line is an issue. It may hold too little for it, and
+    without a correction the issue is never signed and the book never closes."""
+    return sheet.unit not in COUNTED_UNITS and _first_unsigned(sheet) == RegisterLineKind.ISSUE
+
+
 def _may_correct_measured(sheet: RegisterSheet, received: Decimal | None) -> None:
     """A correction on a measured sheet is written once every line above it is signed (Mirek's
     decision of 2026-12-27), or when the first unsigned line is an issue, which the sheet may
     hold too little for, whatever follows it, and then it only receives (his decisions of
     2026-12-28 and 2026-12-30, #521). The next one waits until it is signed: both would build on
     one stock."""
-    first = (
-        sheet.lines.filter(signed_by__isnull=True)
-        .order_by("number")
-        .values_list("kind", flat=True)
-        .first()
-    )
+    first = _first_unsigned(sheet)
     if first is None:
         return
     field = "received" if received is not None else "issued"

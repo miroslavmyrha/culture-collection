@@ -1178,7 +1178,7 @@ class RegisterSheet(PublicModel):
     ordinal = models.PositiveIntegerField()
     # Closed when the permit's unit for the agent changed (Mirek's decision of 2026-12-01): the
     # next movement opens a new sheet in the new unit; this one stays readable and takes no new
-    # line. Set once (the trigger).
+    # line but a correction past an unsigned issue (#526). Set once (the trigger).
     closed_at = models.DateTimeField(null=True, blank=True)
 
     objects = LabScopedQuerySet["RegisterSheet"].as_manager()
