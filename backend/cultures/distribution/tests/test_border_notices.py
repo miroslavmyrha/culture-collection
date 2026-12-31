@@ -307,12 +307,20 @@ def test_a_vrat_shipment_records_how_its_carrier_was_informed(
         ),
         attr="carrier_informed_on",
     )
-    prepare(curator, request, **CARRIER)
+    prepare(
+        curator,
+        request,
+        **{**CARRIER, "carrier_information": f"  {CARRIER['carrier_information']}  "},
+    )
     preparation = request.preparations.get()
     assert (preparation.carrier_informed_on, preparation.carrier_information) == (
         CARRIER["carrier_informed_on"],
         CARRIER["carrier_information"],
     )
+    # The step's event says when and how the carrier was told (#391).
+    prepared = AuditEvent.objects.get(event_type="request_shipment_prepared")
+    assert prepared.changes["carrier_informed_on"] == [None, "2026-10-02"]
+    assert prepared.changes["carrier_information"] == [None, CARRIER["carrier_information"]]
     assert confirm(manager, request).status == "shipped"
 
 
@@ -336,6 +344,8 @@ def test_a_shipment_without_a_vrat_keeps_no_carrier_information(
     prepare(curator, request, **CARRIER)
     preparation = request.preparations.get()
     assert (preparation.carrier_informed_on, preparation.carrier_information) == (None, "")
+    changes = AuditEvent.objects.get(event_type="request_shipment_prepared").changes
+    assert not {"carrier_informed_on", "carrier_information"} & set(changes)
 
 
 @pytest.mark.rule("R-BORDER-03")

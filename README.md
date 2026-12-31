@@ -83,7 +83,10 @@ tools/install-hooks.sh   # once per clone: secrets + ./check.sh, commit message 
 
 The audit and the regulated services are mutation-tested every night (the Mutation workflow, one
 job per area of `backend/tools/mutation.py`); its summary lists any survivor outside
-`backend/tools/mutation_baseline.toml`. Run one area from the Actions tab.
+`backend/tools/mutation_baseline.toml`. Only a green area proves its tests that night: a red one
+has a survivor nobody triaged, or failed before its first mutant and checked nothing (#391), and a
+red run opens an issue (#427). Run one area from the Actions tab, or here with
+`docker compose run --rm -T backend python tools/mutation.py run <area>`.
 The e2e tests sign in as `e2e-user`, who manages the lab "E2E lab". Seed it the way CI does,
 and again after a failed run (it resets what the tests change):
 ```bash

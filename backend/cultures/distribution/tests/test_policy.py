@@ -327,6 +327,37 @@ def test_every_entry_for_a_part_of_the_species_is_asked_and_decided(
 
 
 @pytest.mark.rule("R-DIST-12")
+def test_a_listed_species_at_risk_group_3_is_blocked_and_not_warned_again(
+    ask: Any, supply: Supply, requester: Requester, curator: User
+) -> None:
+    """Bacillus anthracis is group 3 (annex 7 of 361/2007 Sb.) and on the ADR table: the table
+    decides it is Category A, so the risk group 3 doubt of note 2 is not raised beside it."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=3)
+    strain = supply(adr_taxon("Bacillus anthracis"), risk_group=3)
+    found = evaluate(ask(strain, containment_level=3), permit_today()).findings
+    assert [(f.code, f.severity) for f in found] == [("category_a_listed", Severity.BLOCK)]
+
+
+@pytest.mark.rule("R-DIST-12")
+def test_a_species_listed_under_three_names_is_blocked_once(
+    ask: Any, supply: Supply, requester: Requester, curator: User
+) -> None:
+    """Brucella abortus and Brucella suis recorded as synonyms of Brucella melitensis: the strain
+    matches three entries of the table, and one finding names the first of them by code."""
+    add_permit(curator, requester, PermitKind.PATHOGEN_WORK_PERMIT, risk_group=3)
+    accepted = adr_taxon("Brucella melitensis")
+    make_synonym("Brucella abortus", Rank.SPECIES, accepted)
+    make_synonym("Brucella suis", Rank.SPECIES, accepted)
+    strain = supply(accepted, risk_group=3)
+    found = evaluate(ask(strain, containment_level=3), permit_today()).findings
+    assert [(f.code, f.severity) for f in found] == [("category_a_listed", Severity.BLOCK)]
+    assert found[0].sentence == (
+        f"{strain.accession_number}: {adr_said('UN2814-02')}. A culture of it is Category A,"
+        " which this collection does not ship."
+    )
+
+
+@pytest.mark.rule("R-DIST-12")
 def test_a_strain_off_the_table_at_risk_group_3_is_still_warned(
     ask: Any, supply: Supply, requester: Requester, curator: User, mockia: Taxon
 ) -> None:

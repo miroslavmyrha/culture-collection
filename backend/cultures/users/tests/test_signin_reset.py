@@ -118,6 +118,9 @@ def test_a_reset_confirmed_during_the_first_enrolment_ends_it() -> None:
         enrolled = post(client, TOTP, {"code": pyotp.TOTP(secret).now()})
     assert_problem(enrolled, 401, "not_authenticated")
     assert_problem(client.get(ME), 401, "not_authenticated")
+    # The refused step leaves nothing of itself in the session.
+    assert signin.PENDING not in client.session
+    assert signin.ENROLMENT not in client.session
     assert not TotpDevice.objects.filter(user=person).exists()
     assert not RecoveryCode.objects.filter(user=person).exists()
 
@@ -136,10 +139,44 @@ def test_a_password_step_from_before_a_reset_enrols_nothing() -> None:
     assert_problem(post(client, USE, {"code": enrolment}), 401, "not_authenticated")
     assert_problem(post(client, SETUP, {}), 401, "not_authenticated")
     assert not TotpDevice.objects.filter(user=person).exists()
-    # A new password step takes the same code.
+    # A new password step takes the same code, and the person signs in: the reset confirmed
+    # before this step does not end it.
     again = Client()
     password_step(again)
     assert post(again, USE, {"code": enrolment}).status_code == 204
+    secret = post(again, SETUP, {}).json()["secret"]
+    assert post(again, TOTP, {"code": pyotp.TOTP(secret).now()}).status_code == 201
+    assert again.get(ME).status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.rule("R-ACCESS-04")
+def test_a_reset_only_proposed_leaves_the_password_step() -> None:
+    """Only a confirmed reset takes the factors away: a proposal waits, and so does the step."""
+    lab = make_lab(name="Mycology", code="MYC")
+    person, first, _ = setting_up(lab)
+    secret = with_app(person)
+    client = Client()
+    password_step(client)
+    proposed(lab, person, first)
+    code = {"method": "totp", "code": pyotp.TOTP(secret).now()}
+    assert post(client, CODE, code).status_code == 200
+    assert client.get(ME).status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.rule("R-ACCESS-04")
+def test_a_reset_of_another_person_leaves_the_password_step() -> None:
+    lab = make_lab(name="Mycology", code="MYC")
+    person, first, second = setting_up(lab)
+    secret = with_app(person)
+    colleague = member_of(lab, Role.TECHNICIAN, "colleague")
+    client = Client()
+    password_step(client)
+    confirming(proposed(lab, colleague, first), second)()
+    code = {"method": "totp", "code": pyotp.TOTP(secret).now()}
+    assert post(client, CODE, code).status_code == 200
+    assert client.get(ME).status_code == 200
 
 
 @pytest.mark.django_db(transaction=True)
