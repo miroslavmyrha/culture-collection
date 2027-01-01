@@ -768,14 +768,14 @@ def vrat_access_end_for_users(*, users: Collection[User], reason: str) -> int:
 
 
 def _end_open_vrat_access(lab_id: int, user: User, reason: str) -> None:
-    """With the membership: caller holds the lab lock."""
-    entry = (
+    """With the membership, at every workplace: caller holds the lab lock."""
+    entries = list(
         VratAccess.objects.select_for_update(of=("self",))
         .select_related("user")
         .filter(lab_id=lab_id, user=user, ended_at__isnull=True)
-        .first()
+        .order_by("pk")
     )
-    if entry is not None:
+    for entry in entries:
         _end_vrat_access(entry, reason)
 
 
