@@ -1306,11 +1306,12 @@ def test_a_shipment_through_the_service_passes_the_checks_at_commit(
 def test_the_ship_day_is_a_czech_day(*, curator: User, supply: Supply, approved: Any) -> None:
     """23:30 UTC on 31 December is already 1 January in Prague."""
     request = approved(supply(vials=6))
-    with time_machine.travel(datetime(2026, 12, 31, 23, 30, tzinfo=UTC), tick=False):
+    year = timezone.now().year + 1  # the vials are reserved now, so the shipment comes later
+    with time_machine.travel(datetime(year, 12, 31, 23, 30, tzinfo=UTC), tick=False):
         start = last_pk()
         ship(curator, request)
     [event] = [e for e in events_since(start) if e.event_type == "request_shipped"]
-    assert event.changes["shipped_on"] == [None, date(2027, 1, 1).isoformat()]
+    assert event.changes["shipped_on"] == [None, date(year + 1, 1, 1).isoformat()]
 
 
 @pytest.mark.slow
