@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- A test that shipped at the end of 2026 no longer fails from 2027 on: its moment lies ahead in every year (#538).
 - js-yaml 4.3.3 (GHSA-2xrw-5p2q-h55j), by an override: it comes with openapi-typescript, which writes the API types and is no part of the built app (#533).
 - A register sheet in a measured unit that closed because the permit's unit changed takes a correction when its first unsigned line is an issue, as an open one does, so an issue above its stock no longer keeps the book from closing. It takes no other line (R-REG-04, #526).
 - The receipt of a deposit asks what the depositor states: a VRAT or a quarantine pest, by its entry of the list, or neither. One that no valid permit of the lab covers is refused there, with the acceptance's codes on its fields, and the database refuses the same. The acceptance starts from the stated restrictions and asks the permit again for what the check found. `POST deposits/` requires `stated_restrictions`. Deposits received before read as not recorded, and a query in ADR 0009 lists the undecided ones (R-PERMIT-08, #455).
