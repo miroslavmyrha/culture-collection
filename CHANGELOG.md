@@ -8,6 +8,7 @@ also names that rule's id in [docs/compliance.md](docs/compliance.md), so the pa
 to the law the rule rests on is one hop.
 
 ## Unreleased
+- A member on the VRAT access lists of two workplaces can be removed from the lab: every open entry ends with the membership, where one left open refused the removal with a server error (#540, R-ACCESS-02).
 - A test that shipped at the end of 2026 no longer fails from 2027 on: its moment lies ahead in every year (#538).
 - js-yaml 4.3.3 (GHSA-2xrw-5p2q-h55j), by an override: it comes with openapi-typescript, which writes the API types and is no part of the built app (#533).
 - A register sheet in a measured unit that closed because the permit's unit changed takes a correction when its first unsigned line is an issue, as an open one does, so an issue above its stock no longer keeps the book from closing. It takes no other line (R-REG-04, #526).

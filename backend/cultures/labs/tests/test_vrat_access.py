@@ -233,6 +233,19 @@ def test_removing_the_member_ends_the_entry_in_the_same_transaction(
     assert last_events(2) == ["member_removed", "vrat_access_ended"]
 
 
+@pytest.mark.rule("R-ACCESS-02", "R-ACCESS-06")
+def test_removing_the_member_ends_the_entries_of_every_workplace(
+    as_manager: AuditContext, manager: User, lab: Lab, viewer: User
+) -> None:
+    second = services.workplace_create(lab=lab, name="Suite B", location="Building B")
+    entries = [grant(manager, lab, viewer), grant(manager, lab, viewer, place=second)]
+    services.member_remove(access=access_for(manager), membership=membership(viewer, lab))
+    for entry in entries:
+        entry.refresh_from_db()
+        assert (entry.end_reason, entry.ended_by) == ("The member left the lab.", manager)
+    assert last_events(3) == ["member_removed", "vrat_access_ended", "vrat_access_ended"]
+
+
 def test_a_refused_removal_ends_nothing(as_manager: AuditContext, manager: User, lab: Lab) -> None:
     entry = grant(manager, lab, manager)
     refused(
